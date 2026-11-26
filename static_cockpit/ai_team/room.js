@@ -21,6 +21,16 @@ const terms={
   coordinate:['Planning','规划'],direct:['Direct reply','定向回复'],consult:['Consultation','协作'],build:['Production','制作'],
   review:['Independent review','独立审核'],strategy:['Reviewing the approach','调整方案'],
   approve:['Reviewed','已审核'],revise:['Changes requested','需要修改'],identityPending:['Model identity unconfirmed','模型身份待核实'],
+  verify:['Local verification','本机验证'],
+  localChecksUnavailable:['Local verification needs an assigned Codex builder and local checks enabled for this chat.','本机验证需要一位负责制作的 Codex 成员，并在本群开启本机验证。'],
+  verificationCopyChanged:['A check changed a staged deliverable. Its result cannot verify the frozen files.','验证时临时副本中的交付文件发生了变化，本次结果无法验证冻结文件。'],
+  noCommandEvidence:['No completed local command was recorded for this check.','本轮未收到本机命令完成记录。'],
+  approvalRequired:['A local action is waiting for your decision in Codex.','Codex 有一项本机操作等待你决定。'],
+  invalidReply:['The reply could not be applied to this task.','回复格式不完整或无法用于本轮任务。'],
+  invalidReview:['The review could not be applied to this revision.','审核回复未满足当前版本的要求。'],
+  readingOriginalReply:['Reading the original answer…','正在读取原会话的回复…'],
+  originalReplyUnavailable:['The original answer could not be verified. Open the member window to inspect the assigned conversation.','未能确认原回复。可打开成员窗口查看本群绑定的会话。'],
+  replyStillIncomplete:['The saved answer still cannot be applied. You can request a new answer from this member.','原回复仍无法用于本轮任务，可以请这位成员重新回答。'],
   needs_evidence:['Evidence needed','等待证据'],decision:['Waiting for your reply','等待你回复'],
   identity:['The provider did not confirm the model used. Independent approval is pending.','提供方尚未确认实际模型，独立审核结论待核实。'],
   outputNeeded:['Choose where to save the files.','请选择成果保存位置。'],fileConflict:['The file changed or already belongs to someone else. Inspect it before continuing.','文件已变化或存在同名文件，请核对后再继续。'],
@@ -112,6 +122,7 @@ function cardEntry({m,name,text,time,owner=false,tag='',key,extra}){
   content.append(meta);if(text)content.append(textBlock(text,key));if(extra)content.append(extra);return box;
 }
 function attemptStatus(a){
+  if(room?.unappliedReply===a.id || a.state==='completed' && a.text && !room.answers.some(x=>x.attemptID===a.id))return tr('Reply received · not applied','已收到回复 · 未能用于任务');
   if(a.state==='intent'||a.state==='sent'){
     if(a.transport==='completed')return tr('Reply received · verifying','已收到回复 · 核对中');
     if(a.transport==='accepted')return tr('Received by provider','提供方已接收');
@@ -121,7 +132,7 @@ function attemptStatus(a){
 }
 function renderFeed(){
   const log=$('feed');if(!room){log.replaceChildren();return;}
-  const key=JSON.stringify([state.zh,room.id,room.inputs,room.answers,room.attempts,room.queue,room.supplements,room.undelivered,room.historyRows,room.rosterChanges,room.skippedCopies]);
+  const key=JSON.stringify([state.zh,room.id,room.unappliedReply,room.inputs,room.answers,room.attempts,room.queue,room.supplements,room.undelivered,room.historyRows,room.rosterChanges,room.skippedCopies]);
   if(feedStamp===key)return;feedStamp=key;
   const nearEnd=log.scrollHeight-log.scrollTop-log.clientHeight<90,oldTop=log.scrollTop,rows=[];
   for(const a of room.historyRows||[])rows.push([a.time,cardEntry({name:a.member==="Owner"?tr("You","你"):a.member,text:a.text,tag:tr('Earlier round','历史轮次')+' · '+label(a.state),time:a.time,key:'old'+a.time})]);
@@ -188,7 +199,7 @@ function rosterEditor(){
 function startEdit(m){edit={value:JSON.parse(JSON.stringify(m))};tab='members';$('inspector').classList.add('open');renderSide(true);}
 function renderSide(force=false){
   const detail=$('detail');if(!room){detail.replaceChildren();return;}
-  const summary=JSON.stringify([room.id,state.zh,tab,focusAttempt,room.members,room.attempts,room.plans,room.files,room.path,room.verdict,room.revision,room.mismatch,room.state,room.catalog]);
+  const summary=JSON.stringify([room.id,state.zh,tab,focusAttempt,room.members,room.attempts,room.plans,room.allowLocalChecks,room.files,room.path,room.verdict,room.revision,room.mismatch,room.state,room.catalog]);
   if(!force&&(summary===sideStamp||edit&&detail.querySelector('.editor')?.contains(document.activeElement)))return;
   sideStamp=summary;detail.replaceChildren();
   for(const id of ['members','activity','files'])$(id+'Tab').setAttribute('aria-selected',String(id===tab));
@@ -220,6 +231,10 @@ function renderSide(force=false){
   } else {
     detail.append(el('h2',tr('Output folder','成果目录')),el('p',room.path||tr('Choose a folder when files are needed.','需要生成文件时选择目录。'),'details'),
       btn(tr('Choose folder','选择目录'),()=>post('directory')));
+    if(room.members.some(m=>m.product==='Codex' && (m.duties||[m.role]).includes('Builder'))){
+      detail.append(el('p',tr('Local Codex checks use a temporary copy of this room’s files. The review receives the command, exit status and a short output excerpt. Network access is off.','允许本地 Codex 在本群文件的临时副本中运行命令和测试。命令、退出状态及部分终端输出会交给审核者，业务网络关闭。'),'details'),
+        btn(room.allowLocalChecks?tr('Disable local checks for future turns','关闭后续轮次的本机验证'):tr('Allow local build and verification','允许本群在本机制作和验证'),()=>post('localChecks',{enabled:!room.allowLocalChecks})));
+    }
     if(room.path)detail.append(btn(tr('Open folder','打开目录'),()=>post('openFolder')));
     if(room.updated)detail.append(el('p',new Date(room.updated*1000).toLocaleString(state.zh?'zh-CN':'en-US'),'small'));
     for(const path of room.files){
@@ -349,10 +364,33 @@ function notice(){
     if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
     return;
   }
+  if(room?.unappliedReply){
+    const step=room.unappliedReply, memberID=room.attempts.find(a=>a.id===step)?.member;
+    target.hidden=false;
+    target.append(el('span',label(room.reason)),btn(tr('Read original answer','重读原回复'),()=>post('rereadRoomReply',{step})),
+      btn(tr('Request a new answer (one member call)','重新回答（使用一次成员调用）'),()=>post('retryInvalidReply',{step})));
+    if(memberID)target.append(actionLink(tr('Open member window','打开成员窗口'),()=>post('channel',{member:memberID})));
+    if(room.channelNotice||state.error)target.append(el('small',label(room.channelNotice||state.error)));
+    return;
+  }
+  if(room?.reason==='decision' && !room.reviewNeedingFileEvidence){
+    target.hidden=false;
+    target.append(el('strong',room.verdict==='needs_evidence'?label('needs_evidence'):label('decision')));
+    if(room.verdict==='needs_evidence' && !room.allowLocalChecks && room.members.some(m=>m.product==='Codex' && (m.duties||[m.role]).includes('Builder')))
+      target.append(actionLink(tr('Set up local Codex checks','设置 Codex 本机验证'),()=>chooseTab('files')));
+    if(room.issue){const details=el('details');details.append(el('summary',tr('View the request','查看需要补充的内容')),el('p',label(room.issue)));target.append(details);}
+    target.append(actionLink(tr('Reply to the team','回复团队'),()=>$('message').focus()));
+    if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
+    return;
+  }
   const msgs=[errorLocal,state.error,room?.reason,room?.issue,room?.channelNotice].filter(Boolean);
   const text=[...new Set(msgs)].map(label).join(' · ');target.hidden=!text;
   if(!text)return;
   target.append(el('span',text));
+  if(msgs.includes('approvalRequired')){
+    const pending=room.attempts.find(a=>a.id===room.pending);
+    if(pending)target.append(btn(tr('Review local action','查看待批准的操作'),()=>post('channel',{member:pending.member})));
+  }
   if(msgs.includes('outputNeeded'))target.append(actionLink(tr('Choose folder','选择目录'),()=>post('directory')));
   if(room?.reviewNeedingFileEvidence){
     const step=room.reviewNeedingFileEvidence;

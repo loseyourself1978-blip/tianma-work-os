@@ -1246,6 +1246,7 @@ struct WebHandoffReceipt: Codable {
     var nyraTarget: String?
     var nyraActivity: String?
     var teamWireVersion: Int?
+    var sharedBrowserProfile: Bool?
     var files: [WebTransferFile]?
     var resolvedURL: String?
     var resumeDraft: Bool?

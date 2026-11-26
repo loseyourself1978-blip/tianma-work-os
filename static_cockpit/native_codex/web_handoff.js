@@ -188,7 +188,7 @@ return await (async () => {
  const matchesUser=e=>matchesPrompt(e)||(provider==='ChatGPT'&&e.matches('[data-user-message-bubble]')&&[...e.querySelectorAll('[data-search-result-target]')].some(body=>body.closest('[data-user-message-bubble]')===e&&matchesPrompt(body)));
  const receipt=()=>messages().find(e=>((!documentWire && (normalize(e.textContent)===normalize(prompt)||normalize(e.innerText)===normalize(prompt)))||matchesUser(e)))||semanticReceipt();
  const busy=()=>Boolean(window.twosProviderDOM?.deepSeekControl('stop',true))||[...scope.querySelectorAll('button,[role=button]')].some(e=>window.twosProviderDOM?.isStop(e));
- const result=()=>{
+ const result=async()=>{
   if(!same())return null;
   const user=receipt();if(!user)return null;
   const nextUser=[...messages(),...turnHeadings().filter(e=>window.twosProviderDOM?.speaker(e)==='user')].filter(e=>e!==user&&!user.contains(e)&&!e.contains(user)&&Boolean(user.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)).sort((a,b)=>a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1)[0];
@@ -228,11 +228,19 @@ return await (async () => {
       (envelope.getAttribute('data-model-id') || envelope.getAttribute('data-model'));
   const modelEvidence=typeof reported==='string' && /^[a-zA-Z0-9 ._-]{1,100}$/.test(reported) ? {reportedModel:reported} : {};
   const teamActivity=request.teamReview && !nextUser && messages().at(-1)===user ? window.twosProviderDOM?.activityIdentity() : null;
-  const replyID=reply?window.twosProviderDOM?.identity(last):'';
+  let replyID=reply?dom.identity(last):'';
+  if(request.inspectOnly && request.teamReview && request.previousRenderedBody && reply && !replyID)
+   replyID=await dom.previousRenderedIdentity(last,dom.text(last));
   if(request.teamReview && reply && !replyID)return {state:'sent',conversationURL:clean(location.href)};
+  // A rendered identity includes the assistant's text. Recompute the old
+  // identity in this exact user turn before accepting a growing reply.
+  if(request.inspectOnly && request.teamReview && replies.length===1 && replyID.startsWith('rendered-turn-v2:')
+     && typeof request.previousRenderedBody==='string' && reply.startsWith(request.previousRenderedBody)){
+   modelEvidence.previousRenderedIdentity=await dom.previousRenderedIdentity(last,request.previousRenderedBody);
+  }
   return {...modelEvidence,...(request.teamReview && !nextUser && (busy() || claudeStreaming) ? {teamGenerating:true}:{}),...(teamActivity?{teamActivity}:{}),state:settled&&reply.trim()?'reply':'sent',conversationURL:clean(location.href),attachments:request.files?.map(({id,name,mime,size,hash})=>({id,name,mime,size,hash}))||[],...(reply?{reply,replyMessage:replyID||'rendered-answer'}:{})};
  };
- let existing=result();if(existing)return existing;
+ let existing=await result();if(existing)return existing;
  let partialMarkedTurn=false;
  if(request.inspectOnly && request.allowTeamMode && provider==='ChatGPT' && same()){
   // Some layouts have a user bubble with no speaker heading. The disclosure
@@ -261,7 +269,7 @@ return await (async () => {
      opened.add(buttons[0]);buttons[0].click();
      await new Promise(resolve=>setTimeout(resolve,75));
      if(!same())return {state:'target_changed'};
-     existing=result();if(existing)return existing;
+     existing=await result();if(existing)return existing;
     }
     break;
    }
@@ -490,7 +498,7 @@ return await (async () => {
   for(let j=0;j<40;j++){
    await new Promise(r=>setTimeout(r,125));
    if(!same())return {state:'unknown',reason:'AWAITING_CLICK_RECEIPT',...selectedAtSend};
-   const confirmed=result();if(confirmed)return {...confirmed,...selectedAtSend};
+   const confirmed=await result();if(confirmed)return {...confirmed,...selectedAtSend};
    if(performance.now()>=receiptDeadline)break;
   }
   return {state:'unknown',reason:'AWAITING_CLICK_RECEIPT',...selectedAtSend};

@@ -189,10 +189,10 @@
  // Identical question/answer pairs without public IDs are intentionally
  // indistinguishable: reconcile instead of risking another send.
  const identityCache=window.twosReplyIdentityCache ||= new Map();
- function identityEntry(reply){
+ function identityEntry(reply,body=text(reply)){
   const user=users().filter(e=>Boolean(e.compareDocumentPosition(reply)&Node.DOCUMENT_POSITION_FOLLOWING))
    .sort((a,b)=>a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1).at(-1);
-  const body=text(reply),question=user?userText(user):'';
+  const question=user?userText(user):'';
   if(new TextEncoder().encode(body).length>200000||new TextEncoder().encode(question).length>200000)return null;
   const key=JSON.stringify([selectedProvider(),user?sourceKey(user):'',question,body]);
   let entry=identityCache.get(key);if(entry)return entry;
@@ -205,6 +205,11 @@
   return entry;
  }
  function identity(reply){return sourceKey(reply)||identityEntry(reply)?.value||'';}
+ async function previousRenderedIdentity(reply,body){
+  const entry=identityEntry(reply,body);
+  if(entry)await entry.pending;
+  return entry?.value||'';
+ }
  async function resolvedLatest(){
   const result=latest();
   if(result.reason==='REPLY_IDENTITY_PENDING')await identityEntry(replies().at(-1))?.pending;
@@ -323,7 +328,7 @@
   if((!pickers.length||effortOnly)&&profile.length)return {state:'webDefault'};
   return {state:'webSelection'};
  }
- window.twosProviderDOM={conversationScope,conversationURL,teamModel,teamConnection,activityIdentity,observe,latest,resolvedLatest,seedSnapshot,selectedOrLatest,replies,text,navigationSafety,composerSelection,replyState,identity,isStop,deepSeekControl,interrupted,speaker,headings,stoppedAfter};
+ window.twosProviderDOM={conversationScope,conversationURL,teamModel,teamConnection,activityIdentity,observe,latest,resolvedLatest,seedSnapshot,selectedOrLatest,replies,text,navigationSafety,composerSelection,replyState,identity,previousRenderedIdentity,isStop,deepSeekControl,interrupted,speaker,headings,stoppedAfter};
  // Only a genuine user activation of a recognized native Stop control signals
  // the host. Isolated-world handler + native frame/origin checks stay in force.
  if(!window.twosNativeStopListener){

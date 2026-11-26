@@ -184,7 +184,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
     if let s = sessions[id] { return s }
     let s = TeamWorkspace(
       root: resources, preferences: directory.appendingPathComponent(id), translate: translate,
-      managed: true, initialRecord: records[id])
+      managed: true, initialRecord: records[id], browserProfileDirectory: preferences)
     s.showRoom = { [weak self, weak s] in
       guard let self, let s, self.sessions[id] === s else { return }
       self.showTeam?()
@@ -353,6 +353,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           "rosterChanges": jsonObject(c?.rosterChanges ?? []), "plans": jsonObject(c?.plans ?? []),
           "pending": r.pending?.id ?? "", "timedOutBuild": r.timedOutBuild?.id ?? "",
           "completedBuild": r.timedOutBuild?.state == "completed",
+          "unappliedReply": r.unappliedWebReply?.id ?? "",
           "reviewNeedingFileEvidence": r.reviewNeedingFileEvidence?.id ?? "",
           "attempts": r.attempts.map { a in
             [
@@ -366,6 +367,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           },
           "supplements": jsonObject(c?.supplements ?? []), "queue": jsonObject(c?.queue ?? []),
           "recovery": sessions[selected]?.roomRecovery ?? [:], "skippedCopies": c?.skippedCopies ?? [:],
+          "allowLocalChecks": c?.allowLocalChecks == true,
           "issue": c?.issue ?? "", "stop": c?.stoppedByUser ?? false,
           "path": c?.output?.path ?? "", "files": c?.ownedFiles.keys.sorted() ?? [],
           "mismatch": c?.mismatchedRevision ?? "",
@@ -516,6 +518,26 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
             try FileManager.default.removeItem(at: url)
           }
         }
+      case "rereadRoomReply": try s.rereadRoomReply(args["step"] as? String ?? "")
+      case "retryInvalidReply": try s.retryInvalidReply(args["step"] as? String ?? "")
+      case "localChecks":
+        guard let enabled = args["enabled"] as? Bool else { throw TeamError.invalidInput }
+        try s.changeRoom { r in
+          guard var c = r.conversation, c.allowLocalChecks != enabled else { return }
+          c.allowLocalChecks = enabled
+          if !enabled, c.queue.contains(where: { $0.kind == "verify" }) {
+            c.queue.removeAll(where: { $0.kind == "verify" })
+            c.issue = "localChecksUnavailable"
+            r.conversation = c
+            r.selectNextChatStep()
+            return
+          }
+          if enabled, r.state == "paused", r.reason == "decision", r.stopRequested != true, r.pending == nil,
+             let step = c.localVerificationJob(members: r.members) {
+            c.issue = nil; c.queue.append(step); r.conversation = c; r.selectNextChatStep()
+          } else { r.conversation = c }
+        }
+        if s.run?.state == "running" { s.startRoomTimer() }
       case "recheckDeliveredFiles": try s.recheckDeliveredFiles(args["step"] as? String ?? "")
       case "recoverCompletedBuild": try s.recoverCompletedBuild(args["step"] as? String ?? "")
       case "retryTimedOutBuild": try s.retryInterruptedBuild(args["step"] as? String ?? "")

@@ -72,6 +72,15 @@ enum TeamArtifacts {
   static func identity(_ dir: Int32, _ name: String) throws -> TeamOwnedFile? {
     try inspected(dir, name)?.0
   }
+  static func matches(_ manifest: TeamDeliveryManifest, in folder: CodexDirectory) throws -> Bool {
+    for (path, entry) in manifest.files {
+      let (fd, name) = try containingFolder(folder, path, create: false)
+      defer { close(fd) }
+      guard let (file, bytes) = try inspected(fd, name),
+            file.hash == entry.sha256, bytes.count == entry.bytes else { return false }
+    }
+    return true
+  }
   static func verifiedContents(_ path: String, owner: TeamOwnedFile, in folder: CodexDirectory)
     throws -> Data
   {

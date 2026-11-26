@@ -228,6 +228,19 @@ Task { @MainActor in
     try await waitUntil(team.web, "state.error==='alreadyQueued' && room.inputs.length===2 && room.attempts.length===0")
     try await press("Sign in to ChatGPT")
     guard let provider = NSApp.windows.first(where: { $0.title.contains("Ada") && $0.title.contains("ChatGPT") }).flatMap({ webView($0.contentView) }) else { throw ProbeFailure(description: "No member window") }
+    if scenario == "sharedLogin" {
+      let home=URL(string:TeamMember.homes["ChatGPT"]!)!
+      let paired=NativeWorkbench(preferences:profile,translate:{$0},openProjects:{},serviceHome:home)
+      paired.start(embedded:true,navigateTo:home)
+      try await waitUntil(paired.web,"Boolean(document.querySelector('form'))")
+      _ = try await paired.web.evaluateJavaScript("document.cookie='twos_fixture_login=paired; Path=/';document.querySelector('textarea').value='paired private draft';true")
+      try await waitUntil(provider,"document.cookie.includes('twos_fixture_login=paired') && document.querySelector('textarea').value===''")
+      _ = try await provider.evaluateJavaScript("document.cookie='twos_fixture_login=member; Path=/';document.querySelector('textarea').value='member draft';true")
+      try await waitUntil(paired.web,"document.cookie.includes('twos_fixture_login=member') && document.querySelector('textarea').value==='paired private draft'")
+      precondition(paired.web !== provider)
+      print("PASS isolated WebKit: paired and room logins visible in both directions, editors separate, no model request")
+      team.shutdown();exit(0)
+    }
     _ = try await provider.evaluateJavaScript("document.querySelector('[data-testid=login-button]').click();true")
     let pickerTests = """
       const h=document.querySelector('header'),p=document.createElement('button');
@@ -349,7 +362,43 @@ Task { @MainActor in
         """
       _ = try await provider.evaluateJavaScript(setup)
     }
+    let rereadIncomplete = ["invalidReply", "growingRenderedReply"].contains(scenario)
+    if rereadIncomplete || scenario == "lateReply" {
+      let script = """
+        const send=document.querySelector('[data-testid=send-button]'), original=send.onclick;
+        send.onclick=function(){
+          original.call(this);
+          const a=document.querySelector('[data-message-author-role=assistant]');
+          if(\(scenario == "growingRenderedReply"))a.removeAttribute('data-message-id');
+          window.fullFixtureAnswer=a.textContent;
+          a.textContent=a.textContent.slice(0,-2);
+        };
+        true
+        """
+      _ = try await provider.evaluateJavaScript(script)
+    }
     try await press("Continue once · skip duplicate copies")
+    if rereadIncomplete || scenario == "lateReply" {
+      try await waitUntil(provider,"deliveries===1 && Boolean(window.fullFixtureAnswer)")
+      if rereadIncomplete {
+        try await waitUntil(team.web,"room.state==='blocked' && !!room.unappliedReply && room.answers.length===0 && document.querySelector('#feed').innerText.includes('not applied')")
+        try await press("Read original answer")
+        try await waitUntil(team.web,"room.channelNotice==='replyStillIncomplete'")
+        try await waitUntil(provider,"deliveries===1")
+      }
+      _ = try await provider.evaluateJavaScript("document.querySelector('[data-message-author-role=assistant]').textContent=window.fullFixtureAnswer;true")
+      if rereadIncomplete { try await press("Read original answer") }
+      try await waitUntil(team.web,"room.answers.length===1 && room.attempts.length===1 && room.state==='completed'")
+      try await waitUntil(provider,"deliveries===1")
+      let saved=try TeamWorkspace.readRecord(roomID,from:dir)
+      precondition(scenario=="lateReply" || saved.attempts[0].originalIncompleteReply != nil)
+      if scenario == "growingRenderedReply" {
+        precondition(saved.attempts[0].originalIncompleteTurn?.hasPrefix("rendered-turn-v2:") == true)
+        precondition(saved.attempts[0].turn != saved.attempts[0].originalIncompleteTurn)
+      }
+      print("PASS partial reply withheld, one observed send, matched whole answer applied once")
+      team.shutdown();exit(0)
+    }
     if scenario == "foldedMismatch" {
       try await waitUntil(provider, "expansions===1 && deliveries===1 && wrongClicks===0")
       try await waitUntil(team.web, "room.state==='paused' && room.answers.length===0")

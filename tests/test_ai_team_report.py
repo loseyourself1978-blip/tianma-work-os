@@ -297,6 +297,35 @@ try deliver(&b,["text":"All sections written","files":["brief.md":"One Two Three
 let v=b.conversation!.revisions.last!
 try deliver(&b,["text":"Four sections present","digest":v.digest,"verdict":"approve","blocking":[]])
 precondition(b.state=="awaitingOwner" && b.conversation!.revisions.count==5)
+// The owner's room-level capability is needed for local commands, and only
+// adjudication of the same frozen revision can schedule another review.
+var verified=room()
+try submit(&verified,"Build and test a local artifact");try deliver(&verified,plan)
+let buildStep=verified.conversation!.queue.first!
+precondition(!verified.conversation!.permitsLocalCommands(buildStep,members:verified.members))
+verified.conversation!.allowLocalChecks=true
+precondition(verified.conversation!.permitsLocalCommands(buildStep,members:verified.members))
+try deliver(&verified,["text":"Created","files":["brief.md":"Engineering check"]])
+let frozen=verified.conversation!.revisions.last!
+let manifest=TeamDeliveryManifest(folder:folder,files:["brief.md":TeamDeliveryEntry(sha256:"test",bytes:17,contentRevision:frozen.digest)])
+verified.conversation!.revisions[0].deliveryManifest=manifest
+verified.conversation!.publishedRevision=frozen.id
+let reviewStep=verified.conversation!.queue.first!
+precondition(!verified.conversation!.permitsLocalCommands(reviewStep,members:verified.members))
+let missingEvidence:[String:Any]=["text":"Show a local command result","digest":frozen.digest,"verdict":"needs_evidence","blocking":[]]
+try deliver(&verified,missingEvidence)
+precondition(verified.conversation!.queue.map(\.kind)==["verify"] && verified.next=="Builder")
+var noCommand=verified
+try deliver(&noCommand,["text":"I ran it, trust me"])
+precondition(noCommand.conversation!.issue=="noCommandEvidence" && noCommand.conversation!.queue.isEmpty)
+let check=try verified.begin(verified.prompt())
+verified.attempts[verified.attempts.count-1].activity=[TeamActivity(key:"test",kind:"commandExecution",status:"completed",text:"exit 0")]
+try verified.receive(id:check.id,text:#"{"text":"Local smoke check passed."}"#,actual:"B",source:"fixture",thread:"verification",turn:"turn")
+precondition(verified.conversation!.queue.map(\.kind)==["review"] && verified.next=="Reviewer")
+let reviewWithReceipts=try verified.prompt()
+precondition(reviewWithReceipts.contains("exit 0") && reviewWithReceipts.contains("localVerification"))
+try deliver(&verified,missingEvidence)
+precondition(verified.state=="paused" && verified.conversation!.queue.isEmpty && verified.conversation!.revisions.count==1)
 let captured=try TeamFiles.bytes(b)
 var restored=try JSONDecoder().decode(TeamRun.self,from:captured)
 precondition(restored.conversation!.revisions.last!.digest==v.digest)

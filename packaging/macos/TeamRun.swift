@@ -53,6 +53,8 @@ struct TeamAttempt: Codable {
   var promptText: String?, replyText: String?, finished: Double?, activity: [TeamActivity]?
   var assignment: TeamAssignment?, memberSnapshot: TeamMember?
   var observedWebSelection: String?, transportState: String?
+  var originalIncompleteReply: String?
+  var originalIncompleteTurn: String?
   var state = "intent"
   var web: WebHandoffReceipt?
 
@@ -314,6 +316,20 @@ struct TeamRun: Codable {
       next = ""
     }
   }
+  var unappliedWebReply: TeamAttempt? {
+    guard state == "blocked", ["invalidReply", "invalidReview"].contains(reason), stopRequested != true,
+          let c = conversation, !c.stoppedByUser, pending == nil,
+          let a = attempts.last, let w = a.web, a.state == "completed", a.role == next,
+          a.assignment != nil, a.memberSnapshot?.service == w.provider,
+          members.first(where: { $0.role == a.role })?.service == w.provider,
+          w.binding == id, w.source == "team:" + id, w.message == a.id, w.hash == a.inputHash,
+          NativeCodex.digest(Data(w.text.utf8)) == a.inputHash, let original = a.replyText,
+          w.result == original, NativeCodex.digest(Data(original.utf8)) == a.resultHash,
+          let thread = a.thread, w.resolvedURL == thread, a.turn?.isEmpty == false,
+          !c.answers.contains(where: { $0.attemptID == a.id }) else { return nil }
+    return a
+  }
+
   var canRecoverMemberReply: Bool {
     guard state == "blocked", reason == "invalidReply", stopRequested != true,
       let a = attempts.last, let w = a.web, ["Planner", "Builder"].contains(a.role),

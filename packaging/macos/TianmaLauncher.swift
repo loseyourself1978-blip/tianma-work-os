@@ -172,8 +172,16 @@ final class NativeWorkbench: NSWindowController, WKNavigationDelegate, WKUIDeleg
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }
 
+    private static var temporaryProfiles = [UUID: WKWebsiteDataStore]()
+
+    static func browserProfileName(_ home: URL) -> String {
+        if home.host == "chatgpt.com" { return "official-browser-profile.json" }
+        let host = Data((home.host ?? "website").utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_")
+        return "browser-profile-" + host + ".json"
+    }
+
     init(preferences: URL, translate: @escaping (String) -> String,
-         openProjects: @escaping () -> Void, configuration: WKWebViewConfiguration? = nil, serviceHome: URL = NativeWorkbench.home, locationKey: String = "official-browser-location.json", handoffResources: URL? = nil) {
+         openProjects: @escaping () -> Void, configuration: WKWebViewConfiguration? = nil, serviceHome: URL = NativeWorkbench.home, locationKey: String = "official-browser-location.json", handoffResources: URL? = nil, browserProfileDirectory: URL? = nil) {
         self.preferences = preferences; self.translate = translate; self.openProjects = openProjects
         self.serviceHome = serviceHome; self.locationKey = locationKey
         self.handoffResources = handoffResources ?? Bundle.main.resourceURL?.appendingPathComponent("engine/_internal/static_cockpit")
@@ -182,13 +190,19 @@ final class NativeWorkbench: NSWindowController, WKNavigationDelegate, WKUIDeleg
         if configuration == nil {
             do {
                 try Self.safeDirectory(preferences)
-                let profileName = serviceHome.host == "chatgpt.com" ? "official-browser-profile.json" : "browser-profile-" + Data((serviceHome.host ?? "website").utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_") + ".json"
-                let file = preferences.appendingPathComponent(profileName)
+                let profileName = Self.browserProfileName(serviceHome)
+                let file = (browserProfileDirectory ?? preferences).appendingPathComponent(profileName)
                 let saved = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
                 let identifier = saved?["identifier"].flatMap(UUID.init(uuidString:)) ?? UUID()
                 try Self.save(["identifier": identifier.uuidString], at: file)
                 if #available(macOS 14.0, *) { config.websiteDataStore = WKWebsiteDataStore(forIdentifier: identifier) }
-                else { config.websiteDataStore = .nonPersistent(); profilePersistent = false }
+                else {
+                    // macOS 13 supports ephemeral stores but not named persistent ones.
+                    let store = Self.temporaryProfiles[identifier] ?? .nonPersistent()
+                    Self.temporaryProfiles[identifier] = store
+                    config.websiteDataStore = store
+                    profilePersistent = false
+                }
             } catch { config.websiteDataStore = .nonPersistent(); profilePersistent = false }
         }
         web = WKWebView(frame: .zero, configuration: config)

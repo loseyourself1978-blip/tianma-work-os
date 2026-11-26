@@ -13,6 +13,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   private let translate: (String) -> String
   private let codex: NativeCodex
   private let preferences: URL
+  private let browserProfileDirectory: URL?
   private var channels: [String: NativeWorkbench] = [:]
   private var models: [String: String] = [:], inspecting = Set<String>()
   private var selectedServices = ["Planner": "Codex", "Builder": "Codex", "Reviewer": "Claude"]
@@ -24,15 +25,26 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   private func memberService(_ role: String) -> String {
     run?.members.first(where: { $0.role == role })?.service ?? selectedServices[role] ?? "Codex"
   }
-  private func channelKey(_ role: String, _ service: String) -> String { role + "-" + service }
+  // Read outstanding pre-upgrade sends and drafts in the store that owns them.
+  // New member views share the paired pane's authentication, but have room-local navigation.
+  private func legacyChannel(_ role: String, _ service: String) -> Bool {
+    guard browserProfileDirectory != nil, let r = run else { return false }
+    guard let attempt = r.pending, attempt.role == role, let w = attempt.web,
+          w.provider == service, w.sharedBrowserProfile != true,
+          let home = TeamMember.homes[service].flatMap(URL.init(string:)) else { return false }
+    return FileManager.default.fileExists(atPath: preferences.appendingPathComponent(NativeWorkbench.browserProfileName(home)).path)
+  }
+  private func channelKey(_ role: String, _ service: String) -> String {
+    role + "-" + service + (legacyChannel(role, service) ? "-legacy" : "")
+  }
   private func channel(_ role: String, _ service: String) -> NativeWorkbench {
     let key = channelKey(role, service)
     if let w = channels[key] { return w }
     let w = NativeWorkbench(
       preferences: preferences, translate: translate, openProjects: {},
       serviceHome: URL(string: TeamMember.homes[service]!)!,
-      locationKey: key == "Reviewer-Claude" ? "team-review-location.json" : "team-" + key + ".json",
-      handoffResources: root)
+      locationKey: role == "Reviewer" && service == "Claude" ? "team-review-location.json" : "team-" + role + "-" + service + ".json",
+      handoffResources: root, browserProfileDirectory: legacyChannel(role, service) ? nil : browserProfileDirectory)
     channels[key] = w
     return w
   }
@@ -65,11 +77,13 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   private var draftPreparationID: UUID?
   private static let draftPreparationGrace: TimeInterval = 45
   private var observingWeb: String?
+  private var incompleteReply: (attempt: String, since: Date)?
   private var lastPayload: Data?
   private var observationDeadline: Date?, terminationObserver: NSObjectProtocol?
 
-  init(root: URL, preferences: URL, translate: @escaping (String) -> String, managed: Bool = false, initialRecord:TeamRun?=nil) {
+  init(root: URL, preferences: URL, translate: @escaping (String) -> String, managed: Bool = false, initialRecord:TeamRun?=nil, browserProfileDirectory: URL? = nil) {
     self.managed = managed
+    self.browserProfileDirectory = browserProfileDirectory
     self.preferences = preferences
     self.root = root
     self.translate = translate
@@ -988,8 +1002,9 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       codex.previewDirectory(scope, create: false)
       guard let token = codex.pendingDirectory?.token else { throw TeamError.unavailable }
       creating = a.id
+      let localExecution = a.assignment.map { r.conversation?.permitsLocalCommands($0, members: r.members) == true } ?? false
       codex.confirmDirectory(
-        token: token, model: model, effort: a.memberSnapshot?.effort ?? "", reviewOnly: managed || a.role == "Reviewer"
+        token: token, model: model, effort: a.memberSnapshot?.effort ?? "", reviewOnly: managed ? !localExecution : a.role == "Reviewer"
       ) { [weak self] binding in
         guard let self = self, self.run?.pending?.id == a.id, self.run?.state == "running",
           self.storageOK
@@ -1004,9 +1019,15 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
           return
         }
         if self.managed {
-          do { item.attachments = try self.codexImages(a)
+          do {
+            if localExecution {
+              guard let c = self.run?.conversation, let step = a.assignment,
+                    c.permitsLocalCommands(step, members: self.run?.members ?? []) else { throw TeamError.wrongVersion }
+              try self.prepareLocalCopy(c, for: step, in: scope)
+            }
+            item.attachments = try self.codexImages(a)
             guard self.codex.validateModel(model,effort:item.effort,attachments:item.attachments) else {throw TeamError.attachmentUnsupported}
-          } catch {self.fail("attachmentUnsupported");return}
+          } catch {self.fail((error as? TeamError)?.rawValue ?? "attachmentUnsupported");return}
         }
         let i = self.run!.attempts.count - 1
         self.run!.attempts[i].thread = binding.thread
@@ -1025,6 +1046,23 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       fail((error as? TeamError)?.rawValue ?? "scope")
     }
   }
+  private func prepareLocalCopy(_ c: TeamConversation, for step: TeamAssignment, in scope: CodexDirectory) throws {
+    guard let v = c.revisions.last, let manifest = v.deliveryManifest, c.publishedRevision == v.id,
+          let output = c.output, manifest.folder == output else {
+      if step.kind == "verify" { throw TeamError.wrongVersion }
+      return
+    }
+    guard step.kind != "verify" || v.digest == step.frozen else { throw TeamError.wrongVersion }
+    try checkVisibleRevision(v)
+    for (name, entry) in manifest.files {
+      guard let owner = c.ownedFiles[name], owner.hash == entry.sha256 else { throw TeamError.fileConflict }
+      let bytes = try TeamArtifacts.verifiedContents(name, owner: owner, in: output)
+      guard let text = String(data: bytes, encoding: .utf8) else { throw TeamError.invalidInput }
+      let staged = try TeamArtifacts.stage(text, path: name, in: scope, previous: nil)
+      try TeamArtifacts.commit(staged, in: scope)
+    }
+  }
+
   private func recordActivity(_ rows: [TeamActivity], for a: TeamAttempt) {
     guard run?.pending?.id == a.id, !rows.isEmpty, rows != run?.pending?.activity else { return }
     let i = run!.attempts.count - 1
@@ -1046,7 +1084,17 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       case "plan":
         body = (item["steps"] as? [[String: Any]] ?? []).compactMap { $0["step"] as? String }
           .joined(separator: "\n")
-      case "commandExecution", "fileChange", "mcpToolCall", "webSearch": break
+      case "commandExecution":
+        if a.assignment?.kind == "verify", let command = item["command"] as? String,
+           let scope = codex.ledger.bindings[record.thread]?.directory {
+          let output = item["aggregatedOutput"] as? String ?? ""
+          var excerpt = String(command.prefix(320))
+          if let code = item["exitCode"] as? Int { excerpt += "\nexit " + String(code) }
+          if !output.isEmpty { excerpt += "\n" + String(output.suffix(800)) }
+          body = excerpt.replacingOccurrences(of: scope.path, with: ".")
+            .replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path + "/", with: "~/")
+        } else if let code = item["exitCode"] as? Int { body = "exit " + String(code) }
+      case "fileChange", "mcpToolCall", "webSearch": break
       default: return nil
       }
       return TeamActivity(key: id, kind: kind, status: status, text: String(body.prefix(1400)))
@@ -1100,6 +1148,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       return
     }
     if !codex.approvals.isEmpty { notice = "approvalRequired" }
+    else if notice == "approvalRequired" { notice = "" }
     guard record.state == "completed", let t = record.turn, let text = record.result else { return }
     guard !checking else { return }
     if usageAttempt != a.id {
@@ -1261,7 +1310,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         provider: member.service,
         targetPane: 0, targetURL: target.absoluteString, binding: r.id)
       r.attempts[r.attempts.count - 1].observedWebSelection = selection
-      if managed { w.files=try webImages(a) }
+      if managed { w.files=try webImages(a); w.sharedBrowserProfile = browserProfileDirectory != nil }
       w.teamWireVersion = managed && w.prefersInstructionFile ? 2 : 1
       // On ChatGPT the rich editor and its send control can mount separately.
       // Journal a draft-only phase before WebKit can write anything.
@@ -1476,6 +1525,18 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         let t = response["replyMessage"] as? String,
         let url = self.run!.attempts[i].web?.resolvedURL
       {
+        // Some pages mount the assistant node before its complete JSON response.
+        // Keep observing the bound operation briefly. This path never clicks Send.
+        if self.managed, self.run?.state == "running", self.run?.stopRequested != true,
+           text.utf8.count <= 180000, (try? TeamFiles.decodeWebContent([String: TeamJSON].self, text)) == nil {
+          if self.incompleteReply?.attempt != a.id { self.incompleteReply = (a.id, Date()) }
+          if let observed = self.incompleteReply, Date().timeIntervalSince(observed.since) < 10 {
+            self.run!.attempts[i].state = "sent"
+            self.notice = "readingOriginalReply"
+            return
+          }
+        }
+        self.incompleteReply = nil
         self.finish(
           a, text: text, actual: response["reportedModel"] as? String,
           source: response["reportedModel"] == nil
@@ -1545,6 +1606,23 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   ) {
     guard var r = run, r.pending?.id == a.id else { return }
     do {
+      if a.assignment?.kind == "verify", r.stopRequested != true, r.state != "stopping",
+         let index = r.attempts.indices.last {
+        guard let v = r.conversation?.revisions.last, let manifest = v.deliveryManifest,
+              v.digest == a.assignment?.frozen, let scope = codex.ledger.bindings[thread]?.directory,
+              codex.ledger.bindings[thread]?.permission == "twos-integrated" else { throw TeamError.wrongVersion }
+        // A command may write logs or caches. Verification of the delivery
+        // applies only when every staged deliverable still has its frozen bytes.
+        if (try? TeamArtifacts.matches(manifest, in: scope)) != true {
+          r.attempts[index].state = "failed"
+          r.attempts[index].resultHash = NativeCodex.digest(Data(text.utf8))
+          r.attempts[index].thread = thread
+          r.attempts[index].turn = turn
+          r.conversation?.issue = "verificationCopyChanged"
+          r.selectNextChatStep()
+          run = r; try persist(); notice = "verificationCopyChanged"; publish(); return
+        }
+      }
       let previouslyPaused = r.state == "paused"
       if a.web != nil { r.attempts[r.attempts.count - 1].web?.result = text }
       if r.stopRequested == true || r.state == "stopping" {
@@ -2075,6 +2153,86 @@ extension TeamWorkspace {
     r.conversation?.queue=[];r.conversation?.stoppedByUser=true;r.state="stopped";r.stopRequested=true;r.reason="stopped"
     run=r;try? persist();publish()
   }
+  func rereadRoomReply(_ id: String) throws {
+    guard let a = run?.unappliedWebReply, a.id == id, let receipt = a.web,
+          let dest = a.thread, let turn = a.turn, let home = TeamMember.homes[receipt.provider].flatMap(URL.init(string:)),
+          let target = receiptDestination(receipt, home: home), target.absoluteString == dest,
+          evidenceCheck == nil else { throw TeamError.wrongVersion }
+    let pane = channel(a.role, receipt.provider)
+    let token = UUID(), deadline = Date().addingTimeInterval(15)
+    evidenceCheck = token
+    notice = "readingOriginalReply"
+    publish()
+    func current() -> Bool { self.storageOK && self.run?.unappliedWebReply?.id == id && self.evidenceCheck == token }
+    func done(_ reason: String) {
+      guard self.evidenceCheck == token else { return }
+      self.evidenceCheck = nil; self.notice = reason; self.publish()
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in
+      guard let self, self.evidenceCheck == token else { return }
+      done("originalReplyUnavailable")
+    }
+    func inspect() {
+      guard current() else { done(""); return }
+      guard Date() < deadline else { done("originalReplyUnavailable"); return }
+      if pane.web.isLoading || pane.web.url == nil {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: inspect); return
+      }
+      guard NativeWorkbench.restorableURL(pane.web.url, service: home) == target else {
+        done("originalReplyUnavailable"); return
+      }
+      var request = receipt.request(inspectOnly: true)
+      request["teamReview"] = true; request["allowTeamMode"] = true; request["inspectionURL"] = dest
+      if turn.hasPrefix("rendered-turn-v2:") { request["previousRenderedBody"] = a.replyText }
+      pane.webTransfer(request) { response in
+        guard current() else { done(""); return }
+        guard response["state"] as? String == "reply",
+              response["conversationURL"] as? String == dest,
+              let updatedTurn = response["replyMessage"] as? String,
+              updatedTurn == turn || (updatedTurn.hasPrefix("rendered-turn-v2:") && response["previousRenderedIdentity"] as? String == turn),
+              let body = response["reply"] as? String,
+              let original = a.replyText, body.hasPrefix(original) else {
+          done("originalReplyUnavailable"); return
+        }
+        do {
+          try self.changeRoom { r in
+            guard r.unappliedWebReply?.id == id else { throw TeamError.wrongVersion }
+            let i = r.attempts.count - 1
+            r.attempts[i].originalIncompleteReply = original
+            r.attempts[i].originalIncompleteTurn = turn
+            r.attempts[i].state = "sent"; r.attempts[i].web?.result = body
+            try r.receive(id: id, text: body, actual: a.model, source: a.source, thread: dest, turn: updatedTurn)
+          }
+        } catch { done("replyStillIncomplete"); return }
+        do { try self.publishRoomFiles() } catch {
+          done(""); self.fail((error as? TeamError)?.rawValue ?? "storage"); return
+        }
+        done(""); self.startRoomTimer()
+      }
+    }
+    if NativeWorkbench.restorableURL(pane.web.url, service: home) == target {
+      inspect()
+    } else {
+      navigateRoomPane(pane, to: target, current: current) { ok in
+        if ok { inspect() } else { done("originalReplyUnavailable") }
+      }
+    }
+  }
+
+  func retryInvalidReply(_ id: String) throws {
+    try changeRoom { r in
+      guard let a = r.unappliedWebReply, a.id == id, let old = a.assignment,
+            var c = r.conversation, old.round == c.round,
+            !c.queue.contains(where: { $0.id == old.id }),
+            c.inputs.contains(where: { $0.id == old.message }),
+            old.frozen == nil || old.frozen == c.revisions.last?.digest else { throw TeamError.wrongVersion }
+      var next = old
+      next.id = UUID().uuidString
+      c.queue.insert(next, at: 0); r.conversation = c; r.selectNextChatStep()
+    }
+    evidenceCheck = nil; notice = ""; startRoomTimer()
+  }
+
   func resumeRoom()throws {
     guard var r=run,let c=r.conversation else{throw TeamError.storage}
     recoveryState = ""; recoveryStep = ""; recoveryProbe = nil; recoveryChecked = 0
@@ -2107,8 +2265,15 @@ extension TeamWorkspace {
   }
   private func prepareRoomStep(_ r:inout TeamRun,member:TeamMember)->Bool {
     guard let c=r.conversation, let step=c.queue.first else{fail("wrongVersion");return false}
+    if step.kind == "verify", !c.permitsLocalCommands(step, members: r.members) {
+      r.conversation?.queue.removeFirst()
+      r.conversation?.issue = "localChecksUnavailable"
+      r.selectNextChatStep()
+      run = r; try? persist(); publish()
+      return false
+    }
     do {
-      if step.kind=="review" {
+      if ["review", "verify"].contains(step.kind) {
         try publishRoomFiles()
         guard let v=run?.conversation?.revisions.last, v.digest==step.frozen else{throw TeamError.wrongVersion}
         try checkVisibleRevision(v)

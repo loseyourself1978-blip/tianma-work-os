@@ -79,6 +79,9 @@ struct TeamConversation: Codable {
   var skippedCopies: [String: String]?
   var undelivered: [TeamUndelivered]?
   var lastStrategy: String?
+  // Existing rooms opt in before a local member can run checks.
+  var allowLocalChecks: Bool?
+  var verificationAttempts: [String: String]?
   var coordinator: String = "Planner"
   static let slots = ["Planner", "Builder", "Reviewer", "Supervisor", "Tester", "Compliance"]
   static let portraits = ["ada", "kai", "ren", "mira", "sol", "lou"]
@@ -184,6 +187,25 @@ struct TeamConversation: Codable {
     submitted.language = language
     self = submitted
   }
+  func localVerificationJob(members: [TeamMember]) -> TeamAssignment? {
+    guard !stoppedByUser, queue.isEmpty, held.isEmpty,
+          let revision = revisions.last, revision.verdict == "needs_evidence", revision.round == round,
+          publishedRevision == revision.id, revision.deliveryManifest?.files.isEmpty == false,
+          verificationAttempts?[revision.id] == nil, let receipt = revision.reviewAttempt,
+          let review = answers.last(where: { $0.attemptID == receipt }), let plan = plans.last else { return nil }
+    let step = TeamAssignment(message: review.assignment.message, member: plan.builder, kind: "verify",
+                              instruction: review.text, round: round, frozen: revision.digest)
+    return permitsLocalCommands(step, members: members) ? step : nil
+  }
+
+  func permitsLocalCommands(_ step: TeamAssignment, members: [TeamMember]) -> Bool {
+    guard allowLocalChecks == true, ["build", "verify"].contains(step.kind),
+          let plan = plans.last, plan.round == step.round, plan.builder == step.member,
+          let member = members.first(where: { $0.role == step.member }), member.service == "Codex",
+          (member.duties ?? [member.role]).contains("Builder"), plan.reviewer != member.role else { return false }
+    return true
+  }
+
   func prompt(for step: TeamAssignment, members: [TeamMember]) throws -> String {
     guard let message = inputs.first(where: { $0.id == step.message }) else {
       throw TeamError.wrongVersion
@@ -197,6 +219,10 @@ struct TeamConversation: Codable {
     case "build":
       instructions = """
         Produce the requested result. Return JSON {"text":"public result or summary","files":{"relative/file.ext":"complete UTF-8 contents"}}. Return an empty files object for text-only work. Only create files required by the goal. Use visible relative paths. Supply optional Git ignore rules as gitignore.example. Keep relevant previously produced files in the revision, and use normal relative project paths. Consider all assigned requirements, evidence and blocking findings.
+        """
+    case "verify":
+      instructions = """
+        Use the local command tool to check the staged copy of the exact files submitted for review. Start with the reviewer's missing evidence. Report the commands, outcomes, and any unavailable dependency. Return one JSON object {"text":"observed verification results"}. Leave deliverable files intact. Never ask the owner to run a command that the sandbox can run. Do not install system packages, request network access or launch a persistent service.
         """
     case "review":
       instructions = """
@@ -241,6 +267,9 @@ struct TeamConversation: Codable {
       "priorStrategy": lastStrategy ?? "",
       "linkedHistory": legacyContext ?? "",
     ]
+    evidence["localBuildCapability"] = allowLocalChecks == true
+      ? "An assigned Codex Builder can run local commands on this room’s staged delivery files with network disabled. Other members can request those checks through the plan or a needs_evidence review. Use actual tool receipts for conclusions."
+      : "Local command execution is currently off for this room. The owner can enable it in Files for an assigned Codex Builder."
     if step.kind == "review", let revision, revision.digest == step.frozen, let manifest = revision.deliveryManifest {
       // Send only relative paths and measurements. The directory and its identity stay local.
       evidence["verifiedDeliveryFiles"] = manifest.files.mapValues {
@@ -248,8 +277,16 @@ struct TeamConversation: Codable {
       }
       evidence["deliveryEvidenceScope"] = "TWOS checked these published files in this room’s selected folder. Each hash covers the actual bytes. contentRevision identifies the frozen source of those bytes. frozenFiles contains the current submission. Inherited files are listed with their source revision."
     }
-    let header = instructions
-      + "\nUse only the supplied task data. Do not execute commands, change permissions or contact external services. Respond in the requested output language. Return your public result as one JSON object.\n"
+    let checks = permitsLocalCommands(step, members: members)
+    let execution = checks
+      ? "Use local commands in the assigned temporary workspace for creation and tests. Only the JSON files response publishes changes. Report missing prerequisites and tool failures precisely. Keep network access disabled."
+      : "Do not execute commands, change permissions or contact external services."
+    if let plan = plans.last, let revision, let check = verificationAttempts?[revision.id], step.kind == "review",
+       let answer = answers.last(where: { $0.attemptID == check && $0.assignment.member == plan.builder }) {
+      evidence["localVerification"] = answer.text
+    }
+    let header = instructions + "\nUse only the supplied task data. " + execution
+      + " Respond in the requested output language. Return your public result as one JSON object.\n"
     func serialize(_ body: [String: Any], compact: Bool) throws -> String {
       let options: JSONSerialization.WritingOptions = compact ? [.sortedKeys, .withoutEscapingSlashes] : [.sortedKeys]
       let data = try JSONSerialization.data(withJSONObject: body, options: options)
@@ -562,6 +599,21 @@ extension TeamRun {
       c.revisions.append(v)
       c.mismatchedRevision = nil
       c.queue.append(job("review", plan.reviewer, "Review this frozen revision.", digest))
+    case "verify":
+      guard let plan = c.plans.last, let revision = c.revisions.last, !c.stoppedByUser,
+            revision.round == step.round, revision.digest == step.frozen,
+            revision.verdict == "needs_evidence", plan.builder == step.member, member.service == "Codex",
+            let original = revision.reviewAttempt else { throw TeamError.wrongVersion }
+      c.verificationAttempts = (c.verificationAttempts ?? [:]).merging([revision.id: a.id]) { _, new in new }
+      // Model prose alone cannot establish that a local check actually ran.
+      guard a.activity?.contains(where: { $0.kind == "commandExecution" && $0.status == "completed" }) == true else {
+        c.issue = "noCommandEvidence"
+        break
+      }
+      guard let check = a.activity else { throw TeamError.invalidReply }
+      let observations = check.filter { $0.kind == "commandExecution" }.suffix(12).map { $0.status + " " + $0.text }
+      c.issue = nil
+      c.queue.append(job("review", plan.reviewer, "Review the original frozen revision again with the local verification reply and tool receipts. Prior review " + original + ". Command records: " + observations.joined(separator: "\n"), revision.digest))
     case "review":
       guard var v = c.revisions.last, let plan = c.plans.last, step.frozen == v.digest,
         data["digest"]?.string == v.digest, plan.round == step.round, plan.reviewer == member.role,
@@ -598,7 +650,12 @@ extension TeamRun {
       }
       v.verdict = verdict
       c.revisions[c.revisions.count - 1] = v
-      if verdict == "needs_evidence" { c.issue = body }
+      if verdict == "needs_evidence" {
+        c.issue = body
+        if let verification = c.localVerificationJob(members: members) {
+          c.queue.append(verification); c.issue = nil
+        }
+      }
       if verdict == "revise" {
         let same = c.revisions.dropLast().last(where: {
           $0.round == v.round && $0.verdict == "revise"
