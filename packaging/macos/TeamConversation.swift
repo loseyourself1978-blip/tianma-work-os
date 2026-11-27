@@ -301,7 +301,9 @@ struct TeamConversation: Codable {
        let answer = answers.last(where: { $0.attemptID == check && $0.assignment.member == plan.builder }) {
       evidence["localVerification"] = answer.text
     }
-    let header = instructions + "\nUse only the supplied task data. " + execution
+    let format = members.first(where: { $0.role == step.member })?.service == "Codex" ? "" :
+      "\nPut the entire JSON in a single fenced json code block. Use ASCII double quotes for JSON syntax and escape quoted text inside strings. Include no prose outside the code block."
+    let header = instructions + format + "\nUse only the supplied task data. " + execution
       + " Respond in the requested output language. Return your public result as one JSON object.\n"
     func serialize(_ body: [String: Any], compact: Bool) throws -> String {
       let options: JSONSerialization.WritingOptions = compact ? [.sortedKeys, .withoutEscapingSlashes] : [.sortedKeys]
@@ -519,7 +521,7 @@ extension TeamRun {
   }
   mutating func receiveChat(_ a: TeamAttempt, _ text: String) throws {
     guard var c = conversation, let step = a.assignment, let member = a.memberSnapshot,
-      let data = try? TeamFiles.decodeWebContent([String: TeamJSON].self, text),
+      let data = try? TeamFiles.decodeWebContent([String: TeamJSON].self, text, reviewProse: a.web != nil && step.kind == "review"),
       let body = data["text"]?.string, !body.isEmpty
     else { throw TeamError.invalidReply }
     let answer = TeamChatAnswer(

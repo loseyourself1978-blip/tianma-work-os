@@ -55,8 +55,8 @@ enum TeamFiles {
   }
   // A web renderer can smarten JSON delimiters outside a code block. Decode
   // strict JSON first so typographic punctuation in ordinary text stays intact.
-  // Only Planner/Builder web content may use this fallback; verdicts never do.
-  static func decodeWebContent<T: Decodable>(_ type: T.Type, _ text: String) throws -> T {
+  // Review decisions are still validated against the assignment and frozen files.
+  static func decodeWebContent<T: Decodable>(_ type: T.Type, _ text: String, reviewProse: Bool = false) throws -> T {
     if let strict = try? decode(type, text) { return strict }
     guard text.utf8.count <= 180_000, text.contains("“") || text.contains("”") else {
       throw TeamError.invalidReply
@@ -64,6 +64,12 @@ enum TeamFiles {
     let chars = Array(text)
     var result = "", inside = false, escaped = false
     var previous: Character?
+    var containers: [Character] = []
+    func nextToken(after index: Int) -> Int {
+      var j = index + 1
+      while j < chars.count && chars[j].isWhitespace { j += 1 }
+      return j
+    }
     for i in chars.indices {
       let c = chars[i]
       var out = c
@@ -72,10 +78,20 @@ enum TeamFiles {
       else if c == "\"" { inside.toggle() }
       else if c == "“" || c == "”" {
         if inside {
-          var j = i + 1
-          while j < chars.count && chars[j].isWhitespace { j += 1 }
-          if j < chars.count && ",:}]".contains(chars[j]) { out = "\""; inside = false }
+          let j = nextToken(after: i)
+          if j < chars.count && ",:}]".contains(chars[j]) {
+            // A comma in an object must introduce another quoted property.
+            // In prose such as (“C”, 17), Claude also smartens the escaped
+            // quotation marks. Keep that closing quote as visible prose.
+            let following = nextToken(after: j)
+            let commaInProse = reviewProse && chars[j] == "," && containers.last == "{" &&
+              (following == chars.count || !"\"“”".contains(chars[following]))
+            if !commaInProse { out = "\""; inside = false }
+          }
         } else if let p = previous, "{[:,".contains(p) { out = "\""; inside = true }
+      } else if reviewProse && !inside {
+        if c == "{" || c == "[" { containers.append(c) }
+        else if c == "}" || c == "]" { _ = containers.popLast() }
       }
       result.append(out)
       if !c.isWhitespace { previous = out }

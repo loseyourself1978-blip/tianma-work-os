@@ -307,6 +307,12 @@ verified.conversation!.allowLocalChecks=true
 precondition(verified.conversation!.permitsLocalCommands(buildStep,members:verified.members))
 try deliver(&verified,["text":"Created","files":["brief.md":"Engineering check"]])
 let frozen=verified.conversation!.revisions.last!
+let reviewPrompt=try verified.prompt()
+precondition(reviewPrompt.contains("single fenced json code block"))
+let renderedReview = #"{“digest”:“revision”,“verdict”:“approve”,“text”:“Keep (“C”, 17) and add (“D”, 5). The result is 43.",“blocking”:[],“suggestions”:["Recheck offline."]}"#
+let decodedReview=try TeamFiles.decodeWebContent([String:TeamJSON].self,renderedReview,reviewProse:true)
+precondition(decodedReview["verdict"]?.string=="approve" && decodedReview["text"]?.string=="Keep (“C”, 17) and add (“D”, 5). The result is 43.")
+precondition((try? TeamFiles.decodeWebContent([String:TeamJSON].self, String(renderedReview.dropLast()), reviewProse:true))==nil)
 let manifest=TeamDeliveryManifest(folder:folder,files:["brief.md":TeamDeliveryEntry(sha256:"test",bytes:17,contentRevision:frozen.digest)])
 verified.conversation!.revisions[0].deliveryManifest=manifest
 verified.conversation!.publishedRevision=frozen.id

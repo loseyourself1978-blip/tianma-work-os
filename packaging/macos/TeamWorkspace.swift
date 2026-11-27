@@ -1556,7 +1556,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         // Some pages mount the assistant node before its complete JSON response.
         // Keep observing the bound operation briefly. This path never clicks Send.
         if self.managed, self.run?.state == "running", self.run?.stopRequested != true,
-           text.utf8.count <= 180000, (try? TeamFiles.decodeWebContent([String: TeamJSON].self, text)) == nil {
+           text.utf8.count <= 180000, (try? TeamFiles.decodeWebContent([String: TeamJSON].self, text, reviewProse: a.assignment?.kind == "review")) == nil {
           if self.incompleteReply?.attempt != a.id { self.incompleteReply = (a.id, Date()) }
           if let observed = self.incompleteReply, Date().timeIntervalSince(observed.since) < 10 {
             self.run!.attempts[i].state = "sent"
@@ -1921,6 +1921,12 @@ extension TeamWorkspace {
             "duplicates": run?.conversation?.queuedCopies(of: t.step).count ?? 0]
   }
 
+  // WebKit can finish navigating before the website mounts these controls.
+  // Login, model mismatches, limits and user drafts still surface immediately.
+  private func waitingForWebsiteControls(_ status: String, since: Date) -> Bool {
+    ["webComposer", "webSelection"].contains(status) && Date().timeIntervalSince(since) < 12
+  }
+
   private func inspectRoomWebsite(_ member: TeamMember, done: @escaping (String, String) -> Void) {
     let key = channelKey(member.role, member.service)
     let pane = channel(member.role, member.service)
@@ -2014,7 +2020,8 @@ extension TeamWorkspace {
       self.recoveryState = state; self.recoveryChecked = Date().timeIntervalSince1970
       self.publish()
     }
-    let deadline = Date().addingTimeInterval(18)
+    let started = Date()
+    let deadline = started.addingTimeInterval(18)
     var navigationRequested = false
     func probe() {
       guard self.recoveryProbe == token, let current = self.recoveryTarget,
@@ -2041,7 +2048,7 @@ extension TeamWorkspace {
               if ok { DispatchQueue.main.asyncAfter(deadline: .now()+0.25) { probe() } }
               else { finish("preserveMemberWindow") }
             }
-          } else if status == "webLoading", Date() < deadline {
+          } else if Date() < deadline && (status == "webLoading" || self.waitingForWebsiteControls(status, since: started)) {
             DispatchQueue.main.asyncAfter(deadline: .now()+0.4) { probe() }
           } else { finish(status, observed: observed) }
         }
@@ -2351,6 +2358,8 @@ extension TeamWorkspace {
               live.conversation?.queue.first?.id == step.id,
               live.members.first(where: { $0.role == member.role }) == member else { return }
         if status == "webLoading" { return }
+        if let wait = self.awaitingSelection, wait.member == key,
+           self.waitingForWebsiteControls(status, since: wait.since) { return }
         self.awaitingSelection = nil
         guard status == "webReady" else {
           self.checkedMember = member; self.recoveryStep = step.id

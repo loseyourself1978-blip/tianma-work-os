@@ -634,8 +634,11 @@ Task { @MainActor in
     }
     guard record.attempts.count==1,record.conversation?.inputs.count==2,record.conversation?.skippedCopies?.count==1,
           record.attempts.first?.model==nil else { throw ProbeFailure(description:"Durable receipt mismatch") }
-    if scenario == "multiround" {
+    if ["multiround", "coldComposer"].contains(scenario) {
       _ = try await provider.evaluateJavaScript("picker.textContent='GPT-6.2';true")
+      if scenario == "coldComposer" {
+        _ = try await provider.evaluateJavaScript("input.hidden=true;setTimeout(()=>{input.hidden=false},3500);true")
+      }
       _ = try await team.web.evaluateJavaScript("const m=document.getElementById('message');m.value='Second synthetic status request';m.dispatchEvent(new Event('input'));document.getElementById('send').click();true")
       try await waitUntil(team.web, "room.answers.length===2 && room.state==='completed' && room.queue.length===0")
       try await waitUntil(provider, "deliveries===2")
