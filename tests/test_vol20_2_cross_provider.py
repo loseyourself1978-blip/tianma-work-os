@@ -734,7 +734,9 @@ if mode == "queue_dispatch" {
     readyQueue();DispatchQueue.main.asyncAfter(deadline:.now()+20){fatalError("queue timeout")};app.run();exit(0)
 }
 let b=NativeWorkbench(preferences:prefs,translate:{$0},openProjects:{fatalError("no project action")},serviceHome:base,handoffResources:resources)
-b.start()
+if mode == "claude_discussion" {
+    b.start(embedded: true, navigateTo: URL(string:"/code/project/demo?thread=t1",relativeTo:base)!.absoluteURL)
+} else { b.start() }
 var started=false
 func probe(){
     b.web.evaluateJavaScript("document.getElementById('draft') != null") { ready,error in
@@ -753,6 +755,14 @@ func probe(){
             let cases=try! String(contentsOf:resources.deletingLastPathComponent().appendingPathComponent("tests/fixtures/"+fixture))
             b.web.callAsyncJavaScript(adapter+"\nconst transfer=async request=>{\n"+send+"\n};\n"+cases,arguments:[:],in:nil,in:NativeWorkbench.handoffWorld) { result in
                 guard case .success(let raw)=result, raw as? String=="matched" else { print(result);exit(2) }
+                print("PASS",mode);exit(0)
+            };return
+        }
+        if mode == "saved_home_draft" {
+            let observer=try! String(contentsOf:resources.appendingPathComponent("native_codex/provider_dom.js"))
+            let fixture=try! String(contentsOf:resources.deletingLastPathComponent().appendingPathComponent("tests/fixtures/saved_home_draft.js"))
+            b.web.callAsyncJavaScript(observer+"\n"+fixture,arguments:[:],in:nil,in:NativeWorkbench.handoffWorld){ result in
+                guard case .success(let value)=result,value as? String=="matched" else {print(result);exit(2)}
                 print("PASS",mode);exit(0)
             };return
         }
@@ -911,7 +921,7 @@ probe();DispatchQueue.main.asyncAfter(deadline:.now()+20){fatalError("fixture ti
     assert run.returncode==0,run.stderr
     return binary
 
-@pytest.mark.parametrize('mode',['nyra_diagnostic_scope','nyra_task_metadata','nyra_task_changed','deepseek_intent','deepseek_adapter','team_model_picker','claude_discussion','claude_long_editor','launcher_language','nyra_visibility_controls','simplified_r4_policy','simplified_r4_auto_legacy','simplified_r4_auto_stopped_unknown','simplified_r4_auto_stopped_same','simplified_r4_auto_stopped_other','simplified_r4_auto_saved_draft','simplified_r4_auto_changed_draft','simplified_r4_auto_left','simplified_r4_auto_right','simplified_r4_auto_manual','simplified_r4_auto_stream','simplified_r4_auto_empty','simplified_r4_auto_wait_stop','simplified_r4_auto_reconcile','simplified_r4_auto_reconcile_stop','owner_r3_policy','paired_attachment_scope_ui','auxiliary_window_close','history_restore','paired_policy','paired_auto','paired_auto_navigation','paired_auto_late_navigation','paired_auto_late_hydration','paired_auto_late_changed','paired_auto_late_unrestorable','paired_recovery','upload_exact','upload_async_input','upload_changed_input','upload_delayed_control','upload_menu_control','upload_scoped_control','upload_nearest_control','upload_directory_control','upload_accessibility_hidden_input','upload_hidden_other_control','upload_ambiguous_control','upload_transient_duplicate','upload_remounted_composer','send_delayed_control','send_ambiguous_control','send_changed_draft','upload_same_name','upload_history','upload_claude_labels','upload_chatgpt_cards','upload_chatgpt_renamed','upload_foreign_image','upload_corrupt','upload_foreign','upload_no_control','upload_switch','nyra_selected_target','nyra_selection_async','owner_result_binding','one_click','nyra_socket_queue','nyra_file_wait','nyra_status','ledger','nyra_lifecycle','states','queue_dispatch','send','spa','deepseek_shape','deepseek_streaming','chatgpt_semantic','chatgpt_interrupted','chatgpt_bubble','chatgpt_bubble_changed','chatgpt_markup','chatgpt_markup_changed','upload_chatgpt_bubble','claude','claude_team_wire','claude_group_effort','claude_group_model_change','claude_streaming','claude_interrupted','claude_chrome','chatgpt_file_reference','claude_markup','claude_markup_changed','preflight','readiness','inspect_missing','resume_missing','resume_exact','challenge','existing','busy','origin','draft','cancel'])
+@pytest.mark.parametrize('mode',['nyra_diagnostic_scope','nyra_task_metadata','nyra_task_changed','deepseek_intent','deepseek_adapter','team_model_picker','saved_home_draft','claude_discussion','claude_long_editor','launcher_language','nyra_visibility_controls','simplified_r4_policy','simplified_r4_auto_legacy','simplified_r4_auto_stopped_unknown','simplified_r4_auto_stopped_same','simplified_r4_auto_stopped_other','simplified_r4_auto_saved_draft','simplified_r4_auto_changed_draft','simplified_r4_auto_left','simplified_r4_auto_right','simplified_r4_auto_manual','simplified_r4_auto_stream','simplified_r4_auto_empty','simplified_r4_auto_wait_stop','simplified_r4_auto_reconcile','simplified_r4_auto_reconcile_stop','owner_r3_policy','paired_attachment_scope_ui','auxiliary_window_close','history_restore','paired_policy','paired_auto','paired_auto_navigation','paired_auto_late_navigation','paired_auto_late_hydration','paired_auto_late_changed','paired_auto_late_unrestorable','paired_recovery','upload_exact','upload_async_input','upload_changed_input','upload_delayed_control','upload_menu_control','upload_scoped_control','upload_nearest_control','upload_directory_control','upload_accessibility_hidden_input','upload_hidden_other_control','upload_ambiguous_control','upload_transient_duplicate','upload_remounted_composer','send_delayed_control','send_ambiguous_control','send_changed_draft','upload_same_name','upload_history','upload_claude_labels','upload_chatgpt_cards','upload_chatgpt_renamed','upload_foreign_image','upload_corrupt','upload_foreign','upload_no_control','upload_switch','nyra_selected_target','nyra_selection_async','owner_result_binding','one_click','nyra_socket_queue','nyra_file_wait','nyra_status','ledger','nyra_lifecycle','states','queue_dispatch','send','spa','deepseek_shape','deepseek_streaming','chatgpt_semantic','chatgpt_interrupted','chatgpt_bubble','chatgpt_bubble_changed','chatgpt_markup','chatgpt_markup_changed','upload_chatgpt_bubble','claude','claude_team_wire','claude_group_effort','claude_group_model_change','claude_streaming','claude_interrupted','claude_chrome','chatgpt_file_reference','claude_markup','claude_markup_changed','preflight','readiness','inspect_missing','resume_missing','resume_exact','challenge','existing','busy','origin','draft','cancel'])
 def test_exact_target_single_dispatch_and_preflight(cross_harness,tmp_path,mode):
     class Fixture(BaseHTTPRequestHandler):
         def do_GET(self):

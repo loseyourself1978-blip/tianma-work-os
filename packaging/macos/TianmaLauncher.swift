@@ -220,6 +220,15 @@ final class NativeWorkbench: NSWindowController, WKNavigationDelegate, WKUIDeleg
                 let adapter = (try? String(contentsOf: root!.appendingPathComponent("native_codex/provider_dom.js"), encoding: .utf8)) ?? ""
                 let source = adapter + "\n" + script.replacingOccurrences(of: "__TWOS_ZH__", with: translate("Back") != "Back" ? "true" : "false")
                 config.userContentController.add(self, contentWorld: Self.handoffWorld, name: "twosHandoff")
+                // Retain only a hard-loaded discussion identity, before website navigation can reuse the old DOM.
+                let initialDiscussion = """
+                (() => {
+                  const page = new URL(location.href), ids = page.searchParams.getAll('thread');
+                  if (page.pathname.startsWith('/code/project/') && ids.length === 1 && /^[A-Za-z0-9_-]{1,160}$/.test(ids[0]))
+                    Object.defineProperty(window, 'twosLoadedDiscussion', {value: page.origin+page.pathname+'?thread='+ids[0]});
+                })();
+                """
+                config.userContentController.addUserScript(WKUserScript(source: initialDiscussion, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.handoffWorld))
                 config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.handoffWorld))
             }
         }

@@ -189,7 +189,9 @@ if scenario == "timeoutBoundary" {
 try TeamFiles.bytes(restored).write(to: dir.appendingPathComponent(roomID + ".json"))
 try Data(roomID.utf8).write(to: dir.appendingPathComponent("current"))
 try Data(roomID.utf8).write(to: library.appendingPathComponent("selected"))
-if scenario == "simultaneousRooms" {
+var originalWire = ""
+let originalJournal = library.appendingPathComponent(simultaneousRoomID).appendingPathComponent(simultaneousRoomID + ".json")
+if ["simultaneousRooms", "otherRoomDraft"].contains(scenario) {
   let secondDirectory = library.appendingPathComponent(simultaneousRoomID)
   try NativeWorkbench.safeDirectory(secondDirectory)
   var secondMember = member
@@ -200,7 +202,17 @@ if scenario == "simultaneousRooms" {
   draft.text = "Inspect the second group's separate request."
   try chat.submit(draft, members: second.members, language: "en")
   second.conversation = chat; second.state = "paused"; second.reason = "reviewerUnavailable"; second.next = "Planner"
-  try TeamFiles.bytes(second).write(to: secondDirectory.appendingPathComponent(simultaneousRoomID + ".json"))
+  if scenario == "otherRoomDraft" {
+    second.state = "running"
+    let prompt = try second.prompt(), attempt = try second.begin(prompt)
+    var receipt = WebHandoffReceipt(source:"team:" + second.id, message:attempt.id, text:prompt, hash:attempt.inputHash,
+      provider:"ChatGPT", targetPane:0, targetURL:TeamMember.homes["ChatGPT"]!, binding:second.id)
+    receipt.sharedBrowserProfile = true; receipt.teamWireVersion = 1; receipt.state = "unknown"; receipt.mayHaveSent = true
+    second.attempts[0].web = receipt; second.attempts[0].state = "unknown"
+    second.state = "paused"; second.reason = "unconfirmed"
+    originalWire = second.attempts[0].savedHomeDraft(in:second.id)!
+  }
+  try TeamFiles.bytes(second).write(to: originalJournal)
   try Data(simultaneousRoomID.utf8).write(to: secondDirectory.appendingPathComponent("current"))
 }
 let team = TeamChatWorkspace(root: resources, preferences: profile, translate: { $0 })
@@ -346,6 +358,23 @@ Task { @MainActor in
       team.shutdown();exit(0)
     }
     _ = try await provider.evaluateJavaScript("document.querySelector('[data-testid=login-button]').click();true")
+    if scenario == "otherRoomDraft" {
+      let archived = try Data(contentsOf:originalJournal)
+      _ = try await provider.callAsyncJavaScript("document.querySelector('textarea').value=wire;return true",
+        arguments:["wire":originalWire], in:nil, contentWorld:.page)
+      try await press("Refresh connection")
+      try await press("Keep original and continue this chat")
+      try await waitUntil(team.web, "room.recovery.state==='webReady' && room.recovery.duplicates===1")
+      try await waitUntil(provider, "deliveries===0 && document.querySelector('textarea').value.trim()===''")
+      try await press("Continue once · skip duplicate copies")
+      try await waitUntil(team.web,"room.answers.length===1")
+      try await waitUntil(provider,"deliveries===1 && !document.querySelector('[data-message-author-role=user]').textContent.includes('Inspect the second group')")
+      let persisted = try TeamWorkspace.readRecord(roomID,from:dir)
+      guard persisted.conversation?.queue.isEmpty == true, persisted.attempts.count == 1,
+        try Data(contentsOf:originalJournal) == archived else { throw ProbeFailure(description:"original journal or current delivery changed") }
+      print("PASS saved instruction recovered across rooms, original receipt preserved byte-for-byte, duplicate choice honored, current room sent once")
+      team.shutdown();exit(0)
+    }
     let pickerTests = """
       const h=document.querySelector('header'),p=document.createElement('button');
       p.setAttribute('aria-label','选择 ChatGPT 模型');p.textContent='Pro';h.append(p);

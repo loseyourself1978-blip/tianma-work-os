@@ -8,6 +8,9 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   let managed: Bool
   var roomChanged: (() -> Void)?
   var showRoom: (() -> Void)?
+  var otherPausedRoomDraft: ((String) -> String?)?
+  private var savedDraftMarker: String?
+  private var releasingSavedDraft = false
   let web: WKWebView
   private let root: URL, directory: URL, page: URL
   private let translate: (String) -> String
@@ -1800,7 +1803,7 @@ extension TeamWorkspace {
       let c = r.conversation, !c.stoppedByUser,
       ["reviewerUnavailable", "reviewerChanged", "codexUnavailable", "webLogin", "webLoading",
        "webUnavailable", "webVerification", "webComposer", "webSelection", "webMismatch",
-       "webBusy", "webLimit", "webDraft", "webDefaultOnly", "reviewerChat"].contains(r.reason) else { return nil }
+       "webBusy", "webLimit", "webDraft", "otherRoomDraft", "webDefaultOnly", "reviewerChat"].contains(r.reason) else { return nil }
     let step = r.retryableUnsentAssignment ?? c.queue.first
     guard let step, let member = r.members.first(where: { $0.role == step.member }) else { return nil }
     return (step, member)
@@ -1925,8 +1928,9 @@ extension TeamWorkspace {
     }
     guard let t = recoveryTarget else { return [:] }
     let current = recoveryStep == t.step.id && checkedMember == t.member
+    let state = current && !recoveryState.isEmpty ? recoveryState : run!.reason
     return ["step": t.step.id, "member": t.member.role, "provider": t.member.service,
-            "state": current && !recoveryState.isEmpty ? recoveryState : run!.reason,
+            "state": state == "otherRoomDraft" && savedDraftMarker == nil ? "webDraft" : state,
             "checked": current ? recoveryChecked : 0,
             "expected": t.member.model, "observed": current ? checkedSelection : "",
             "hasBoundChat": run?.attempts.contains(where: { $0.role == t.member.role && $0.web?.provider == t.member.service && $0.web?.resolvedURL != nil }) == true,
@@ -1942,6 +1946,7 @@ extension TeamWorkspace {
   private func inspectRoomWebsite(_ member: TeamMember, done: @escaping (String, String) -> Void) {
     let key = channelKey(member.role, member.service)
     let pane = channel(member.role, member.service)
+    savedDraftMarker = nil
     if pane.web.url == nil && !pane.web.isLoading {
       prepareChannel(member.role, member.service)
     }
@@ -1965,6 +1970,18 @@ extension TeamWorkspace {
       }
       if ["webReady","webDefault"].contains(status), !self.isRoomWebTarget(url, member: member, home: home) {
         done("reviewerChat", ""); return
+      }
+      if status == "webDraft", member.service == "ChatGPT", url == home,
+         self.isRoomWebTarget(url, member: member, home: home), !self.legacyChannel(member.role, member.service),
+         let marker = observation["handoff"] as? String, UUID(uuidString: marker) != nil,
+         let hash = self.otherPausedRoomDraft?(marker) {
+        pane.web.callAsyncJavaScript("return await window.twosProviderDOM?.savedHomeDraftMatches(id,hash)",
+          arguments:["id":marker,"hash":hash], in:nil, in:NativeWorkbench.handoffWorld) { result in
+          guard self.channels[key] === pane, pane.web.url == url,
+            case .success(let raw) = result, raw as? Bool == true else { done("webDraft",""); return }
+          self.savedDraftMarker = marker; done("otherRoomDraft","")
+        }
+        return
       }
       let model = observation["model"] as? String ?? ""
       if status == "webReady" {
@@ -2073,6 +2090,38 @@ extension TeamWorkspace {
       if self?.recoveryProbe == token { finish(member.service == "Codex" ? "codexUnavailable" : "webUnavailable") }
     }
     probe()
+  }
+
+  func continuePastSavedDraft(step: String) throws {
+    guard !releasingSavedDraft, let t = recoveryTarget, t.step.id == step,
+      roomRecovery["state"] as? String == "otherRoomDraft", let marker = savedDraftMarker,
+      t.member.service == "ChatGPT", !legacyChannel(t.member.role,t.member.service),
+      let hash = otherPausedRoomDraft?(marker) else { throw TeamError.wrongVersion }
+    let pane = channel(t.member.role,t.member.service)
+    guard pane.web.url == pane.serviceHome,
+      isRoomWebTarget(pane.web.url, member:t.member, home:pane.serviceHome) else { throw TeamError.wrongVersion }
+    releasingSavedDraft = true
+    pane.web.callAsyncJavaScript("return await window.twosProviderDOM?.savedHomeDraftMatches(id,hash,true)",
+      arguments:["id":marker,"hash":hash], in:nil, in:NativeWorkbench.handoffWorld) { [weak self] result in
+      guard let self else { return }
+      self.releasingSavedDraft = false
+      guard let current = self.recoveryTarget, current.step.id == step, current.member == t.member,
+        self.channels[self.channelKey(t.member.role,t.member.service)] === pane else { return }
+      guard case .success(let raw) = result, raw as? Bool == true else {
+        self.savedDraftMarker = nil; self.recoveryStep = step; self.checkedMember = t.member
+        self.recoveryState = "webDraft"; self.publish(); return
+      }
+      // Ordinary dispatch rechecks the current room, recipient and composer. The original
+      // room and its uncertain receipt are never modified or resubmitted by this action.
+      self.savedDraftMarker = nil
+      do {
+        if self.run?.conversation?.queuedCopies(of: current.step).isEmpty == false {
+          try self.checkRoomConnection(step: step)
+        } else {
+          try self.resumeRoom()
+        }
+      } catch { self.fail((error as? TeamError)?.rawValue ?? "webUnavailable") }
+    }
   }
 
   func openAssignedConversation(step: String) throws {

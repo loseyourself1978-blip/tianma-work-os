@@ -226,6 +226,7 @@ function renderSide(force=false){
       const d=el('div',undefined,'card');d.append(el('strong',(display(a.snapshot||member(a.member))||a.member)+' · '+label(a.kind)),el('div',attemptStatus(a)));
       d.append(el('small',tr('Requested','请求模型')+' · '+(a.requested||tr('Unknown','未知'))),
         el('div',tr('Reported','回报模型')+' · '+(a.actual||tr('Unconfirmed','未核实')),'small'));
+      if(a.savedWebInstruction)d.append(actionLink(tr('View original website instruction','查看原网页指令'),()=>post('previewSavedInstruction',{step:a.id})));
       for(const x of a.activity)d.append(el('div',[x.kind,x.status,x.text].filter(Boolean).join(' · '),'details'));
       const answer=room.answers.find(x=>x.attemptID===a.id);
       if(focusAttempt===a.id && answer?.text)d.append(textBlock(answer.text,'receipt'+a.id));
@@ -269,6 +270,7 @@ const connectionCopy={
   webReady:['Connection ready. Continue the queued message without typing it again.','连接已就绪，可直接继续这条待发消息。'],
   webBusy:['The provider is still replying. Check again after it finishes.','提供方正在回复，结束后请重新检查。'],
   webDraft:['The member’s window has a draft. Save or clear it, then check again.','成员窗口中有草稿，请先保留或清空，再重新检查。'],
+  otherRoomDraft:['The website has an exact copy of an instruction saved in another paused chat. You can view it there under Activity. Continuing clears only this copy from the input and sends this chat’s queued message.','网页输入框里是另一暂停群已保存的完整指令，可在原群的「执行过程」查看。继续会清空输入框里这份副本，发送本群的待办。'],
   webLimit:['The provider reported a usage or capacity limit. Check its window before continuing.','提供方提示用量或服务容量受限，请查看成员窗口后再继续。'],
   codexUnavailable:['Open local Codex and check the connection and chosen model.','请打开本机 Codex，核对连接和所选模型。']
 };
@@ -331,6 +333,8 @@ function recoveryNotice(target,recovery){
       ()=>post('continueConnection',{step:recovery.step,skipCopies:copies>0}),'primary'));
     if(copies)actions.append(actionLink(tr('Keep and send all','保留并继续全部'),()=>post('continueConnection',{step:recovery.step,skipCopies:false})));
   }else{
+    if(recovery.state==='otherRoomDraft')
+      actions.append(btn(tr('Keep original and continue this chat','保留原指令，继续本群'),()=>post('continuePastSavedDraft',{step:recovery.step}),'primary'));
     if(recovery.state==='reviewerChat' && recovery.hasBoundChat)
       actions.append(btn(tr('Open assigned conversation','打开本群绑定的会话'),()=>post('openAssignedConversation',{step:recovery.step})));
     if(recovery.state==='webDefaultOnly'){

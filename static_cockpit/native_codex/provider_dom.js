@@ -24,6 +24,8 @@
   const threadID=new URL(location.href).searchParams.get('thread');
   const label=e=>(e.getAttribute('aria-label')||'').trim();
   const projectPrompts=roots.filter(e=>/^(?:输入您发送给 Claude 的提示词|(?:write|enter) your prompt to Claude)$/i.test(label(e)));
+  const standalone=roots.length===1 && window.twosLoadedDiscussion===conversationURL(location.href);
+  const replyLabel=e=>/^(?:撰写您给 Claude 的回复|(?:compose|write) your reply to Claude)$/i.test(label(e));
   const targets=roots.filter(e=>{
    const bound=e.closest('[data-thread-id]');
    if(bound)return bound.getAttribute('data-thread-id')===threadID;
@@ -31,8 +33,7 @@
    if(labels.some(v=>/^(?:引导此讨论串|引导此讨论串的对话|guide this thread|steer this thread)(?:\.{3}|…)?$/i.test((v||'').trim())))return true;
    // A populated Claude discussion drops the placeholder. Its accessible
    // reply label and the separate project prompt remain visible after relaunch.
-   if(projectPrompts.length===1 && projectPrompts[0]!==e &&
-      /^(?:撰写您给 Claude 的回复|(?:compose|write) your reply to Claude)$/i.test(label(e)))return true;
+   if(replyLabel(e) && (standalone || (projectPrompts.length===1 && projectPrompts[0]!==e)))return true;
    const remembered=discussionBindings.get(e);
    const filled=e instanceof HTMLTextAreaElement?e.value:e.textContent;
    return Boolean(filled?.trim() && remembered?.id===threadID &&
@@ -41,11 +42,19 @@
   if(targets.length!==1)return null;
   const editor=targets[0],bound=editor.closest('[data-thread-id]');
   if(bound && roots.filter(e=>bound.contains(e)).length===1)return bound;
-  // Without an explicit DOM id require a physically separate project panel.
-  // A singleton editor during a thread switch cannot establish this boundary.
-  if(roots.length<2)return null;
   let root=editor;
-  while(root.parentElement && !roots.some(e=>e!==editor&&root.parentElement.contains(e)))root=root.parentElement;
+  if(roots.length===1){
+   if(!standalone || !replyLabel(editor))return null;
+   // In the narrow layout the official discussion transcript and reply field
+   // share a panel; the independent project composer is absent.
+   const logs=[...document.querySelectorAll('[aria-label="讨论串消息"],[aria-label="Thread messages" i],[aria-label="Discussion messages" i]')]
+    .filter(e=>visible(e)&&!e.closest(history+',nav,[role=dialog],[data-twos-native-card]'));
+   if(logs.length!==1 || logs[0].contains(editor))return null;
+   while(root && !root.contains(logs[0]))root=root.parentElement;
+   if(!root||root===document.body||root===document.documentElement)return null;
+  }else{
+   while(root.parentElement && !roots.some(e=>e!==editor&&root.parentElement.contains(e)))root=root.parentElement;
+  }
   if(root===editor||!root.querySelector('button,[role=button]'))return null;
   // A website may change the URL before replacing the discussion editor.
   // Without a DOM thread id, a reused editor cannot prove the new destination.
@@ -343,7 +352,11 @@
    const warning=controls('[role=alert],[data-testid*=toast]').map(e=>e.innerText||'').join(' ');
    if(/at capacity|usage limit|rate limit|limit reached|too many requests|服务繁忙|容量不足|额度已用完|达到.{0,6}上限/i.test(warning))return {state:'webLimit'};
    if(stop())return {state:'webBusy'};
-   if((field instanceof HTMLTextAreaElement?field.value:field.innerText||'').trim())return {state:'webDraft'};
+   const draft=field instanceof HTMLTextAreaElement?field.value:field.innerText||'';
+   if(draft.trim()){
+    const marker=/^\[TWOS handoff ([A-Fa-f0-9-]{36})\] /.exec(draft);
+    return marker?{state:'webDraft',handoff:marker[1]}:{state:'webDraft'};
+   }
   }
   const model=teamModel(true);
   if(model)return {state:'webReady',model};
@@ -354,7 +367,33 @@
   if((!pickers.length||effortOnly)&&profile.length)return {state:'webDefault'};
   return {state:'webSelection'};
  }
- window.twosProviderDOM={conversationScope,conversationURL,discussionUserBodies,teamModel,teamConnection,activityIdentity,observe,latest,resolvedLatest,seedSnapshot,selectedOrLatest,replies,text,navigationSafety,composerSelection,replyState,identity,previousRenderedIdentity,isStop,deepSeekControl,interrupted,speaker,headings,stoppedAfter};
+ // Release only the identical, recoverable plain-text TWOS wire on this new-chat page.
+ async function savedHomeDraftMatches(id,hash,release=false){
+  const onHome=()=>selectedProvider()==='ChatGPT' && location.pathname==='/' && !location.search && !location.hash &&
+   teamConnection(true).handoff===id;
+  if(!onHome())return false;
+  const field=input(),form=field?.closest('form');
+  if(!form || [...form.querySelectorAll(editorSelector)].some(e=>visible(e)&&e!==field&&!field.contains(e)&&!e.contains(field)))return false;
+  function plain(){
+   if(form.querySelector('input[type=file]') && [...form.querySelectorAll('input[type=file]')].some(e=>e.files?.length))return false;
+   const chips='[data-testid*=attachment],[data-testid*=file-card],[data-file-id],button[aria-label^="Remove " i],button[aria-label^="移除"],[contenteditable=false],img,video,audio,canvas';
+   return ![...form.querySelectorAll(chips)].some(e=>visible(e)) &&
+    (field instanceof HTMLTextAreaElement || (field.isContentEditable &&
+     [...field.querySelectorAll('*')].every(e=>/^(P|DIV|BR|SPAN)$/.test(e.tagName))));
+  }
+  const read=()=>field instanceof HTMLTextAreaElement?field.value:field.innerText;
+  if(!plain())return false;
+  const initial=read(),bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(initial));
+  const digest=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+  if(digest!==hash || !onHome() || input()!==field || !plain() || read()!==initial)return false;
+  if(!release)return true;
+  field.focus();
+  if(!onHome() || input()!==field || !plain() || read()!==initial)return false;
+  if(field instanceof HTMLTextAreaElement)field.select();
+  else{const r=document.createRange();r.selectNodeContents(field);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);}
+  return document.execCommand('delete',false) && !read().trim();
+ }
+ window.twosProviderDOM={savedHomeDraftMatches,conversationScope,conversationURL,discussionUserBodies,teamModel,teamConnection,activityIdentity,observe,latest,resolvedLatest,seedSnapshot,selectedOrLatest,replies,text,navigationSafety,composerSelection,replyState,identity,previousRenderedIdentity,isStop,deepSeekControl,interrupted,speaker,headings,stoppedAfter};
  // Only a genuine user activation of a recognized native Stop control signals
  // the host. Isolated-world handler + native frame/origin checks stay in force.
  if(!window.twosNativeStopListener){

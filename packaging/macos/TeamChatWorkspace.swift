@@ -191,6 +191,15 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       do { try self.select(id) } catch { self.error = "storage"; self.publish() }
       self.web.window?.makeKeyAndOrderFront(nil)
     }
+    s.otherPausedRoomDraft = { [weak self] marker in
+      guard let self else { return nil }
+      let matches = self.records.values.filter { $0.id != id && $0.state == "paused" && $0.pending?.web?.id == marker }
+      guard matches.count == 1, let source = matches.first,
+        let stored = try? TeamWorkspace.readRecord(source.id, from:self.directory.appendingPathComponent(source.id)),
+        stored.state == "paused", let attempt = stored.pending, attempt.web?.id == marker,
+        let wire = attempt.savedHomeDraft(in:stored.id) else { return nil }
+      return NativeCodex.digest(Data(wire.utf8))
+    }
     s.roomChanged = { [weak self, weak s] in
       guard let self, let s, let r = s.run, self.sessions[id] === s else { return }
       self.records[id] = r
@@ -363,6 +372,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
               "requested": a.memberSnapshot?.model ?? "", "actual": a.model ?? "",
               "text": a.replyText ?? "", "time": a.started, "message": a.assignment?.message ?? "",
               "kind": a.assignment?.kind ?? a.role,
+              "savedWebInstruction": a.hasSavedHomeInstruction(in: r.id),
               "activity": jsonObject(a.activity ?? []),
             ] as [String: Any]
           },
@@ -544,6 +554,11 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       case "recoverCompletedBuild": try s.recoverCompletedBuild(args["step"] as? String ?? "")
       case "retryTimedOutBuild": try s.retryInterruptedBuild(args["step"] as? String ?? "")
       case "stop": s.stopRoom()
+      case "continuePastSavedDraft": try s.continuePastSavedDraft(step: args["step"] as? String ?? "")
+      case "previewSavedInstruction":
+        guard let r = s.run, let attempt = r.attempts.first(where: { $0.id == args["step"] as? String }),
+          let text = attempt.savedHomeDraft(in:r.id) else { throw TeamError.wrongVersion }
+        showPreview(name: translate("Back") == "Back" ? "Original website instruction" : "原网页指令", text:text, image:nil)
       case "checkConnection": try s.checkRoomConnection(step: args["step"] as? String ?? "")
       case "leaveUnconfirmedPlanning": try s.leaveUnconfirmedPlanning(step: args["step"] as? String ?? "", nextID: args["next"] as? String ?? "")
       case "restoreDraft": try s.restoreEmptyDraft(args["step"] as? String ?? "")

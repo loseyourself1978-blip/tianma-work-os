@@ -56,6 +56,18 @@ let smartText = #"{"en":"Keep “North” unchanged","zh":"保留原文"}"#
 let decodedText=try TeamFiles.decodeWebContent(TeamText.self,smartText)
 precondition(decodedText.en=="Keep “North” unchanged")
 precondition((try? TeamFiles.decode(TeamPlan.self,smartPlan))==nil)
+var archived=assign
+var home=WebHandoffReceipt(source:"team:"+saved.id,message:assign.id,text:planPrompt,hash:assign.inputHash,provider:"ChatGPT",targetPane:0,targetURL:"https://chatgpt.com/",binding:saved.id)
+home.sharedBrowserProfile=true; home.teamWireVersion=1; home.mayHaveSent=true; home.state="unknown"; archived.web=home
+archived.memberSnapshot = webRoster[0]
+precondition(archived.savedHomeDraft(in:saved.id)==nil)
+archived.memberSnapshot = TeamMember(role:assign.role,product:"ChatGPT",provider:"OpenAI",model:"")
+let wire=archived.savedHomeDraft(in:saved.id)!
+precondition(wire.hasPrefix("[TWOS handoff "+home.id+"] ") && archived.savedHomeDraft(in:UUID().uuidString)==nil)
+let payload=String(wire.dropFirst(("[TWOS handoff "+home.id+"] ").count))
+precondition((try! JSONDecoder().decode([String:String].self,from:Data(payload.utf8)))["instruction"]==planPrompt)
+archived.web?.sharedBrowserProfile=false
+precondition(archived.savedHomeDraft(in:saved.id)==nil && home.mayHaveSent==true && home.state=="unknown")
 var wr=WebHandoffReceipt(source:"team:"+saved.id,message:assign.id,text:planPrompt,hash:assign.inputHash,provider:"Claude",targetPane:0,targetURL:"https://claude.ai/new",binding:saved.id)
 wr.resolvedURL="https://claude.ai/chat/engineering";wr.result=smartPlan
 saved.attempts[0].web=wr

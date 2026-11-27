@@ -58,6 +58,25 @@ struct TeamAttempt: Codable {
   var state = "intent"
   var web: WebHandoffReceipt?
 
+  // This is the immutable text kept by the original room, including its transport marker.
+  // Compare the UTF-8 digest in WebKit before releasing a copy in another room.
+  func hasSavedHomeInstruction(in room: String) -> Bool {
+    guard let w = web, let member = memberSnapshot else { return false }
+    return member.role == role && member.service == "ChatGPT" && w.provider == member.service &&
+      w.sharedBrowserProfile == true && w.teamWireVersion == 1 && (w.files ?? []).isEmpty &&
+      w.instructionFile == nil && w.resolvedURL == nil && w.targetURL == TeamMember.homes[member.service] &&
+      w.source == "team:" + room && w.binding == room && w.message == id &&
+      UUID(uuidString: w.id) != nil && w.hash == inputHash
+  }
+
+  func savedHomeDraft(in room: String) -> String? {
+    guard hasSavedHomeInstruction(in: room), let w = web,
+      NativeCodex.digest(Data(w.text.utf8)) == inputHash,
+      let data = try? JSONSerialization.data(withJSONObject: ["instruction": w.text], options: [.withoutEscapingSlashes]),
+      let json = String(data: data, encoding: .utf8) else { return nil }
+    return "[TWOS handoff " + w.id + "] " + json
+  }
+
   func observationExpired(at now: Double, lastBuildActivity: Double? = nil) -> Bool {
     // File-producing group turns can take longer than a short web exchange.
     // Extend only a bound, running Codex build. Startup and unknown deliveries
