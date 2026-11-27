@@ -11,7 +11,7 @@ do {
 try NativeWorkbench.safeDirectory(dir)
 let scenario = CommandLine.arguments[3]
 let simultaneousRoomID = UUID().uuidString
-let member = TeamMember(role: "Planner", product: "ChatGPT", provider: "OpenAI", model: scenario == "multiround" ? "Medium" : (["mismatch","unreportedPin"].contains(scenario) ? "GPT-6.0" : ""), displayName: "Ada", duties: ["Planner"])
+let member = TeamMember(role: "Planner", product: "ChatGPT", provider: "OpenAI", model: ["multiround","coldComposer"].contains(scenario) ? "Medium" : (["mismatch","unreportedPin"].contains(scenario) ? "GPT-6.0" : ""), displayName: "Ada", duties: ["Planner"])
 let folder = try NativeCodex.inspectDirectory(dir.path, isolated: true)
 var restored = TeamRun(id: roomID, created: 1, goal: "Offline recovery fixture", csv: "", folder: folder, members: [member])
 var conversation = TeamConversation()
@@ -362,8 +362,8 @@ Task { @MainActor in
     guard statuses as? [String] == ["Pro","webSelection","webDraft","webVerification"] else {
       throw ProbeFailure(description: "Wrong rendered web evidence " + String(describing:statuses))
     }
-    if ["multiround","mismatch"].contains(scenario) {
-      _ = try await provider.evaluateJavaScript("const picker=document.createElement('button');picker.dataset.testid='model-selector';picker.textContent='\(scenario == "multiround" ? "Medium" : "GPT-6.2")';document.querySelector('header').append(picker);true")
+    if ["multiround","coldComposer","mismatch"].contains(scenario) {
+      _ = try await provider.evaluateJavaScript("const picker=document.createElement('button');picker.dataset.testid='model-selector';picker.textContent='\(["multiround","coldComposer"].contains(scenario) ? "Medium" : "GPT-6.2")';document.querySelector('header').append(picker);true")
     }
     guard let back = provider.window?.titlebarAccessoryViewControllers.compactMap({ $0.view as? NSButton })
       .first(where: { $0.title == "Back to chat · Check connection" }) else { throw ProbeFailure(description: "Missing return action") }
