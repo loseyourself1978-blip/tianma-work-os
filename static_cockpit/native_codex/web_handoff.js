@@ -51,7 +51,14 @@ return await (async () => {
  };
  const visible=el=>Boolean(el?.getClientRects().length)&&getComputedStyle(el).visibility!=='hidden';
  const normalize=s=>(s||'').replace(/\r\n?/g,'\n').trim();
- const plain=el=>{const copy=el.cloneNode(true);copy.querySelectorAll('button,[role=button],[data-twos-native-card],textarea,[contenteditable=true]').forEach(x=>x.remove());copy.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading]').forEach(x=>{if(window.twosProviderDOM?.speaker(x)==='user')x.remove();});return copy.textContent||'';};
+ const plain=el=>{
+  const copy=el.cloneNode(true);
+  copy.querySelectorAll('button,[role=button],[data-twos-native-card],textarea,[contenteditable=true]').forEach(x=>x.remove());
+  copy.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading]').forEach(x=>{
+   if(dom.speaker(x)==='user')x.remove();
+  });
+  return copy.textContent||'';
+ };
  // Inspect challenge/login before any DOM mutation. Do not touch the challenge frame.
  const heading=[...document.querySelectorAll('h1,h2')].filter(visible).map(x=>x.textContent).join(' ');
  if(document.querySelector('iframe[src*="challenges.cloudflare.com"],#challenge-running,#challenge-stage')||/security verification|verify you are human|正在进行安全验证|验证您是真人/i.test(heading))return {state:'verification'};
@@ -81,12 +88,17 @@ return await (async () => {
  const prompt=documentWire ? marker+' Read '+documentName+' in full and follow its instructions. SHA-256 '+request.hash :
   request.teamReview && request.teamWireVersion===1
    ? marker+' '+JSON.stringify({instruction:request.text}) : marker+'\n'+request.text;
- // ChatGPT's account-switch Retry can add a backslash before each escaped quote in its
- // restored one-line instruction. Derive the sole permitted rendering from
- // the complete frozen wire. Never unescape arbitrary user or assistant text.
- const retryWire=request.allowTeamMode===true && provider==='ChatGPT' && request.teamWireVersion===1 && !request.files?.length &&
-  prompt.includes('\\"') ? prompt.replaceAll('\\"','\\\\"') : null;
- const retryRendered=body=>Boolean(retryWire && request.inspectOnly && normalize(body)===retryWire);
+ // Derive the observed Retry renderings from the complete frozen wire.
+ // Never unescape arbitrary user or assistant text.
+ const retryWires=new Set();
+ if(request.allowTeamMode===true && provider==='ChatGPT' && request.teamWireVersion===1 && !request.files?.length){
+  retryWires.add(prompt.replaceAll('\\"','\\\\"'));
+  // An embedded multiline CSV introduces escaped backslashes in the outer JSON.
+  // The provider can escape those too. Match the whole frozen projection.
+  retryWires.add(prompt.replace(/\\(?=["\\])/g,'\\\\'));
+  retryWires.delete(prompt);
+ }
+ const retryRendered=body=>request.inspectOnly && retryWires.has(normalize(body));
  // Bounded control metadata only, without private editor or file contents.
  const uploadShape=()=>[...scope.querySelectorAll('input[type=file]')].slice(0,12).map((e,index)=>{
   const chain=[];for(let p=e.parentElement,n=0;p&&p!==document.body&&n<4;p=p.parentElement,n++)chain.push({tag:p.tagName,role:p.getAttribute('role'),testID:p.getAttribute('data-testid'),className:String(p.className||'').slice(0,180),visible:visible(p),containsDraft:p.contains(input)});
@@ -112,7 +124,15 @@ return await (async () => {
  const selectors=provider==='ChatGPT'?{user:'[data-message-author-role="user"],[data-testid="user-message"],[data-markdown-text-style="user-message"],[data-user-message-bubble]',reply:'[data-message-author-role="assistant"],[data-markdown-text-style="assistant-message"]'}:
  provider==='DeepSeek'?{user:'[data-role="user"],[data-message-role="user"],.ds-message .ds-collapsible-text',reply:'[data-role="assistant"],[data-message-role="assistant"],.ds-message .ds-markdown'}:
  {user:'[data-testid="user-message"]',reply:'[data-is-streaming],.font-claude-response'};
- const messages=()=>[...scope.querySelectorAll(selectors.user)].filter(e=>visible(e)&&!e.closest('textarea,[contenteditable=true],[data-twos-native-card]')).slice(-8);
+ const messages=()=>{
+  const nodes=[...scope.querySelectorAll(selectors.user)];
+  if(scoped && provider==='Claude'){
+   const bodies=dom.discussionUserBodies();
+   if(bodies.length)nodes.push(...bodies.filter(e=>!nodes.includes(e)));
+   nodes.sort((a,b)=>a===b?0:a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1);
+  }
+  return nodes.filter(e=>visible(e)&&!e.closest('textarea,[contenteditable=true],[data-twos-native-card]')).slice(-8);
+ };
  const matchesPrompt=e=>{
   const body=plain(e),compact=v=>v.replace(/\s/g,'');
   if(documentWire){
@@ -198,22 +218,68 @@ return await (async () => {
   /^\/c\/local-chatgpt(?::|%3a)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/?$/i.test(location.pathname);
  const accountSwitchRejected=(user,nextUser)=>{
   if(nextUser)return false;
-  const excluded='nav,aside,form,textarea,[contenteditable=true],pre,code,[data-twos-native-card],'+selectors.user+','+selectors.reply;
-  const retry=[...scope.querySelectorAll('button,[role=button]')].filter(b=>visible(b)&&!b.closest(excluded)&&
+  const forbidden='textarea,[contenteditable=true],pre,code,[role=dialog],[data-twos-native-card],'+selectors.reply;
+  const excluded='nav,aside,'+forbidden+','+selectors.user;
+  // On the current website one user bubble can also own a separate native
+  // error and Retry control. Anchor those to the full original prompt, never
+  // to buttons, quotations or other markup inside the user's message body.
+  const bubble=user.closest('[data-user-message-bubble]');
+  const bodies=bubble?[...bubble.querySelectorAll('[data-search-result-target]')].filter(e=>
+   e.closest('[data-user-message-bubble]')===bubble && matchesPrompt(e)):[];
+  const body=bodies.length===1?bodies[0]:null;
+  const isNoticeControl=e=>{
+   if(e.closest(forbidden))return false;
+   // Some layouts use a form for the error action itself. A form alone does
+   // not identify a composer; exclude controls inside the actual editable area.
+   const section=e.closest('nav,aside');
+   if(section&&!section.contains(user))return false;
+   const owner=e.closest(selectors.user);
+   if(!owner)return true;
+   return owner===bubble && body && !body.contains(e) && !e.contains(body) &&
+    Boolean(body.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING);
+  };
+  const retry=[...scope.querySelectorAll('button,[role=button]')].filter(b=>visible(b)&&isNoticeControl(b)&&
    !b.disabled&&b.getAttribute('aria-disabled')!=='true'&&
    [b.innerText,b.getAttribute('aria-label')].some(s=>/^(重试|retry|try again)$/i.test((s||'').trim()))&&
    (user.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING));
   if(retry.length!==1)return false;
   const notice=/^(?:(?:你的|您的)(?:账户|帐户|账号|帐号)已切换[。！!，,]?请重新发送(?:此|这条)?消息[。！!]?|your account (?:has (?:been )?(?:changed|switched)|was switched)[.,!]?\s*please (?:re)?send (?:your|the|this) message(?: again)?[.!]?)$/i;
-  for(let parent=retry[0].parentElement,depth=0;parent&&parent!==document.body&&parent!==scope&&depth<5;parent=parent.parentElement,depth++){
+  const isNativeNotice=raw=>{
+   const label=normalize(raw).replace(/\s+/g,' ').replace(/([。！])\s+/g,'$1');
+   return notice.test(label) && !prompt.toLowerCase().includes(label.toLowerCase());
+  };
+  for(let control=retry[0],depth=0;control.parentElement&&control.parentElement!==document.body&&control.parentElement!==scope&&depth<5;control=control.parentElement,depth++){
+   const parent=control.parentElement;
+   // On the desktop layout the provider's notice and Retry are siblings
+   // beside the user bubble. Never interpret the contents of that bubble.
+   const prior=control.previousElementSibling;
+   if(prior && visible(prior) && isNoticeControl(prior) && !prior.querySelector(excluded+',button,[role=button]') &&
+      (user.compareDocumentPosition(prior)&Node.DOCUMENT_POSITION_FOLLOWING) &&
+      isNativeNotice(prior.textContent))return true;
    if(parent.contains(user)||parent.querySelector(excluded))break;
-   if(notice.test(normalize(plain(parent)).replace(/\s+/g,' ').replace(/([。！])\s+/g,'$1')))return true;
+   if(isNativeNotice(plain(parent)))return true;
   }
   return false;
  };
  const result=async()=>{
   if(!same())return null;
-  const user=receipt();if(!user)return null;
+  let user=receipt();
+  // A provisional page may show only the leading characters of a rejected
+  // user turn. The complete original still in its single composer and a native
+  // rejection can identify this failure. Neither proves successful delivery.
+  if(!user && provisionalChatGPT() && fields.length===1 && (normalize(value())===normalize(prompt)||retryRendered(value()))){
+   const echo=messages().at(-1);
+   if(echo){
+    const prefix=normalize(plain(echo));
+    const latest=[...turnHeadings(),...scope.querySelectorAll(selectors.reply)].every(n=>
+     echo.contains(n)||n.contains(echo)||!(echo.compareDocumentPosition(n)&Node.DOCUMENT_POSITION_FOLLOWING));
+    if(latest && prefix.length>=marker.length+48 && prefix.startsWith(marker) &&
+       [prompt,...retryWires].some(w=>w.startsWith(prefix)) && accountSwitchRejected(echo,null)){
+     return {state:'provider_rejected',reason:'ACCOUNT_SWITCH_REJECTED'};
+    }
+   }
+  }
+  if(!user)return null;
   const nextUser=[...messages(),...turnHeadings().filter(e=>window.twosProviderDOM?.speaker(e)==='user')].filter(e=>e!==user&&!user.contains(e)&&!e.contains(user)&&Boolean(user.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)).sort((a,b)=>a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1)[0];
   const replies=[...scope.querySelectorAll(selectors.reply)].filter(e=>visible(e)&&!e.closest('[data-twos-native-card]')&&Boolean(user.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)&&(!nextUser||Boolean(e.compareDocumentPosition(nextUser)&Node.DOCUMENT_POSITION_FOLLOWING)));
   const last=replies.at(-1);
@@ -312,7 +378,7 @@ return await (async () => {
   if(provider==='Claude' && request.allowTeamMode && pastedClaudeDraft())return {state:'retained_attachment'};
   if(partialMarkedTurn)return {state:'retained_partial'};
   if(!value().trim())return {state:'retained_empty'};
-  if(request.repairRejectedDraft===true && retryWire && normalize(value())===retryWire)return {state:'retained_reescaped'};
+  if(request.repairRejectedDraft===true && retryWires.has(normalize(value())))return {state:'retained_reescaped'};
   return {state:normalize(value())===normalize(prompt)?'retained_exact':'retained_changed'};
  }
  if(request.inspectOnly)return {state:'unknown',reason:'EXACT_RECEIPT_NOT_FOUND · SEND_CONTROL_SHAPE '+JSON.stringify(sendShape())+(request.files?.length?' · UPLOAD_CONTROL_SHAPE '+JSON.stringify(uploadShape()):'')};
@@ -321,7 +387,7 @@ return await (async () => {
  if(!targetCurrent() && !(await waitForTeamPicker()))return {state:'target_changed',reason:'BOUND_TASK_CHANGED'};
  if(request.resumeDraft&&!value().trim())return {state:'unknown'};
  if(busy())return {state:'busy'};
- const restoreRetryText=request.repairRejectedDraft===true && request.resumeDraft===true && retryWire && normalize(value())===retryWire;
+ const restoreRetryText=request.repairRejectedDraft===true && request.resumeDraft===true && retryWires.has(normalize(value()));
  if(value().trim()&&!restoreRetryText&&!(request.resumeDraft&&normalize(value())===normalize(prompt)))return {state:'draft_conflict'};
  function pastedClaudeDraft(){
   for(let root=input?.parentElement,depth=0;root&&root!==document.body&&depth<8;root=root.parentElement,depth++){
@@ -370,7 +436,7 @@ return await (async () => {
  if(!targetCurrent() && !(await waitForTeamPicker()))return {state:'target_changed'};
  // Keep the exact marked body as a recoverable draft while uploads settle.
  if(!request.resumeDraft || restoreRetryText){
-  if(restoreRetryText && (!targetCurrent() || normalize(value())!==retryWire))return {state:'draft_conflict'};
+  if(restoreRetryText && (!targetCurrent() || !retryWires.has(normalize(value()))))return {state:'draft_conflict'};
   input.focus();
   if(input instanceof HTMLTextAreaElement){
    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,prompt);

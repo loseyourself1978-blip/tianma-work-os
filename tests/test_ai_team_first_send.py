@@ -60,7 +60,7 @@ def test_signed_out_member_can_resume_first_message_once(tmp_path):
             binary = tmp_path / 'connection-test'
             subprocess.run(['xcrun','swiftc','-swift-version','5','-module-cache-path',
                             str(tmp_path/'cache'),str(main),'-o',str(binary)],check=True,timeout=180)
-            for case in ('accountSwitchZH', 'accountSwitchEN', 'foreignSwitch', 'legacyEscapedEcho', 'alteredEscapedEcho', 'simultaneousRooms', 'sharedLogin', 'lateReply', 'invalidReply', 'growingRenderedReply', 'resume', 'stop', 'uncertain', 'retained', 'manual', 'missing', 'richText', 'prepareError', 'slowDraft',
+            for case in ('accountSwitchZH', 'accountSwitchEN', 'quotedSwitch', 'foreignSwitch', 'legacyEscapedEcho', 'alteredEscapedEcho', 'simultaneousRooms', 'sharedLogin', 'lateReply', 'invalidReply', 'growingRenderedReply', 'resume', 'stop', 'uncertain', 'retained', 'manual', 'missing', 'richText', 'prepareError', 'slowDraft',
                          'timeoutBoundary', 'manifest', 'delayedRoute', 'delayedEcho', 'foldedEcho', 'foldedMismatch',
                          'multiround', 'coldComposer', 'mismatch', 'firstHistory', 'pendingHistory', 'leaveUnknown', 'unreportedPin'):
                 result = subprocess.run([str(binary),str(tmp_path/case),str(ROOT/'static_cockpit'),case],

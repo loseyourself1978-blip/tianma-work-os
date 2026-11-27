@@ -94,7 +94,23 @@
  const semanticStop=e=>visible(e)&&!e.closest(exclusions(conversationScope())+','+history)&&!e.disabled&&(e.matches('[data-testid="stop-button"]')||/^(stop(?: generating| response)?|停止(?:生成|回复)?)$/i.test(e.getAttribute('aria-label')||e.getAttribute('title')||e.textContent.trim()));
  const isStop=e=>Boolean(e&&conversationScope()?.contains(e))&&(semanticStop(e)||e===deepSeekControl('stop',true));
  const stop=()=>all('button,[role=button]').some(semanticStop)||Boolean(deepSeekControl('stop',true));
- const users=()=>all('[data-message-author-role="user"],[data-testid="user-message"],[data-markdown-text-style="user-message"],[data-user-message-bubble],[data-role="user"],[data-message-role="user"],.ds-collapsible-text').concat(headings().filter(e=>speaker(e)==='user')).filter(e=>!e.closest(assistant));
+ function discussionUserBodies(){
+  if(selectedProvider()!=='Claude'||!isProject(location))return [];
+  const root=conversationScope();
+  if(!root||root===document)return [];
+  const result=[];
+  for(const heading of [...root.querySelectorAll('[data-take-back-entry] > h3[data-transcript-words]')].slice(-48)){
+   if(!/^(?:您说|你说|You said)[:：]/i.test(heading.textContent.trim())||
+      heading.closest('blockquote,pre,code,.standard-markdown,'+history+',[data-twos-native-card]'))continue;
+   const row=heading.closest('[data-transcript-column-row]');
+   if(!row||!root.contains(row)||row.querySelectorAll('h3[data-transcript-words]').length!==1)continue;
+   const bodies=[...row.querySelectorAll('[data-prose-font]')].filter(el=>visible(el)&&
+    el.closest('[data-transcript-column-row]')===row&&!el.closest('h3,button,[role=button],textarea,[contenteditable=true],[data-twos-native-card]'));
+   if(bodies.length===1)result.push(bodies[0]);
+  }
+  return result;
+ }
+ const users=()=>all('[data-message-author-role="user"],[data-testid="user-message"],[data-markdown-text-style="user-message"],[data-user-message-bubble],[data-role="user"],[data-message-role="user"],.ds-collapsible-text').concat(discussionUserBodies(),headings().filter(e=>speaker(e)==='user')).filter(e=>!e.closest(assistant));
  const hasLaterUser=reply=>users().some(e=>Boolean(reply.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING));
  const stoppedAfter=(anchor,before=null)=>selectedProvider()==='ChatGPT'&&Boolean(anchor)&&all('span,div,p').some(e=>
   !e.children.length&&!e.closest(history+',[data-markdown-text-style],.standard-markdown,blockquote,pre,code,textarea,[contenteditable=true]')&&
@@ -338,7 +354,7 @@
   if((!pickers.length||effortOnly)&&profile.length)return {state:'webDefault'};
   return {state:'webSelection'};
  }
- window.twosProviderDOM={conversationScope,conversationURL,teamModel,teamConnection,activityIdentity,observe,latest,resolvedLatest,seedSnapshot,selectedOrLatest,replies,text,navigationSafety,composerSelection,replyState,identity,previousRenderedIdentity,isStop,deepSeekControl,interrupted,speaker,headings,stoppedAfter};
+ window.twosProviderDOM={conversationScope,conversationURL,discussionUserBodies,teamModel,teamConnection,activityIdentity,observe,latest,resolvedLatest,seedSnapshot,selectedOrLatest,replies,text,navigationSafety,composerSelection,replyState,identity,previousRenderedIdentity,isStop,deepSeekControl,interrupted,speaker,headings,stoppedAfter};
  // Only a genuine user activation of a recognized native Stop control signals
  // the host. Isolated-world handler + native frame/origin checks stay in force.
  if(!window.twosNativeStopListener){

@@ -1451,14 +1451,19 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
           self.run!.state = "paused"; self.run!.reason = "webAccountChanged"
           self.recoveryStep = id; self.recoveryState = "webAccountChanged"
           self.observingWeb = nil; self.observationDeadline = nil
-        } else if !inspect {
-          self.observationDeadline = Date().addingTimeInterval(Self.webConversationGrace)
-        } else if self.run?.state == "running", Date() >= (self.observationDeadline ?? .distantPast) {
-          self.run!.state = "paused"; self.run!.reason = "unconfirmed"
+        } else if w.dispatchReason != "ACCOUNT_SWITCH_REJECTED" {
+          self.run!.attempts[i].web?.dispatchReason = "PROVISIONAL_USER_ECHO"
+          if !inspect {
+            self.observationDeadline = Date().addingTimeInterval(Self.webConversationGrace)
+          } else if self.run?.state == "running", Date() >= (self.observationDeadline ?? .distantPast) {
+            self.run!.state = "paused"; self.run!.reason = "unconfirmed"
+          } else if checkDraft {
+            self.recoveryStep = id; self.recoveryState = "provisionalEcho"
+          }
         } else if checkDraft {
-          self.recoveryStep = id; self.recoveryState = "unconfirmed"
+          self.recoveryStep = id; self.recoveryState = "webAccountChanged"
         }
-        if rejected || a.state != "unknown" || self.run?.state != "running" {
+        if rejected || a.state != "unknown" || a.web?.dispatchReason != self.run!.attempts[i].web?.dispatchReason || self.run?.state != "running" {
           do { try self.persist() } catch { self.fail("storage"); return }
         }
         self.publish(); return
@@ -1908,8 +1913,15 @@ extension TeamWorkspace {
     if let a = inspectableAttempt, let w = a.web {
       let uncertain = w.mayHaveSent == true
       let sent = a.state == "sent" && w.resolvedURL != nil
+      let state: String
+      if recoveryStep == a.id, !recoveryState.isEmpty { state = recoveryState }
+      else if sent { state = "webReplyPending" }
+      else if w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" { state = "webAccountChanged" }
+      else if w.dispatchReason == "PROVISIONAL_USER_ECHO" { state = "provisionalEcho" }
+      else if uncertain { state = "unconfirmed" }
+      else { state = w.dispatchReason == "DRAFT_CHECK_TIMED_OUT_NO_MESSAGE_SENT" ? "draftPreparationDelayed" : "retainedDraft" }
       return ["confirmedSent":sent, "step":a.id, "member":a.role, "provider":w.provider, "retained":!uncertain,
-              "uncertain":uncertain, "nextInstruction":nextInstructionAfterUnknown?.id ?? "", "state":recoveryStep == a.id ? recoveryState : (w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" ? "webAccountChanged" : sent ? "webReplyPending" : uncertain ? "unconfirmed" : w.dispatchReason == "DRAFT_CHECK_TIMED_OUT_NO_MESSAGE_SENT" ? "draftPreparationDelayed" : "retainedDraft")]
+              "uncertain":uncertain, "nextInstruction":nextInstructionAfterUnknown?.id ?? "", "state":state]
     }
     guard let t = recoveryTarget else { return [:] }
     let current = recoveryStep == t.step.id && checkedMember == t.member

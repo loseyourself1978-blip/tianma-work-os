@@ -19,8 +19,19 @@ discussionEditor.addEventListener('input',()=>discussionEditor.removeAttribute('
 let sends=0;
 thread.querySelector('button').onclick=()=>{
   sends++;
-  const editor=thread.querySelector('textarea'),u=document.createElement('p'),r=document.createElement('p');
-  u.dataset.testid='user-message';u.textContent=editor.value;editor.value='';
+  const editor=thread.querySelector('textarea'),u=document.createElement('div'),r=document.createElement('p');
+  if(sends===1){u.dataset.testid='user-message';u.textContent=editor.value}
+  else{
+    // The real Code discussion has no user-message test id. Its screen-reader
+    // heading and rendered Markdown are separate parts of the same transcript row.
+    u.setAttribute('data-transcript-column-row','');
+    const entry=document.createElement('div'),heading=document.createElement('h3'),body=document.createElement('div');
+    entry.setAttribute('data-take-back-entry','');heading.setAttribute('data-transcript-words','');
+    heading.textContent='您说：'+editor.value.split('\n')[0];
+    body.setAttribute('data-prose-font','');body.textContent=editor.value;
+    entry.append(heading,body);u.append(entry);
+  }
+  editor.value='';
   editor.setAttribute('placeholder','引导此讨论串…');
   r.dataset.isStreaming='false';r.dataset.messageId='reply-'+sends;r.textContent='Fixture reply '+sends;
   thread.querySelector('form').before(u,r);
@@ -37,6 +48,16 @@ for(let i=1;i<=2;i++){
   const reply=await transfer(op);
   assert(reply.state==='reply' && reply.reply==='Fixture reply '+i && reply.conversationURL===url,'wrong response '+reply.state);
   assert((await transfer({...op,inspectOnly:true})).state==='reply' && sends===i,'inspection replay');
+  if(i===2){
+    const body=thread.querySelector('[data-transcript-column-row] [data-prose-font]');
+    body.append('Edited after submission');
+    assert((await transfer({...op,inspectOnly:true})).state==='unknown' && sends===i,'accessible heading accepted a different body');
+    body.textContent='[TWOS handoff '+op.id+']\n'+op.text;
+    const heading=thread.querySelector('[data-take-back-entry] h3');
+    heading.textContent='Claude 已回复：'+op.text;
+    assert((await transfer({...op,inspectOnly:true})).state==='unknown' && sends===i,'assistant quote accepted as delivery');
+    heading.textContent='您说：[TWOS handoff '+op.id+']';
+  }
 }
 assert(project.querySelector('textarea').value==='Project draft','project draft changed');
 // Reopen a discussion whose editor already contains the marked draft, before

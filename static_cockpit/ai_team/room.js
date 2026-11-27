@@ -290,6 +290,7 @@ function recoveryNotice(target,recovery){
     target.hidden=false;
     const uncertainCopy={
       webAccountChanged:terms.webAccountChanged,
+      provisionalEcho:['ChatGPT shows your message on a temporary page. Open the member window to see whether ChatGPT needs you to confirm the account or is still replying. Return here to check the same message.','ChatGPT 的临时页面已显示这条消息，尚无正式会话回执。打开成员窗口查看网页是否要求确认账户，或仍在生成回复，返回后可继续核对这条消息。'],
       rejectedDraftReady:['ChatGPT restored the original draft after the account switch. Send it to continue with the current account.','账户切换后，ChatGPT 已恢复原草稿。确认使用当前账户后即可继续发送。'],
       unconfirmed:['Delivery is unconfirmed. Check the original member conversation.','送达待确认，请核对原成员会话。'],
       checkingConnection:copy.checkingConnection,

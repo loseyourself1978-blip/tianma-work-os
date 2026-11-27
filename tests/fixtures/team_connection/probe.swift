@@ -18,6 +18,8 @@ var conversation = TeamConversation()
 for messageIndex in 0..<(scenario == "simultaneousRooms" ? 1 : 2) {
   var draft = TeamDraft()
   draft.text = scenario == "leaveUnknown" && messageIndex == 1 ? "Summarize the later fixture." : "Give the status of this synthetic fixture."
+  if scenario == "accountSwitchZH" { draft.text += "\nRows in stock.csv:\npencils,13\nbooks,8\nerasers,7" }
+  if scenario == "quotedSwitch" { draft.text += " What does ‘Your account has switched. Please resend your message.’ mean?" }
   try conversation.submit(draft, members: [member], language: "en")
 }
 restored.conversation = conversation; restored.state = "paused"; restored.reason = "reviewerUnavailable"; restored.next = "Planner"
@@ -472,7 +474,7 @@ Task { @MainActor in
         """
       _ = try await provider.evaluateJavaScript(setup)
     }
-    let accountSwitch = ["accountSwitchZH", "accountSwitchEN", "foreignSwitch"].contains(scenario)
+    let accountSwitch = ["accountSwitchZH", "accountSwitchEN", "quotedSwitch", "foreignSwitch"].contains(scenario)
     if accountSwitch {
       let setup = """
         const submit=document.querySelector('[data-testid=send-button]'), send=submit.onclick;
@@ -485,8 +487,22 @@ Task { @MainActor in
           retry.textContent=\(scenario == "accountSwitchZH" ? "'重试'" : "'Retry'");error.append(retry);
           if(\(scenario == "foreignSwitch")){ user.before(error);return; }
           answer.remove();user.after(error);input.value=full;
+          if(\(scenario == "accountSwitchZH")){
+            // The official renderer can fold/escape the echo while retaining the entire
+            // original draft. The notice and Retry share a section with that user turn.
+            const body=document.createElement('div'),notice=document.createElement('div'),controls=document.createElement('div');
+            user.removeAttribute('data-message-author-role');user.setAttribute('data-user-message-bubble','');
+            body.setAttribute('data-search-result-target','');body.textContent=full;
+            notice.textContent=error.firstChild.textContent;controls.append(retry);user.replaceChildren(body,notice,controls);error.remove();
+          }else{
+            const serviceForm=document.createElement('form');error.replaceWith(serviceForm);serviceForm.append(error);
+            retry.type='button';retry.fixtureSection=serviceForm;
+          }
           history.pushState(null,'','/c/local-chatgpt%3A858db9e7-b8ee-4a41-a6cb-655a90c0905d');
-          retry.onclick=()=>{providerRetries++;user.remove();error.remove();input.value=full.split(String.fromCharCode(92,34)).join(String.fromCharCode(92,92,34));history.pushState(null,'','/');submit.onclick=send};
+          retry.onclick=()=>{providerRetries++;user.remove();error.remove();retry.fixtureSection?.remove();
+            const slash=String.fromCharCode(92);
+            input.value=Array.from(full,(c,i)=>c===slash && (full[i+1]==='"'||(\(scenario == "accountSwitchZH") && full[i+1]===slash)) ? slash+slash : c).join('');
+            history.pushState(null,'','/');submit.onclick=send};
         };true
         """
       _ = try await provider.evaluateJavaScript(setup)
@@ -507,6 +523,14 @@ Task { @MainActor in
       _ = try await provider.evaluateJavaScript(script)
     }
     try await press("Continue once · skip duplicate copies")
+    if scenario == "quotedSwitch" {
+      try await waitUntil(team.web,"room.state==='paused' && room.recovery.uncertain && room.attempts.length===1")
+      try await press("Check original conversation")
+      try await waitUntil(team.web,"room.recovery.state==='provisionalEcho' && document.querySelector('#notice').innerText.includes('temporary page') && !document.querySelector('#notice').innerText.includes('Send verified draft')")
+      try await waitUntil(provider,"deliveries===1 && providerRetries===0")
+      print("PASS quoted account notice did not authorize a replacement send")
+      team.shutdown();exit(0)
+    }
     if accountSwitch && scenario != "foreignSwitch" {
       try await waitUntil(team.web,"room.recovery.state==='webAccountChanged' && !room.recovery.confirmedSent && room.attempts.length===1")
       try await press("Check original conversation")
