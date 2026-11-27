@@ -335,7 +335,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
     guard ready else { return }
     let all = legacy.merging(records) { _, new in new }
     let rooms = all.values.sorted { $0.created > $1.created }.map {
-      ["id": $0.id, "title": $0.goal, "state": $0.state]
+      ["id": $0.id, "title": $0.goal, "state": $0.roomDisplayState]
     }
     var data: [String: Any] = [
       "zh": translate("Back") != "Back", "id": selected, "rooms": rooms, "error": error,
@@ -346,6 +346,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       data["room"] =
         [
           "id": r.id, "goal": r.goal, "state": r.state, "reason": r.reason, "old": c == nil,
+          "displayState": r.roomDisplayState, "reviewAttempt": c?.revisions.last?.reviewAttempt ?? "",
           "members": jsonObject(r.members), "draft": jsonObject(c?.draft ?? TeamDraft()),
           "language": c?.language ?? "auto", "inputs": jsonObject(c?.inputs ?? []),
           "answers": jsonObject(c?.answers ?? []),

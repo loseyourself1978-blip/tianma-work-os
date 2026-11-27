@@ -145,7 +145,19 @@ if fileChecks {
     version.verdict="approve";c.revisions=[version];c.publishedRevision=version.id;c.ownedFiles=[name:entry.file];c.output=folder
     r.state="awaitingOwner";r.conversation=c
     try TeamFiles.bytes(r).write(to:dir.appendingPathComponent(id+".json"));try Data(id.utf8).write(to:dir.appendingPathComponent("current"))
-    try Data(id.utf8).write(to:library.appendingPathComponent("selected"))
+    let pendingID=UUID().uuidString, pendingDir=library.appendingPathComponent(pendingID)
+    try NativeWorkbench.safeDirectory(pendingDir)
+    var pending=TeamRun(id:pendingID,created:2,goal:"Review identity fixture",csv:"",folder:folder,members:members)
+    let reviewer=members.first{$0.role=="Reviewer"}!
+    let step=TeamAssignment(message:"fixture",member:reviewer.role,kind:"review",instruction:"Inspect the file",round:c.round,frozen:version.digest)
+    var attempt=TeamAttempt(id:UUID().uuidString,role:reviewer.role,version:1,inputHash:"fixture",started:1)
+    attempt.assignment=step;attempt.memberSnapshot=reviewer;attempt.state="completed"
+    c.revisions[0].verdict="identityPending";c.revisions[0].reviewAttempt=attempt.id;c.issue="identity"
+    c.answers=[TeamChatAnswer(assignment:step,member:reviewer,text:"Checked the frozen file in this room.",time:2,attemptID:attempt.id,actualModel:nil)]
+    pending.attempts=[attempt];pending.conversation=c;pending.selectNextChatStep()
+    try TeamFiles.bytes(pending).write(to:pendingDir.appendingPathComponent(pendingID+".json"))
+    try Data(pendingID.utf8).write(to:pendingDir.appendingPathComponent("current"))
+    try Data(pendingID.utf8).write(to:library.appendingPathComponent("selected"))
 }
 var chinese=false
 let w=IntegratedWorkbench(preferences:root,resources:resources,translate:{chinese && $0=="Back" ? "后退" : $0},openProjects:{})
@@ -161,6 +173,15 @@ if fileChecks {
     }
     func click(_ label:String, area:String="detail") {
         panel.web.evaluateJavaScript("[...document.querySelectorAll('#"+area+" button')].find(b=>b.textContent.includes('"+label+"')).click()")
+    }
+    wait("document.querySelector('#roomLabel')?.textContent==='Review received · model identity unverified' && document.querySelector('#rooms').innerText.includes('model identity unverified') && !document.querySelector('#notice').innerText.includes('Waiting for your reply')") {
+        click("Read review",area:"notice")
+        wait("document.querySelector('#detail').innerText.includes('Checked the frozen file in this room.')") {
+            click("View files",area:"notice")
+            wait("document.querySelector('#detail').innerText.includes('brief.html') && !document.querySelector('#detail').innerText.includes('Accept this version')") {
+                click("Synthetic delivery",area:"rooms")
+            }
+        }
     }
     wait("typeof room!=='undefined' && room?.state==='awaitingOwner'") {
         panel.web.evaluateJavaScript("document.querySelector('#filesTab').click()")

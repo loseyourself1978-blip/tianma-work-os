@@ -21,6 +21,7 @@ const terms={
   coordinate:['Planning','规划'],direct:['Direct reply','定向回复'],consult:['Consultation','协作'],build:['Production','制作'],
   review:['Independent review','独立审核'],strategy:['Reviewing the approach','调整方案'],
   approve:['Reviewed','已审核'],revise:['Changes requested','需要修改'],identityPending:['Model identity unconfirmed','模型身份待核实'],
+  reviewIdentityPending:['Review received · model identity unverified','已收到审核意见 · 模型身份待核实'],
   verify:['Local verification','本机验证'],
   localChecksUnavailable:['Local verification needs an assigned Codex builder and local checks enabled for this chat.','本机验证需要一位负责制作的 Codex 成员，并在本群开启本机验证。'],
   verificationCopyChanged:['A check changed a staged deliverable. Its result cannot verify the frozen files.','验证时临时副本中的交付文件发生了变化，本次结果无法验证冻结文件。'],
@@ -225,7 +226,9 @@ function renderSide(force=false){
       d.append(el('small',tr('Requested','请求模型')+' · '+(a.requested||tr('Unknown','未知'))),
         el('div',tr('Reported','回报模型')+' · '+(a.actual||tr('Unconfirmed','未核实')),'small'));
       for(const x of a.activity)d.append(el('div',[x.kind,x.status,x.text].filter(Boolean).join(' · '),'details'));
-      if(a.text&&!room.answers.some(x=>x.attemptID===a.id))d.append(textBlock(a.text,'receipt'+a.id));
+      const answer=room.answers.find(x=>x.attemptID===a.id);
+      if(focusAttempt===a.id && answer?.text)d.append(textBlock(answer.text,'receipt'+a.id));
+      else if(a.text&&!answer)d.append(textBlock(a.text,'receipt'+a.id));
       detail.append(d);
     }
   } else {
@@ -375,6 +378,13 @@ function notice(){
   }
   if(room?.reason==='decision' && !room.reviewNeedingFileEvidence){
     target.hidden=false;
+    if(room.displayState==='reviewIdentityPending'){
+      target.append(el('span',tr('TWOS could not verify that the builder and reviewer used different models. You can inspect the review and files or continue working in this chat.','TWOS 尚未核实制作和审核是否使用了不同模型。你可以查看审核意见和成果，也可以在本群继续工作。')));
+      if(room.reviewAttempt)target.append(actionLink(tr('Read review','查看审核意见'),()=>chooseTab('activity',room.reviewAttempt)));
+      if(room.files?.length)target.append(actionLink(tr('View files','查看成果文件'),()=>chooseTab('files')));
+      if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
+      return;
+    }
     target.append(el('strong',room.verdict==='needs_evidence'?label('needs_evidence'):label('decision')));
     if(room.verdict==='needs_evidence' && !room.allowLocalChecks && room.members.some(m=>m.product==='Codex' && (m.duties||[m.role]).includes('Builder')))
       target.append(actionLink(tr('Set up local Codex checks','设置 Codex 本机验证'),()=>chooseTab('files')));
@@ -408,7 +418,7 @@ window.renderTeam=next=>{
   $('message').placeholder=tr('Tell your team what you want to accomplish','告诉团队你想完成什么');$('message').setAttribute('aria-label',$('message').placeholder);
   $('attach').setAttribute('aria-label',tr('Attach files','添加附件'));$('mention').setAttribute('aria-label',tr('Mention members','提及成员'));
   $('new').disabled=!state.writable;$('stop').hidden=!room||!['running','paused','stopping'].includes(room.state);$('stop').disabled=room?.state==='stopping';
-  $('title').textContent=room?.goal||tr('New task','新建任务');$('roomLabel').textContent=room?label(room.state):'AI Team';
+  $('title').textContent=room?.goal||tr('New task','新建任务');$('roomLabel').textContent=room?label(room.displayState||room.state):'AI Team';
   const l=$('language');l.setAttribute('aria-label',tr('Output language','输出语言'));l.replaceChildren(...[['auto',tr('Auto language','自动语言')],['zh-CN','简体中文'],['en','English']].map(([v,t])=>new Option(t,v)));l.value=room?.language||'auto';
   const m=room?.members[0];$('config').textContent=m?[m.product,m.model,m.effort].filter(Boolean).join(' · '):'';$('config').title=tr('Coordinator settings','协调者设置');
   if(prevRoom!==room?.id){edit=null;focusAttempt='';expanded.clear();mentions=false;errorLocal='';feedStamp='';sideStamp='';composing=false;}

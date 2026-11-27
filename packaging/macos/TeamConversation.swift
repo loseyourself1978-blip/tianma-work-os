@@ -343,6 +343,12 @@ struct TeamConversation: Codable {
 }
 
 extension TeamRun {
+  var roomDisplayState: String {
+    guard state == "paused", reason == "decision", let c = conversation,
+          c.issue == "identity", c.revisions.last?.verdict == "identityPending"
+    else { return state }
+    return "reviewIdentityPending"
+  }
   mutating func updateChatRoster(_ proposed: [TeamMember]) throws {
     try TeamConversation.checkedRoster(proposed)
     guard var c = conversation, proposed.contains(where: { $0.role == c.coordinator }) else {
