@@ -445,7 +445,7 @@ Task { @MainActor in
       let configure = """
         const submit=document.querySelector('[data-testid=send-button]'), send=submit.onclick;
         submit.onclick=()=>{send();const u=document.querySelector('[data-message-author-role=user]');
-          u.textContent=u.textContent.split(String.fromCharCode(92)).join(String.fromCharCode(92,92))+\(scenario == "alteredEscapedEcho" ? "'X'" : "''");};true
+          u.textContent=u.textContent.split(String.fromCharCode(92,34)).join(String.fromCharCode(92,92,34))+\(scenario == "alteredEscapedEcho" ? "'X'" : "''");};true
         """
       _ = try await provider.evaluateJavaScript(configure)
     }
@@ -486,7 +486,7 @@ Task { @MainActor in
           if(\(scenario == "foreignSwitch")){ user.before(error);return; }
           answer.remove();user.after(error);input.value=full;
           history.pushState(null,'','/c/local-chatgpt%3A858db9e7-b8ee-4a41-a6cb-655a90c0905d');
-          retry.onclick=()=>{providerRetries++;user.remove();error.remove();input.value=full.split(String.fromCharCode(92)).join(String.fromCharCode(92,92));history.pushState(null,'','/');submit.onclick=send};
+          retry.onclick=()=>{providerRetries++;user.remove();error.remove();input.value=full.split(String.fromCharCode(92,34)).join(String.fromCharCode(92,92,34));history.pushState(null,'','/');submit.onclick=send};
         };true
         """
       _ = try await provider.evaluateJavaScript(setup)

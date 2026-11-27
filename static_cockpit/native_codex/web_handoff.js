@@ -81,11 +81,11 @@ return await (async () => {
  const prompt=documentWire ? marker+' Read '+documentName+' in full and follow its instructions. SHA-256 '+request.hash :
   request.teamReview && request.teamWireVersion===1
    ? marker+' '+JSON.stringify({instruction:request.text}) : marker+'\n'+request.text;
- // ChatGPT's account-switch Retry can double every literal backslash in its
+ // ChatGPT's account-switch Retry can add a backslash before each escaped quote in its
  // restored one-line instruction. Derive the sole permitted rendering from
  // the complete frozen wire. Never unescape arbitrary user or assistant text.
  const retryWire=request.allowTeamMode===true && provider==='ChatGPT' && request.teamWireVersion===1 && !request.files?.length &&
-  prompt.includes('\\') ? prompt.replaceAll('\\','\\\\') : null;
+  prompt.includes('\\"') ? prompt.replaceAll('\\"','\\\\"') : null;
  const retryRendered=body=>Boolean(retryWire && request.inspectOnly && normalize(body)===retryWire);
  // Bounded control metadata only, without private editor or file contents.
  const uploadShape=()=>[...scope.querySelectorAll('input[type=file]')].slice(0,12).map((e,index)=>{
