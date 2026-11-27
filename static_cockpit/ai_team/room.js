@@ -282,6 +282,7 @@ function recoveryNotice(target,recovery){
       checkingConnection:['Checking the original conversation…','正在核对原会话…'],
       draftPreparationDelayed:['TWOS is waiting for the member page to confirm the draft and its attachments. Check the original conversation to continue.','成员网页尚未确认草稿及附件。点「核对原会话」查看原草稿并继续。'],
       retainedExact:['The original draft matches. Send it once here, or send it in the member window and return to check.','已核对原草稿。可在这里发送一次，也可在成员窗口发送后返回核对。'],
+      sendControlUnavailable:['Your draft is saved. Open the member window and TWOS will send it once when the website’s Send button is ready.','原草稿已保留。点「打开成员窗口并继续发送」，网页的发送按钮就绪后，TWOS 会发送这条草稿一次。'],
       retainedEmpty:['The original composer is empty. Check the member window. If you have never sent this draft there, you can restore its text.','原输入框已空。请检查成员窗口。如确认从未手动发送，可以恢复原草稿。'],
       retainedChanged:['The composer contains different text. Open the member window to review it.','输入框中已有其他内容，请打开成员窗口核对。'],
       retainedPartial:['This conversation contains the request marker. TWOS is checking the complete text before linking its reply.','已在原会话找到这条请求的标记。TWOS 需要核实完整正文，才能关联回复。'],
@@ -309,7 +310,18 @@ function recoveryNotice(target,recovery){
     const sessionStatus=['webLogin','webVerification','webBusy','preserveMemberWindow'].includes(recovery.state);
     const message=sessionStatus?connectionCopy[recovery.state]:recovery.confirmedSent?confirmedCopy:recovery.uncertain?(uncertainCopy[recovery.state]||uncertainCopy.unconfirmed):(copy[recovery.state]||copy.retainedDraft);
     target.append(el('strong',name+' · '+recovery.provider),el('span',tr(...message)));
+    if(recovery.state==='sendControlUnavailable'){
+      const explanation={
+        disabled:['The website has disabled Send.','网页的发送按钮当前为禁用状态。'],
+        hidden:['The website’s Send button is hidden.','网页的发送按钮当前不可见。'],
+        missing:['TWOS could not locate a Send button on this page.','TWOS 在当前页面找不到发送按钮。'],
+        ambiguous:['The page shows several possible Send buttons.','当前页面上有多个可能的发送按钮。']
+      }[recovery.sendControl];
+      if(explanation)target.append(el('span',tr(...explanation)));
+    }
     const actions=row();
+    if(recovery.retained && recovery.state==='sendControlUnavailable')
+      actions.append(btn(tr('Open member window and continue sending','打开成员窗口并继续发送'),()=>post('continueInMemberWindow',{step:recovery.step}),'primary'));
     if((recovery.retained && recovery.state==='retainedExact') || recovery.state==='rejectedDraftReady')
       actions.append(btn(tr('Send verified draft','发送已核对的草稿'),()=>post('sendRetained',{step:recovery.step}),'primary'));
     if(recovery.retained && recovery.state==='retainedEmpty')
@@ -321,7 +333,9 @@ function recoveryNotice(target,recovery){
     const check=btn(tr('Check original conversation','核对原会话'),()=>post('checkConnection',{step:recovery.step}));
     check.disabled=recovery.state==='checkingConnection';
     actions.append(check,actionLink(tr('Open member window','打开成员窗口'),()=>post('channel',{member:recovery.member})));
-    target.append(actions);return;
+    target.append(actions);
+    if(recovery.checked)target.append(el('small',tr('Last checked ','上次检查 ')+new Date(recovery.checked*1000).toLocaleTimeString()));
+    return;
   }
   const m=member(recovery.member), message=connectionCopy[recovery.state]||connectionCopy.webUnavailable;
   target.hidden=false;

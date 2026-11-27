@@ -1382,7 +1382,10 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         }
       } catch {checking=false;fail("attachmentUnsupported");return}
     }
-    if checkDraft { req["inspectRetainedDraft"] = true }
+    if checkDraft {
+      req["inspectRetainedDraft"] = true
+      req["checkSendControl"] = w.mayHaveSent == false && w.state == "draft"
+    }
     if managed, ["ACCOUNT_SWITCH_REJECTED","RESUBMIT_REJECTED_DRAFT"].contains(w.dispatchReason ?? "") {
       req["repairRejectedDraft"] = true
     }
@@ -1443,6 +1446,11 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       guard let a = self.run?.pending, a.id == id, self.storageOK else { return }
       let i = self.run!.attempts.count - 1
       let state = response["state"] as? String ?? "unknown"
+      if let status = response["sendControlStatus"] as? String,
+         ["ambiguous","disabled","hidden","missing","ready"].contains(status) {
+        self.run!.attempts[i].web?.sendControlStatus = status
+        self.run!.attempts[i].web?.sendDocumentHidden = response["documentHidden"] as? Bool
+      }
       if self.managed && (state == "provider_rejected" || state == "provider_pending") {
         guard self.run?.stopRequested != true, w.resolvedURL == nil else { return }
         let rejected = state == "provider_rejected"
@@ -1490,6 +1498,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       if checkDraft, self.inspectableAttempt?.id != id { return }
       if (checkDraft || restoreDraft), !["sent", "reply", "generation_stopped"].contains(state) {
         self.recoveryStep = id
+        self.recoveryChecked = Date().timeIntervalSince1970
         switch state {
         case "login", "webLogin": self.recoveryState = "webLogin"
         case "verification", "webVerification": self.recoveryState = "webVerification"
@@ -1497,6 +1506,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         case let restored where ["retained_exact","retained_reescaped"].contains(restored) && w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" && w.resolvedURL == nil && (w.files ?? []).isEmpty && w.instructionFile == nil:
           self.recoveryState = "rejectedDraftReady"
         case "retained_exact": self.recoveryState = "retainedExact"
+        case "retained_send_unavailable": self.recoveryState = "sendControlUnavailable"
         case "retained_attachment": self.recoveryState = "retainedAttachment"
         case "retained_partial": self.recoveryState = "retainedPartial"
         case "draft" where restoreDraft && response["reason"] as? String == "EXACT_DRAFT_CONFIRMED_NO_MESSAGE_SENT":
@@ -1894,6 +1904,22 @@ extension TeamWorkspace {
     try submitVerifiedDraft(id, w)
   }
 
+  func continueDraftInMemberWindow(_ id: String) throws {
+    guard let a = retainedAttempt, a.id == id, let w = a.web, !checking, recoveryProbe == nil,
+          run?.conversation?.stoppedByUser == false,
+          roomRecovery["state"] as? String == "sendControlUnavailable" else { throw TeamError.wrongVersion }
+    let pane = channel(a.role, w.provider)
+    guard let destination = receiptDestination(w, home: pane.serviceHome),
+          NativeWorkbench.restorableURL(pane.web.url, service: pane.serviceHome) == destination else {
+      try checkRoomConnection(step: id)
+      return
+    }
+    openMember(a.role)
+    // The same receipt still owns the exact text and any attachments. Resume
+    // rechecks them after presentation, then waits for one enabled site control.
+    try submitVerifiedDraft(id, w)
+  }
+
   private func submitVerifiedDraft(_ id: String, _ receipt: WebHandoffReceipt) throws {
     guard run?.pending?.id == id, run?.stopRequested != true, !checking else { throw TeamError.wrongVersion }
     var w = receipt
@@ -1922,8 +1948,11 @@ extension TeamWorkspace {
       else if w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" { state = "webAccountChanged" }
       else if w.dispatchReason == "PROVISIONAL_USER_ECHO" { state = "provisionalEcho" }
       else if uncertain { state = "unconfirmed" }
+      else if w.dispatchReason == "EXACT_SEND_CONTROL_NOT_READY_NO_MESSAGE_SENT" { state = "sendControlUnavailable" }
       else { state = w.dispatchReason == "DRAFT_CHECK_TIMED_OUT_NO_MESSAGE_SENT" ? "draftPreparationDelayed" : "retainedDraft" }
       return ["confirmedSent":sent, "step":a.id, "member":a.role, "provider":w.provider, "retained":!uncertain,
+              "sendControl":w.sendControlStatus ?? "",
+              "checked":recoveryStep == a.id ? recoveryChecked : 0,
               "uncertain":uncertain, "nextInstruction":nextInstructionAfterUnknown?.id ?? "", "state":state]
     }
     guard let t = recoveryTarget else { return [:] }
@@ -2001,11 +2030,11 @@ extension TeamWorkspace {
       let pane = channel(a.role, w.provider)
       guard let target = receiptDestination(w, home: pane.serviceHome) else { throw TeamError.wrongVersion }
       let token = UUID()
-      recoveryProbe = token; recoveryState = "checkingConnection"; recoveryStep = step; notice = ""; publish()
+      recoveryProbe = token; recoveryState = "checkingConnection"; recoveryStep = step; recoveryChecked = 0; notice = ""; publish()
       let current = { self.recoveryProbe == token && self.inspectableAttempt?.id == step }
       func finish(_ status: String) {
         guard current() else { return }
-        self.recoveryProbe = nil; self.recoveryState = status; self.publish()
+        self.recoveryProbe = nil; self.recoveryState = status; self.recoveryChecked = Date().timeIntervalSince1970; self.publish()
       }
       var navigated = false
       func checkPage() {

@@ -1256,6 +1256,8 @@ struct WebHandoffReceipt: Codable {
     var resultHash: String?
     var replyMessage: String?
     var inspection: String?
+    var sendControlStatus: String?
+    var sendDocumentHidden: Bool?
     var dispatchReason: String?
     var inspectedAt: TimeInterval?
     var createdAt = Date().timeIntervalSince1970

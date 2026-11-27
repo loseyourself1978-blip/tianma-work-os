@@ -413,7 +413,7 @@ Task { @MainActor in
       try await waitUntil(provider, "deliveries===0")
     }
     try await waitUntil(team.web, "room.recovery.state==='webReady' && room.inputs.length===2 && room.attempts.length===0")
-    if ["retained", "manual", "missing"].contains(scenario) {
+    if ["retained", "retainedWindow", "manual", "missing"].contains(scenario) {
       _ = try await provider.evaluateJavaScript("const submit=document.querySelector('[data-testid=send-button]'); submit.disabled=true; true")
     }
     if ["richText","prepareError"].contains(scenario) {
@@ -658,9 +658,14 @@ Task { @MainActor in
       print("PASS WebKit failed in the draft-only phase; no click; original operation recoverable")
       team.shutdown();exit(0)
     }
-    if ["retained", "manual", "missing"].contains(scenario) {
+    if ["retained", "retainedWindow", "manual", "missing"].contains(scenario) {
       try await waitUntil(team.web, "room.recovery.retained && room.attempts.length===1 && room.attempts[0].state==='retainedDraft'")
       try await waitUntil(provider, "deliveries===0 && document.querySelector('textarea').value.includes('[TWOS handoff ')")
+      if ["retained","retainedWindow"].contains(scenario) {
+        try await press("Check original conversation")
+        try await waitUntil(team.web, "room.recovery.state==='sendControlUnavailable' && room.recovery.checked>0 && !document.querySelector('#notice').innerText.includes('Send verified draft')")
+        try await waitUntil(provider, "deliveries===0 && submit.disabled")
+      }
       _ = try await provider.evaluateJavaScript("submit.disabled=false;submit.removeAttribute('data-testid');submit.removeAttribute('aria-label');submit.textContent='';submit.type='submit';submit.form.onsubmit=e=>e.preventDefault();true")
       if scenario == "manual" {
         _ = try await provider.evaluateJavaScript("submit.click();input.remove();true")
@@ -673,8 +678,12 @@ Task { @MainActor in
         try await press("I have not sent it · restore draft")
         try await waitUntil(provider, "deliveries===0 && input.value.includes('[TWOS handoff ')")
       }
-      try await press("Check original conversation")
-      if scenario != "manual" {
+      if scenario == "retainedWindow" {
+        try await press("Open member window and continue sending")
+      } else {
+        try await press("Check original conversation")
+      }
+      if scenario != "manual" && scenario != "retainedWindow" {
         try await waitUntil(team.web, "room.recovery.state==='retainedExact'")
         try await waitUntil(provider, "deliveries===0")
         try await press("Send verified draft")

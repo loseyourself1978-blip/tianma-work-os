@@ -368,6 +368,27 @@ return await (async () => {
    }
   }
  }
+ function composerAncestors(){
+  const roots=[];
+  for(let root=input?.parentElement,depth=0;root&&depth<8&&root!==document.body;root=root.parentElement,depth++){
+   if(root.querySelector(selectors.user+','+selectors.reply))break;
+   roots.push(root);
+  }
+  return roots;
+ }
+ // Recovery must test the same controls as dispatch. A full draft alone
+ // cannot tell a user whether the site can currently submit it.
+ function sendControl(roots){
+  const named=[...scope.querySelectorAll('button,[role=button],input[type=submit]')].filter(isSendControl);
+  const displayed=named.filter(e=>visible(e)&&!e.closest('[inert],[aria-hidden=true],[data-twos-native-card],[data-message-author-role],[data-is-streaming],.font-claude-response'));
+  const nearest=roots.map(root=>displayed.filter(e=>root.contains(e))).find(group=>group.length)||displayed;
+  const enabled=nearest.filter(e=>!e.disabled&&!e.matches(':disabled')&&!e.closest('[aria-disabled=true]'));
+  if(enabled.length===1)return {button:enabled[0],status:'ready'};
+  if(enabled.length>1)return {status:'ambiguous'};
+  const deepSeek=deepSeekSend();
+  if(deepSeek)return {button:deepSeek,status:'ready'};
+  return {status:displayed.length?'disabled':named.length?'hidden':'missing'};
+ }
  if(request.inspectOnly && request.inspectRetainedDraft && same() && clean(location.href)===original && request.allowTeamMode){
   const status=window.twosProviderDOM?.teamConnection()?.state;
   if(status==='webLogin'||status==='webVerification')return {state:status};
@@ -379,7 +400,13 @@ return await (async () => {
   if(partialMarkedTurn)return {state:'retained_partial'};
   if(!value().trim())return {state:'retained_empty'};
   if(request.repairRejectedDraft===true && retryWires.has(normalize(value())))return {state:'retained_reescaped'};
-  return {state:normalize(value())===normalize(prompt)?'retained_exact':'retained_changed'};
+  if(normalize(value())!==normalize(prompt))return {state:'retained_changed'};
+  if(request.checkSendControl===true){
+   if(!targetCurrent())return {state:'target_changed'};
+   const control=sendControl(composerAncestors());
+   if(!control.button)return {state:'retained_send_unavailable',sendControlStatus:control.status,documentHidden:document.hidden};
+  }
+  return {state:'retained_exact'};
  }
  if(request.inspectOnly)return {state:'unknown',reason:'EXACT_RECEIPT_NOT_FOUND · SEND_CONTROL_SHAPE '+JSON.stringify(sendShape())+(request.files?.length?' · UPLOAD_CONTROL_SHAPE '+JSON.stringify(uploadShape()):'')};
  // An old draft may have been manually submitted outside TWOS. Losing that
@@ -401,19 +428,11 @@ return await (async () => {
  // Some providers put uploaded cards beside, not inside, their labelled
  // composer. Expand only through bounded draft ancestors which contain no
  // conversation messages; never count an earlier message's file card.
- const composerScopes=[];
- const refreshComposerScopes=()=>{
-  composerScopes.length=0;
-  for(let root=input.parentElement,depth=0;root&&depth<8&&root!==document.body;root=root.parentElement,depth++){
-   if(root.querySelector(selectors.user+','+selectors.reply))break;
-   composerScopes.push(root);
-  }
- };
- refreshComposerScopes();
+ let composerScopes=composerAncestors();
  const bindExactComposer=()=>{
   const current=composerFields();
   if(current.length!==1||normalize(current[0] instanceof HTMLTextAreaElement?current[0].value:current[0].innerText)!==normalize(prompt))return false;
-  input=current[0];refreshComposerScopes();return true;
+  input=current[0];composerScopes=composerAncestors();return true;
  };
  const inComposer=e=>scope.contains(e)&&visible(e)&&composerScopes.some(root=>root.contains(e))&&(!e.closest('aside')||scoped)&&!e.closest('nav,[data-twos-native-card],[data-message-author-role],[data-message-role],[data-role="user"],[data-role="assistant"],[data-testid="user-message"],[data-is-streaming],.font-claude-response,.ds-message');
  // Past uploaded files belong to conversation history, not the current draft.
@@ -580,13 +599,10 @@ return await (async () => {
   await new Promise(r=>setTimeout(r,100));
   if(!targetCurrent() && !(await waitForTeamPicker()))return {state:'target_changed'};
   if(!bindExactComposer())return {state:'draft',reason:'EXACT_DRAFT_CHANGED_NO_MESSAGE_SENT'};
-  const candidates=[...scope.querySelectorAll('button,[role=button],input[type=submit]')].filter(e=>visible(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&!e.closest('[inert],[aria-hidden=true],[data-twos-native-card],[data-message-author-role],[data-is-streaming],.font-claude-response')&&isSendControl(e));
-  const nearby=composerScopes.map(root=>candidates.filter(e=>root.contains(e))).find(items=>items.length);
-  const buttons=nearby||candidates;
-  const deepSeekControl=deepSeekSend();if(!buttons.length&&deepSeekControl)buttons.push(deepSeekControl);
-  if(buttons.length!==1)continue;
+  const {button}=sendControl(composerScopes);
+  if(!button)continue;
   const selectedAtSend=(request.expectedReviewModel || request.followWebsiteSelection===true)?{selectedAtSend:window.twosProviderDOM.teamModel(request.allowTeamMode===true)}:{};
-  buttons[0].click(); // Exactly one real website control; never guess Enter or another icon.
+  button.click(); // Exactly one real website control; never guess Enter or another icon.
   // WebKit can throttle timers in a background pane. Bound elapsed time as
   // well as poll count; forty delayed callbacks must not turn a five-second
   // receipt check into forty seconds. An unresolved send stays unknown.
@@ -599,5 +615,6 @@ return await (async () => {
   }
   return {state:'unknown',reason:'AWAITING_CLICK_RECEIPT',...selectedAtSend};
  }
- return {state:'draft',reason:'EXACT_SEND_CONTROL_NOT_READY_NO_MESSAGE_SENT · SEND_CONTROL_SHAPE '+JSON.stringify(sendShape())};
+ return {state:'draft',reason:'EXACT_SEND_CONTROL_NOT_READY_NO_MESSAGE_SENT · SEND_CONTROL_SHAPE '+JSON.stringify(sendShape()),
+  sendControlStatus:sendControl(composerScopes).status,documentHidden:document.hidden};
 })();
