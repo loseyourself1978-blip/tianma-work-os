@@ -530,6 +530,14 @@ Task { @MainActor in
         try await waitUntil(provider,"deliveries===1")
       }
       _ = try await provider.evaluateJavaScript("document.querySelector('[data-message-author-role=assistant]').textContent=window.fullFixtureAnswer;true")
+      if scenario == "growingRenderedReply" {
+        // A loaded provider shell can lack the original messages until its conversation view hydrates.
+        _ = try await provider.evaluateJavaScript("""
+          const user=document.querySelector('[data-message-author-role=user]'), reply=document.querySelector('[data-message-author-role=assistant]');
+          const form=document.querySelector('form');user.remove();reply.remove();
+          setTimeout(()=>form.before(user,reply),1800);true
+          """)
+      }
       if rereadIncomplete { try await press("Read original answer") }
       try await waitUntil(team.web,"room.answers.length===1 && room.attempts.length===1 && room.state==='completed'")
       try await waitUntil(provider,"deliveries===1")

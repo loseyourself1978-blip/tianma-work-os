@@ -2193,10 +2193,9 @@ extension TeamWorkspace {
   }
   func rereadRoomReply(_ id: String) throws {
     guard let a = run?.unappliedWebReply, a.id == id, let receipt = a.web,
-          let dest = a.thread, let turn = a.turn, let home = TeamMember.homes[receipt.provider].flatMap(URL.init(string:)),
+          let original = a.replyText, let dest = a.thread, let turn = a.turn, let home = TeamMember.homes[receipt.provider].flatMap(URL.init(string:)),
           let target = receiptDestination(receipt, home: home), target.absoluteString == dest,
           evidenceCheck == nil else { throw TeamError.wrongVersion }
-    let pane = channel(a.role, receipt.provider)
     let token = UUID(), deadline = Date().addingTimeInterval(15)
     evidenceCheck = token
     notice = "readingOriginalReply"
@@ -2206,6 +2205,28 @@ extension TeamWorkspace {
       guard self.evidenceCheck == token else { return }
       self.evidenceCheck = nil; self.notice = reason; self.publish()
     }
+    // The recorded reply is already bound to this exact request, provider thread and turn.
+    // A newer decoder can recover it even while the website is signed out or still loading.
+    func apply(_ body: String, turn updatedTurn: String) throws {
+      try self.changeRoom { r in
+        guard r.unappliedWebReply?.id == id else { throw TeamError.wrongVersion }
+        let i = r.attempts.count - 1
+        r.attempts[i].originalIncompleteReply = original
+        r.attempts[i].originalIncompleteTurn = turn
+        r.attempts[i].state = "sent"; r.attempts[i].web?.result = body
+        try r.receive(id: id, text: body, actual: a.model, source: a.source, thread: dest, turn: updatedTurn)
+      }
+      try self.publishRoomFiles()
+      done(""); self.startRoomTimer()
+    }
+    do {
+      try apply(original, turn: turn)
+      return
+    } catch {
+      // A successful decode followed by a storage failure must never be applied twice.
+      guard current() else { done(""); self.fail((error as? TeamError)?.rawValue ?? "storage"); return }
+    }
+    let pane = channel(a.role, receipt.provider)
     DispatchQueue.main.asyncAfter(deadline: .now() + 16) { [weak self] in
       guard let self, self.evidenceCheck == token else { return }
       done("originalReplyUnavailable")
@@ -2224,28 +2245,24 @@ extension TeamWorkspace {
       if turn.hasPrefix("rendered-turn-v2:") { request["previousRenderedBody"] = a.replyText }
       pane.webTransfer(request) { response in
         guard current() else { done(""); return }
+        if let state = response["state"] as? String, ["sent", "busy", "unknown"].contains(state),
+           NativeWorkbench.restorableURL(pane.web.url, service: home) == target {
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: inspect)
+          return
+        }
         guard response["state"] as? String == "reply",
               response["conversationURL"] as? String == dest,
               let updatedTurn = response["replyMessage"] as? String,
               updatedTurn == turn || (updatedTurn.hasPrefix("rendered-turn-v2:") && response["previousRenderedIdentity"] as? String == turn),
               let body = response["reply"] as? String,
-              let original = a.replyText, body.hasPrefix(original) else {
+              body.hasPrefix(original) else {
           done("originalReplyUnavailable"); return
         }
-        do {
-          try self.changeRoom { r in
-            guard r.unappliedWebReply?.id == id else { throw TeamError.wrongVersion }
-            let i = r.attempts.count - 1
-            r.attempts[i].originalIncompleteReply = original
-            r.attempts[i].originalIncompleteTurn = turn
-            r.attempts[i].state = "sent"; r.attempts[i].web?.result = body
-            try r.receive(id: id, text: body, actual: a.model, source: a.source, thread: dest, turn: updatedTurn)
-          }
-        } catch { done("replyStillIncomplete"); return }
-        do { try self.publishRoomFiles() } catch {
-          done(""); self.fail((error as? TeamError)?.rawValue ?? "storage"); return
+        do { try apply(body, turn: updatedTurn) }
+        catch {
+          if current() { done("replyStillIncomplete") }
+          else { done(""); self.fail((error as? TeamError)?.rawValue ?? "storage") }
         }
-        done(""); self.startRoomTimer()
       }
     }
     if NativeWorkbench.restorableURL(pane.web.url, service: home) == target {
