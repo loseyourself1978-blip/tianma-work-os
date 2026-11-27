@@ -153,6 +153,7 @@ def main():
     run([output / "make-icon", output / "TWOS.iconset"])
     run(["iconutil", "-c", "icns", output / "TWOS.iconset", "-o", resources / "TWOS.icns"])
     run([sys.executable, source / "scripts/build_nyra.py", "--source", source / "packaging/macos/nyra", "--destination", contents / "Helpers/TWOS Nyra.app", "--cache", output / "nyra-swift-cache", *(["--team-companion"] if args.team_acceptance else [])])
+    run([contents / "Helpers/TWOS Nyra.app/Contents/MacOS/TWOSNyra", "--verify-bundled-voice"])
     audit = native_dependency_audit(app)
     (output / "native-dependency-audit.json").write_text(json.dumps(audit, indent=2) + "\n")
     provenance["minimum_macos"] = audit["minimum_macos"]
