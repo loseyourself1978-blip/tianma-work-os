@@ -167,34 +167,34 @@ if fileChecks {
         wait("document.querySelector('#detail')?.innerText.includes('brief.html')") {
             click("Choose folder")
             wait("room.path.endsWith('/delivery-with-existing') && [...document.querySelectorAll('#detail .card')].some(c=>c.innerText.includes('brief.html') && [...c.querySelectorAll('button')].map(b=>b.textContent).join('|')==='Preview|Open|Show in Finder')") {
-            let original = try! Data(contentsOf:productURL!)
-            let target = URL(fileURLWithPath:ProcessInfo.processInfo.environment["TWOS_TEST_EXISTING_FOLDER"]!)
-            productURL = target.appendingPathComponent("brief.html")
-            let moved = try! Data(contentsOf:productURL!)
-            precondition(original == moved)
-            click("Preview")
-            func inspect() {
-                guard let preview=NSApp.windows.first(where:{$0.title=="brief.html" && $0.isVisible})?.contentView as? WKWebView else {
-                    DispatchQueue.main.asyncAfter(deadline:.now()+0.1){inspect()};return
-                }
-                preview.evaluateJavaScript("document.querySelector('h1')?.textContent"){v,_ in
-                    guard v as? String=="Engineering preview sentinel" else{DispatchQueue.main.asyncAfter(deadline:.now()+0.1){inspect()};return}
-                    try! Data("External owner edit".utf8).write(to:productURL!)
-                    click("Accept this version")
-                    wait("room.state==='paused' && room.mismatch===room.revision && !room.accepted && room.reason==='fileConflict'") {
-                        click("Earlier handover",area:"rooms")
-                        wait("room.legacy && document.querySelector('#feed').innerText.includes('Approved shared detail') && document.querySelector('#feed').innerText.includes('Old private note')") {
-                            panel.web.evaluateJavaScript("let typed=document.querySelector('#message');typed.value='Continue in original chat';typed.dispatchEvent(new Event('input'));")
-                            wait("room.draft.text==='Continue in original chat'") {
-                                let original=try! Data(contentsOf:oldJournal!), visible=try! String(contentsOf:productURL!)
-                                precondition(original==oldBytes && visible=="External owner edit")
-                                print("PASS native HTML preview, external edit blocks acceptance, writable migrated room and preserved source");exit(0)
+                let original = try! Data(contentsOf:productURL!)
+                let target = URL(fileURLWithPath:ProcessInfo.processInfo.environment["TWOS_TEST_EXISTING_FOLDER"]!)
+                productURL = target.appendingPathComponent("brief.html")
+                let moved = try! Data(contentsOf:productURL!)
+                precondition(original == moved)
+                click("Preview")
+                func inspect() {
+                    guard let preview=NSApp.windows.first(where:{$0.title=="brief.html" && $0.isVisible})?.contentView as? WKWebView else {
+                        DispatchQueue.main.asyncAfter(deadline:.now()+0.1){inspect()};return
+                    }
+                    preview.evaluateJavaScript("document.querySelector('h1')?.textContent"){v,_ in
+                        guard v as? String=="Engineering preview sentinel" else{DispatchQueue.main.asyncAfter(deadline:.now()+0.1){inspect()};return}
+                        try! Data("External owner edit".utf8).write(to:productURL!)
+                        click("Accept this version")
+                        wait("room.state==='paused' && room.mismatch===room.revision && !room.accepted && room.reason==='fileConflict'") {
+                            click("Earlier handover",area:"rooms")
+                            wait("room.legacy && document.querySelector('#feed').innerText.includes('Approved shared detail') && document.querySelector('#feed').innerText.includes('Old private note')") {
+                                panel.web.evaluateJavaScript("let typed=document.querySelector('#message');typed.value='Continue in original chat';typed.dispatchEvent(new Event('input'));")
+                                wait("room.draft.text==='Continue in original chat'") {
+                                    let original=try! Data(contentsOf:oldJournal!), visible=try! String(contentsOf:productURL!)
+                                    precondition(original==oldBytes && visible=="External owner edit")
+                                    print("PASS native HTML preview, external edit blocks acceptance, writable migrated room and preserved source");exit(0)
+                                }
                             }
                         }
                     }
                 }
-            }
-            inspect()
+                inspect()
             }
         }
     }

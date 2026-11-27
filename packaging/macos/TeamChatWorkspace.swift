@@ -371,7 +371,8 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           "issue": c?.issue ?? "", "stop": c?.stoppedByUser ?? false,
           "path": c?.output?.path ?? "", "files": c?.ownedFiles.keys.sorted() ?? [],
           "mismatch": c?.mismatchedRevision ?? "",
-          "currentFiles": c?.revisions.last?.files.keys.sorted() ?? [], "originalPaths": c?.revisions.last?.originalPaths ?? [:],
+          "currentFiles": c?.revisions.last?.deliveryManifest?.files.keys.sorted() ?? c?.revisions.last?.files.keys.sorted() ?? [],
+          "originalPaths": c?.revisions.last?.originalPaths ?? [:],
           "updated": c?.revisions.last?.time ?? 0, "revision": c?.revisions.last?.id ?? "",
           "verdict": c?.revisions.last?.verdict ?? "",
           "accepted": c?.revisions.last?.acceptedAt != nil, "legacy": c?.legacyID ?? "",
@@ -598,16 +599,7 @@ extension TeamChatWorkspace {
         let folder = try NativeCodex.inspectDirectory(url.path, isolated: false)
         try session.changeRoom { r in
           guard var c = r.conversation else { throw TeamError.storage }
-          if let earlier = c.output, earlier != folder {
-            let saved = TeamOutputBinding(
-              folder: earlier, files: c.ownedFiles, revision: c.publishedRevision,
-              time: Date().timeIntervalSince1970, unsettled: c.writeIntent)
-            c.earlierOutputs = (c.earlierOutputs ?? []) + [saved]
-            c.ownedFiles = [:]
-            c.writeIntent = nil
-            c.publishedRevision = nil
-          }
-          c.output = folder
+          c.selectOutput(folder)
           r.conversation = c
         }
         try session.publishRoomFiles()

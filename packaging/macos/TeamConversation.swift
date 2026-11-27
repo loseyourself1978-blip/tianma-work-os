@@ -89,6 +89,22 @@ struct TeamConversation: Codable {
     "Planner", "Builder", "Supervisor", "Reviewer", "Tester", "Acceptance checker",
     "Compliance reviewer",
   ]
+  mutating func selectOutput(_ folder: CodexDirectory) {
+    guard output != folder else { return }
+    if let previous = output {
+      let saved = TeamOutputBinding(folder: previous, files: ownedFiles, revision: publishedRevision,
+                                    time: Date().timeIntervalSince1970, unsettled: writeIntent)
+      var history = earlierOutputs ?? []
+      history.append(saved)
+      earlierOutputs = history
+    }
+    let returning = earlierOutputs?.last { $0.folder == folder }
+    ownedFiles = returning?.files ?? [:]
+    writeIntent = returning?.unsettled
+    // Even for a known folder, recheck the files before reporting delivery.
+    publishedRevision = nil
+    output = folder
+  }
   static func displayName(_ slot: String) -> String {
     slots.firstIndex(of: slot).map { portraits[$0].capitalized } ?? slot
   }

@@ -96,11 +96,7 @@ if scenario == "manifest" {
   let movedURL = profile.appendingPathComponent("relocated")
   try NativeWorkbench.safeDirectory(movedURL)
   let moved = try NativeCodex.inspectDirectory(movedURL.path, isolated: true)
-  try workspace.changeRoom { r in
-    r.conversation?.output = moved
-    r.conversation?.ownedFiles = [:]
-    r.conversation?.publishedRevision = nil
-  }
+  try workspace.changeRoom { $0.conversation?.selectOutput(moved) }
   var visibleFiles = Set<String>()
   workspace.roomChanged = { [weak workspace] in
     guard let c = workspace?.run?.conversation else { return }
@@ -111,10 +107,20 @@ if scenario == "manifest" {
   precondition(visibleFiles == Set(original.keys))
   precondition(relocated.deliveryManifest?.files == measured && relocated.deliveryManifest?.folder == moved)
   try workspace.checkVisibleRevision(relocated)
-  let inherited = try String(contentsOf: movedURL.appendingPathComponent("app.js"))
-  let ownerEdit = try String(contentsOf: tampered)
+  let inherited = try String(contentsOf: movedURL.appendingPathComponent("app.js"), encoding: .utf8)
+  let ownerEdit = try String(contentsOf: tampered, encoding: .utf8)
   precondition(inherited == original["app.js"] && ownerEdit == "user edit")
   precondition(!FileManager.default.fileExists(atPath: movedURL.appendingPathComponent("personal.txt").path))
+  try workspace.changeRoom { $0.conversation?.selectOutput(output) }
+  do {
+    try workspace.publishRoomFiles()
+    fatalError("Overwrote an external edit after returning to the old directory")
+  } catch TeamError.fileConflict {}
+  let stillEdited = try String(contentsOf: tampered, encoding: .utf8)
+  precondition(stillEdited == "user edit")
+  try workspace.changeRoom { $0.conversation?.selectOutput(moved) }
+  try workspace.publishRoomFiles()
+  try workspace.checkVisibleRevision(workspace.run!.conversation!.revisions.last!)
   print("PASS partial update keeps verified owned outputs, legacy same-revision review, unrelated file excluded, edited output blocks approval")
   exit(0)
 }
