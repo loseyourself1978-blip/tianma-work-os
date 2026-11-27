@@ -93,6 +93,28 @@ if scenario == "manifest" {
     try workspace.checkVisibleRevision(recovered.conversation!.revisions.last!)
     fatalError("Changed inherited file was approved")
   } catch TeamError.fileConflict {}
+  let movedURL = profile.appendingPathComponent("relocated")
+  try NativeWorkbench.safeDirectory(movedURL)
+  let moved = try NativeCodex.inspectDirectory(movedURL.path, isolated: true)
+  try workspace.changeRoom { r in
+    r.conversation?.output = moved
+    r.conversation?.ownedFiles = [:]
+    r.conversation?.publishedRevision = nil
+  }
+  var visibleFiles = Set<String>()
+  workspace.roomChanged = { [weak workspace] in
+    guard let c = workspace?.run?.conversation else { return }
+    visibleFiles = Set(c.ownedFiles.keys)
+  }
+  try workspace.publishRoomFiles()
+  let relocated = workspace.run!.conversation!.revisions.last!
+  precondition(visibleFiles == Set(original.keys))
+  precondition(relocated.deliveryManifest?.files == measured && relocated.deliveryManifest?.folder == moved)
+  try workspace.checkVisibleRevision(relocated)
+  let inherited = try String(contentsOf: movedURL.appendingPathComponent("app.js"))
+  let ownerEdit = try String(contentsOf: tampered)
+  precondition(inherited == original["app.js"] && ownerEdit == "user edit")
+  precondition(!FileManager.default.fileExists(atPath: movedURL.appendingPathComponent("personal.txt").path))
   print("PASS partial update keeps verified owned outputs, legacy same-revision review, unrelated file excluded, edited output blocks approval")
   exit(0)
 }

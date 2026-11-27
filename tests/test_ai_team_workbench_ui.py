@@ -31,7 +31,10 @@ def test_team_toolbar_roster_and_language_preserve_draft(tmp_path):
             assert body.count("connectTeamChannels()") == 1
             # Start the actual native folder sheet at a populated fixture. The
             # picker completion, validation and UI publication use product code.
-            insert = "    panel.beginSheetModal(for: win)"
+        if name in ("TeamWorkspace", "TeamChatWorkspace"):
+            insert = ("    panel.beginSheetModal(for: win)" if name == "TeamWorkspace" else
+                      "    panel.beginSheetModal(for: window) { [weak self, weak session] response in\n"
+                      "      guard response == .OK, let url = panel.url, let self, let session,")
             assert body.count(insert) == 1
             body = body.replace(insert, """
     if let fixture = ProcessInfo.processInfo.environment["TWOS_TEST_EXISTING_FOLDER"] {
@@ -162,6 +165,13 @@ if fileChecks {
     wait("typeof room!=='undefined' && room?.state==='awaitingOwner'") {
         panel.web.evaluateJavaScript("document.querySelector('#filesTab').click()")
         wait("document.querySelector('#detail')?.innerText.includes('brief.html')") {
+            click("Choose folder")
+            wait("room.path.endsWith('/delivery-with-existing') && [...document.querySelectorAll('#detail .card')].some(c=>c.innerText.includes('brief.html') && [...c.querySelectorAll('button')].map(b=>b.textContent).join('|')==='Preview|Open|Show in Finder')") {
+            let original = try! Data(contentsOf:productURL!)
+            let target = URL(fileURLWithPath:ProcessInfo.processInfo.environment["TWOS_TEST_EXISTING_FOLDER"]!)
+            productURL = target.appendingPathComponent("brief.html")
+            let moved = try! Data(contentsOf:productURL!)
+            precondition(original == moved)
             click("Preview")
             func inspect() {
                 guard let preview=NSApp.windows.first(where:{$0.title=="brief.html" && $0.isVisible})?.contentView as? WKWebView else {
@@ -185,6 +195,7 @@ if fileChecks {
                 }
             }
             inspect()
+            }
         }
     }
     DispatchQueue.main.asyncAfter(deadline:.now()+26){print("R2 file and migration timeout");exit(2)}

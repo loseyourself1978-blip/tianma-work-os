@@ -2347,10 +2347,15 @@ extension TeamWorkspace {
     }
   }
   private func measuredDelivery(_ c: TeamConversation, revision v: TeamFileRevision,
-                                extending prior: TeamFileRevision?) throws -> TeamDeliveryManifest {
+                                extending prior: TeamFileRevision?,
+                                preserving frozen: TeamDeliveryManifest? = nil) throws -> TeamDeliveryManifest {
     guard let folder = c.output else { throw TeamError.outputNeeded }
     var origins = v.files.mapValues { (NativeCodex.digest(Data($0.utf8)), v.digest) }
-    if let prior {
+    if let frozen {
+      for (path, entry) in frozen.files where origins[path] == nil {
+        origins[path] = (entry.sha256, entry.contentRevision)
+      }
+    } else if let prior {
       // Only inherit this room's previously frozen artifacts still owned in this output.
       let previous = prior.deliveryManifest
       if let previous, previous.folder == folder {
@@ -2369,6 +2374,7 @@ extension TeamWorkspace {
       let bytes = try TeamArtifacts.verifiedContents(path, owner: owned, in: folder)
       files[path] = TeamDeliveryEntry(sha256: owned.hash, bytes: bytes.count, contentRevision: origin.1)
     }
+    if let frozen, files != frozen.files { throw TeamError.wrongVersion }
     return TeamDeliveryManifest(folder: folder, files: files)
   }
 
@@ -2416,11 +2422,28 @@ extension TeamWorkspace {
     guard var r=run,var c=r.conversation,let v=c.revisions.last,!v.files.isEmpty else{return}
     guard let output=c.output else{throw TeamError.outputNeeded}
     if c.publishedRevision==v.id {return}
+    // The folder selection has already been published. Refresh the room with
+    // the file ownership that actually reached disk, including partial writes.
+    defer { publish() }
+    let relocated = v.deliveryManifest.flatMap { $0.folder != output ? $0 : nil }
+    var bodies = v.files
+    if let relocated {
+      for (path, entry) in relocated.files {
+        let source = c.revisions.last { $0.digest == entry.contentRevision }
+        guard let body = source?.files[path],
+              body.utf8.count == entry.bytes,
+              NativeCodex.digest(Data(body.utf8)) == entry.sha256,
+              bodies[path] == nil || (v.digest == entry.contentRevision && bodies[path] == body)
+        else { throw TeamError.wrongVersion }
+        bodies[path] = body
+      }
+      guard bodies.count == relocated.files.count else { throw TeamError.wrongVersion }
+    }
     func record()throws {r.conversation=c;run=r;try persist()}
     if let intent=c.writeIntent {
       try TeamArtifacts.commit(intent,in:output);c.ownedFiles[intent.path]=intent.file;c.writeIntent=nil;try record()
     }
-    for (n,body) in v.files.sorted(by:{$0.key<$1.key}) {
+    for (n,body) in bodies.sorted(by:{$0.key<$1.key}) {
       if let old=c.ownedFiles[n],old.hash==NativeCodex.digest(Data(body.utf8)) {
         _=try TeamArtifacts.visible(n,owner:old,in:output);continue
       }
@@ -2433,7 +2456,7 @@ extension TeamWorkspace {
     let base = previous.flatMap { prior in
       c.publishedRevision == prior.id && (v.round == prior.round || !Set(v.files.keys).isDisjoint(with: prior.files.keys)) ? prior : nil
     }
-    let manifest = try measuredDelivery(c, revision: v, extending: base)
+    let manifest = try measuredDelivery(c, revision: v, extending: base, preserving: relocated)
     c.revisions[c.revisions.count - 1].deliveryManifest = manifest
     c.publishedRevision=v.id;try record()
   }
