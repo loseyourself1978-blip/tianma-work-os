@@ -81,8 +81,13 @@ return await (async () => {
  const prompt=documentWire ? marker+' Read '+documentName+' in full and follow its instructions. SHA-256 '+request.hash :
   request.teamReview && request.teamWireVersion===1
    ? marker+' '+JSON.stringify({instruction:request.text}) : marker+'\n'+request.text;
- // Read-only control metadata for an unavailable upload path. Never include
- // values, filenames, page text, URLs, credentials or arbitrary DOM dumps.
+ // ChatGPT's account-switch Retry can double every literal backslash in its
+ // restored one-line instruction. Derive the sole permitted rendering from
+ // the complete frozen wire. Never unescape arbitrary user or assistant text.
+ const retryWire=request.allowTeamMode===true && provider==='ChatGPT' && request.teamWireVersion===1 && !request.files?.length &&
+  prompt.includes('\\') ? prompt.replaceAll('\\','\\\\') : null;
+ const retryRendered=body=>Boolean(retryWire && request.inspectOnly && normalize(body)===retryWire);
+ // Bounded control metadata only, without private editor or file contents.
  const uploadShape=()=>[...scope.querySelectorAll('input[type=file]')].slice(0,12).map((e,index)=>{
   const chain=[];for(let p=e.parentElement,n=0;p&&p!==document.body&&n<4;p=p.parentElement,n++)chain.push({tag:p.tagName,role:p.getAttribute('role'),testID:p.getAttribute('data-testid'),className:String(p.className||'').slice(0,180),visible:visible(p),containsDraft:p.contains(input)});
   return {index,accept:e.accept.slice(0,400),multiple:e.multiple,disabled:e.disabled,directory:e.webkitdirectory||e.hasAttribute('directory'),capture:e.getAttribute('capture'),selfAriaHidden:e.getAttribute('aria-hidden'),ariaHidden:Boolean(e.closest('[aria-hidden=true]')),chain};
@@ -132,7 +137,7 @@ return await (async () => {
    }
    return false;
   }
-  if(compact(body)===compact(prompt))return true;
+  if(compact(body)===compact(prompt)||retryRendered(body))return true;
   if(provider==='Claude'||provider==='ChatGPT'){
    // Both observed user-message renderers use inline Markdown code rather
    // than echoing its backticks. Restore only delimiters proved by the frozen
@@ -188,12 +193,34 @@ return await (async () => {
  const matchesUser=e=>matchesPrompt(e)||(provider==='ChatGPT'&&e.matches('[data-user-message-bubble]')&&[...e.querySelectorAll('[data-search-result-target]')].some(body=>body.closest('[data-user-message-bubble]')===e&&matchesPrompt(body)));
  const receipt=()=>messages().find(e=>((!documentWire && (normalize(e.textContent)===normalize(prompt)||normalize(e.innerText)===normalize(prompt)))||matchesUser(e)))||semanticReceipt();
  const busy=()=>Boolean(window.twosProviderDOM?.deepSeekControl('stop',true))||[...scope.querySelectorAll('button,[role=button]')].some(e=>window.twosProviderDOM?.isStop(e));
+ // The site can render a local user echo before accepting a new conversation.
+ const provisionalChatGPT=()=>request.allowTeamMode===true && provider==='ChatGPT' &&
+  /^\/c\/local-chatgpt(?::|%3a)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/?$/i.test(location.pathname);
+ const accountSwitchRejected=(user,nextUser)=>{
+  if(nextUser)return false;
+  const excluded='nav,aside,form,textarea,[contenteditable=true],pre,code,[data-twos-native-card],'+selectors.user+','+selectors.reply;
+  const retry=[...scope.querySelectorAll('button,[role=button]')].filter(b=>visible(b)&&!b.closest(excluded)&&
+   !b.disabled&&b.getAttribute('aria-disabled')!=='true'&&
+   [b.innerText,b.getAttribute('aria-label')].some(s=>/^(重试|retry|try again)$/i.test((s||'').trim()))&&
+   (user.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING));
+  if(retry.length!==1)return false;
+  const notice=/^(?:(?:你的|您的)(?:账户|帐户|账号|帐号)已切换[。！!，,]?请重新发送(?:此|这条)?消息[。！!]?|your account (?:has (?:been )?(?:changed|switched)|was switched)[.,!]?\s*please (?:re)?send (?:your|the|this) message(?: again)?[.!]?)$/i;
+  for(let parent=retry[0].parentElement,depth=0;parent&&parent!==document.body&&parent!==scope&&depth<5;parent=parent.parentElement,depth++){
+   if(parent.contains(user)||parent.querySelector(excluded))break;
+   if(notice.test(normalize(plain(parent)).replace(/\s+/g,' ').replace(/([。！])\s+/g,'$1')))return true;
+  }
+  return false;
+ };
  const result=async()=>{
   if(!same())return null;
   const user=receipt();if(!user)return null;
   const nextUser=[...messages(),...turnHeadings().filter(e=>window.twosProviderDOM?.speaker(e)==='user')].filter(e=>e!==user&&!user.contains(e)&&!e.contains(user)&&Boolean(user.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)).sort((a,b)=>a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1)[0];
   const replies=[...scope.querySelectorAll(selectors.reply)].filter(e=>visible(e)&&!e.closest('[data-twos-native-card]')&&Boolean(user.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)&&(!nextUser||Boolean(e.compareDocumentPosition(nextUser)&Node.DOCUMENT_POSITION_FOLLOWING)));
   const last=replies.at(-1);
+  if(provisionalChatGPT()){
+   if(!last && accountSwitchRejected(user,nextUser))return {state:'provider_rejected',reason:'ACCOUNT_SWITCH_REJECTED'};
+   return {state:'provider_pending'};
+  }
   if(!busy()&&window.twosProviderDOM?.stoppedAfter(user,nextUser))return {state:'generation_stopped',reason:'PROVIDER_REPLY_INTERRUPTED',conversationURL:clean(location.href)};
   // DeepSeek's stop icon is not consistently labelled. A reply node can exist
   // while streaming, so require the observed idle composer arrow before calling
@@ -285,6 +312,7 @@ return await (async () => {
   if(provider==='Claude' && request.allowTeamMode && pastedClaudeDraft())return {state:'retained_attachment'};
   if(partialMarkedTurn)return {state:'retained_partial'};
   if(!value().trim())return {state:'retained_empty'};
+  if(request.repairRejectedDraft===true && retryWire && normalize(value())===retryWire)return {state:'retained_reescaped'};
   return {state:normalize(value())===normalize(prompt)?'retained_exact':'retained_changed'};
  }
  if(request.inspectOnly)return {state:'unknown',reason:'EXACT_RECEIPT_NOT_FOUND · SEND_CONTROL_SHAPE '+JSON.stringify(sendShape())+(request.files?.length?' · UPLOAD_CONTROL_SHAPE '+JSON.stringify(uploadShape()):'')};
@@ -293,7 +321,8 @@ return await (async () => {
  if(!targetCurrent() && !(await waitForTeamPicker()))return {state:'target_changed',reason:'BOUND_TASK_CHANGED'};
  if(request.resumeDraft&&!value().trim())return {state:'unknown'};
  if(busy())return {state:'busy'};
- if(value().trim()&&!(request.resumeDraft&&normalize(value())===normalize(prompt)))return {state:'draft_conflict'};
+ const restoreRetryText=request.repairRejectedDraft===true && request.resumeDraft===true && retryWire && normalize(value())===retryWire;
+ if(value().trim()&&!restoreRetryText&&!(request.resumeDraft&&normalize(value())===normalize(prompt)))return {state:'draft_conflict'};
  function pastedClaudeDraft(){
   for(let root=input?.parentElement,depth=0;root&&root!==document.body&&depth<8;root=root.parentElement,depth++){
    if(root.querySelector(selectors.user+','+selectors.reply))break;
@@ -340,7 +369,8 @@ return await (async () => {
  if(request.preflightOnly)return {state:'ready'};
  if(!targetCurrent() && !(await waitForTeamPicker()))return {state:'target_changed'};
  // Keep the exact marked body as a recoverable draft while uploads settle.
- if(!request.resumeDraft){
+ if(!request.resumeDraft || restoreRetryText){
+  if(restoreRetryText && (!targetCurrent() || normalize(value())!==retryWire))return {state:'draft_conflict'};
   input.focus();
   if(input instanceof HTMLTextAreaElement){
    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,prompt);

@@ -40,6 +40,7 @@ const terms={
   unconfirmed:['Delivery is uncertain. Reconcile the original request.','送达情况待确认，请核对原请求。'],
   reviewerChat:['Open the member’s assigned conversation and reconcile.','请打开成员绑定的会话并核对。'],
   reviewerChanged:['The website model selection changed. Check the member settings.','网页所选模型已变化，请核对成员配置。'],
+  webAccountChanged:['ChatGPT reported an account switch and rejected this message. Open the member window and choose Retry, then return to check the original draft.','ChatGPT 提示账户已切换，这条消息发送失败。打开成员窗口点「重试」，再返回群聊核对原草稿。'],
   webReplyPending:['Message sent. Waiting for the matching reply in the original conversation.','消息已送达，正在等待原会话中与它对应的回复。'],
   reviewerDraft:['The website retained a draft. Check the original conversation before continuing.','网页保留了草稿，请在原会话核对后继续。'],
   codexUnavailable:['Local Codex is unavailable. Open the member connection to check it.','本机 Codex 不可用，请打开成员连接核对。'],
@@ -288,6 +289,8 @@ function recoveryNotice(target,recovery){
     };
     target.hidden=false;
     const uncertainCopy={
+      webAccountChanged:terms.webAccountChanged,
+      rejectedDraftReady:['ChatGPT restored the original draft after the account switch. Send it to continue with the current account.','账户切换后，ChatGPT 已恢复原草稿。确认使用当前账户后即可继续发送。'],
       unconfirmed:['Delivery is unconfirmed. Check the original member conversation.','送达待确认，请核对原成员会话。'],
       checkingConnection:copy.checkingConnection,
       preserveMemberWindow:connectionCopy.preserveMemberWindow,
@@ -304,7 +307,7 @@ function recoveryNotice(target,recovery){
     const message=sessionStatus?connectionCopy[recovery.state]:recovery.confirmedSent?confirmedCopy:recovery.uncertain?(uncertainCopy[recovery.state]||uncertainCopy.unconfirmed):(copy[recovery.state]||copy.retainedDraft);
     target.append(el('strong',name+' · '+recovery.provider),el('span',tr(...message)));
     const actions=row();
-    if(recovery.retained && recovery.state==='retainedExact')
+    if((recovery.retained && recovery.state==='retainedExact') || recovery.state==='rejectedDraftReady')
       actions.append(btn(tr('Send verified draft','发送已核对的草稿'),()=>post('sendRetained',{step:recovery.step}),'primary'));
     if(recovery.retained && recovery.state==='retainedEmpty')
       actions.append(btn(tr('I have not sent it · restore draft','确认未发送，恢复草稿'),()=>post('restoreDraft',{step:recovery.step}),'primary'));

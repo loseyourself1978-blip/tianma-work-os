@@ -10,11 +10,12 @@ do {
 } catch let error as CocoaError where error.code == .fileWriteNoPermission {}
 try NativeWorkbench.safeDirectory(dir)
 let scenario = CommandLine.arguments[3]
+let simultaneousRoomID = UUID().uuidString
 let member = TeamMember(role: "Planner", product: "ChatGPT", provider: "OpenAI", model: scenario == "multiround" ? "Medium" : (["mismatch","unreportedPin"].contains(scenario) ? "GPT-6.0" : ""), displayName: "Ada", duties: ["Planner"])
 let folder = try NativeCodex.inspectDirectory(dir.path, isolated: true)
 var restored = TeamRun(id: roomID, created: 1, goal: "Offline recovery fixture", csv: "", folder: folder, members: [member])
 var conversation = TeamConversation()
-for messageIndex in 0..<2 {
+for messageIndex in 0..<(scenario == "simultaneousRooms" ? 1 : 2) {
   var draft = TeamDraft()
   draft.text = scenario == "leaveUnknown" && messageIndex == 1 ? "Summarize the later fixture." : "Give the status of this synthetic fixture."
   try conversation.submit(draft, members: [member], language: "en")
@@ -28,6 +29,13 @@ if ["uncertain","pendingHistory","leaveUnknown"].contains(scenario) {
   receipt.mayHaveSent = true
   restored.attempts[0].web = receipt; restored.attempts[0].state = "unknown"
   restored.state = "paused"; restored.reason = "unconfirmed"
+}
+if scenario == "accountSwitchZH" || scenario == "accountSwitchEN" {
+  let home=URL(string:"https://chatgpt.com/")!
+  let path="/c/local-chatgpt%3A858db9e7-b8ee-4a41-a6cb-655a90c0905d"
+  precondition(NativeWorkbench.provisionalChatGPTPage(URL(string:"https://chatgpt.com"+path),service:home))
+  precondition(!NativeWorkbench.provisionalChatGPTPage(URL(string:"https://other.example"+path),service:home))
+  precondition(NativeWorkbench.restorableURL(URL(string:"https://chatgpt.com"+path),service:home)==nil)
 }
 if scenario == "manifest" {
   let outputURL = profile.appendingPathComponent("output")
@@ -179,6 +187,20 @@ if scenario == "timeoutBoundary" {
 try TeamFiles.bytes(restored).write(to: dir.appendingPathComponent(roomID + ".json"))
 try Data(roomID.utf8).write(to: dir.appendingPathComponent("current"))
 try Data(roomID.utf8).write(to: library.appendingPathComponent("selected"))
+if scenario == "simultaneousRooms" {
+  let secondDirectory = library.appendingPathComponent(simultaneousRoomID)
+  try NativeWorkbench.safeDirectory(secondDirectory)
+  var secondMember = member
+  secondMember.displayName = "Mira"
+  var second = TeamRun(id: simultaneousRoomID, created: 2, goal: "Second engineering group",
+                       csv: "", folder: folder, members: [secondMember])
+  var draft = TeamDraft(), chat = TeamConversation()
+  draft.text = "Inspect the second group's separate request."
+  try chat.submit(draft, members: second.members, language: "en")
+  second.conversation = chat; second.state = "paused"; second.reason = "reviewerUnavailable"; second.next = "Planner"
+  try TeamFiles.bytes(second).write(to: secondDirectory.appendingPathComponent(simultaneousRoomID + ".json"))
+  try Data(simultaneousRoomID.utf8).write(to: secondDirectory.appendingPathComponent("current"))
+}
 let team = TeamChatWorkspace(root: resources, preferences: profile, translate: { $0 })
 let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1024, height: 700),
                       styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -204,6 +226,58 @@ struct ProbeFailure: Error, CustomStringConvertible { let description: String }
 }
 Task { @MainActor in
   do {
+    if scenario == "simultaneousRooms" {
+      @MainActor func startMember(_ name: String, token: String, holdAnswer: Bool) async throws -> WKWebView {
+        try await press("Refresh connection")
+        try await press("Sign in to ChatGPT")
+        guard let provider = NSApp.windows.first(where: { $0.title.contains(name) && $0.title.contains("ChatGPT") }).flatMap({ webView($0.contentView) }) else {
+          throw ProbeFailure(description: "Missing member window for " + name)
+        }
+        try await waitUntil(provider, "Boolean(document.querySelector('[data-testid=login-button]'))")
+        _ = try await provider.evaluateJavaScript("""
+          document.querySelector('[data-testid=login-button]').click();
+          const send=document.querySelector('[data-testid=send-button]'), deliver=send.onclick;
+          send.onclick=()=>{
+            deliver();history.replaceState(null,'','/c/\(token)');
+            const answer=document.querySelector('[data-message-author-role=assistant]');
+            answer.textContent=JSON.stringify({mode:'answer',text:'Receipt \(token)'});
+            if(\(holdAnswer)){window.heldAnswer=answer;answer.remove();}
+          };true
+          """)
+        guard let back = provider.window?.titlebarAccessoryViewControllers.compactMap({ $0.view as? NSButton }).first(where: { $0.title == "Back to chat · Check connection" }) else {
+          throw ProbeFailure(description: "Missing return button")
+        }
+        back.performClick(nil)
+        try await press("Continue queued message")
+        try await waitUntil(provider, "deliveries===1")
+        return provider
+      }
+      @MainActor func selectChat(_ id: String) async throws {
+        let button = "[...document.querySelectorAll('#rooms button')].find(b=>b.textContent.includes('"
+          + (id == roomID ? "Offline recovery fixture" : "Second engineering group") + "'))"
+        try await waitUntil(team.web, "Boolean(" + button + ")")
+        _ = try await team.web.evaluateJavaScript(button + ".click();true")
+        try await waitUntil(team.web, "room.id==='\(id)'")
+      }
+      let firstPage = try await startMember("Ada", token: "parallel-first", holdAnswer: true)
+      try await selectChat(simultaneousRoomID)
+      let secondPage = try await startMember("Mira", token: "parallel-second", holdAnswer: false)
+      try await waitUntil(team.web, "room.state==='completed' && room.answers[0]?.text==='Receipt parallel-second'")
+      let waiting = try TeamWorkspace.readRecord(roomID, from: dir)
+      guard waiting.pending != nil && waiting.conversation?.answers.isEmpty == true else { throw ProbeFailure(description:"Wrong room completed") }
+      _ = try await firstPage.evaluateJavaScript("document.querySelector('form').before(window.heldAnswer);true")
+      try await selectChat(roomID)
+      try await waitUntil(team.web, "room.state==='completed' && room.answers[0]?.text==='Receipt parallel-first'")
+      for (id, whereSaved, page) in [(roomID, dir, firstPage), (simultaneousRoomID, library.appendingPathComponent(simultaneousRoomID), secondPage)] {
+        let saved = try TeamWorkspace.readRecord(id, from: whereSaved)
+        let sent = try await page.evaluateJavaScript("deliveries") as? Int
+        guard sent == 1, saved.attempts.count == 1, saved.conversation?.inputs.count == 1, saved.conversation?.answers.count == 1 else {
+          throw ProbeFailure(description:"Cross-room duplication or lost input")
+        }
+      }
+      print("PASS second group completed while the first waited; each group retained exactly its own answer and send")
+      team.shutdown();exit(0)
+    }
     if ["uncertain","pendingHistory","leaveUnknown"].contains(scenario) {
       try await waitUntil(team.web, "room?.pending && room.recovery.uncertain")
       try await press("Open member window")
@@ -367,6 +441,14 @@ Task { @MainActor in
         """
       _ = try await provider.evaluateJavaScript(configure)
     }
+    if ["legacyEscapedEcho", "alteredEscapedEcho"].contains(scenario) {
+      let configure = """
+        const submit=document.querySelector('[data-testid=send-button]'), send=submit.onclick;
+        submit.onclick=()=>{send();const u=document.querySelector('[data-message-author-role=user]');
+          u.textContent=u.textContent.split(String.fromCharCode(92)).join(String.fromCharCode(92,92))+\(scenario == "alteredEscapedEcho" ? "'X'" : "''");};true
+        """
+      _ = try await provider.evaluateJavaScript(configure)
+    }
     if scenario == "delayedEcho" {
       _ = try await provider.evaluateJavaScript("""
         const submit=document.querySelector('[data-testid=send-button]'), send=submit.onclick;
@@ -390,6 +472,25 @@ Task { @MainActor in
         """
       _ = try await provider.evaluateJavaScript(setup)
     }
+    let accountSwitch = ["accountSwitchZH", "accountSwitchEN", "foreignSwitch"].contains(scenario)
+    if accountSwitch {
+      let setup = """
+        const submit=document.querySelector('[data-testid=send-button]'), send=submit.onclick;
+        window.providerRetries=0;
+        submit.onclick=()=>{
+          const full=input.value; send();
+          const user=document.querySelector('[data-message-author-role=user]'), answer=document.querySelector('[data-message-author-role=assistant]');
+          const error=document.createElement('div'),retry=document.createElement('button');
+          error.append(document.createTextNode(\(scenario == "accountSwitchZH" ? "'你的账户已切换。请重新发送消息'" : "'Your account has switched. Please resend your message.'")));
+          retry.textContent=\(scenario == "accountSwitchZH" ? "'重试'" : "'Retry'");error.append(retry);
+          if(\(scenario == "foreignSwitch")){ user.before(error);return; }
+          answer.remove();user.after(error);input.value=full;
+          history.pushState(null,'','/c/local-chatgpt%3A858db9e7-b8ee-4a41-a6cb-655a90c0905d');
+          retry.onclick=()=>{providerRetries++;user.remove();error.remove();input.value=full.split(String.fromCharCode(92)).join(String.fromCharCode(92,92));history.pushState(null,'','/');submit.onclick=send};
+        };true
+        """
+      _ = try await provider.evaluateJavaScript(setup)
+    }
     let rereadIncomplete = ["invalidReply", "growingRenderedReply"].contains(scenario)
     if rereadIncomplete || scenario == "lateReply" {
       let script = """
@@ -406,6 +507,20 @@ Task { @MainActor in
       _ = try await provider.evaluateJavaScript(script)
     }
     try await press("Continue once · skip duplicate copies")
+    if accountSwitch && scenario != "foreignSwitch" {
+      try await waitUntil(team.web,"room.recovery.state==='webAccountChanged' && !room.recovery.confirmedSent && room.attempts.length===1")
+      try await press("Check original conversation")
+      try await waitUntil(team.web,"room.recovery.state==='webAccountChanged' && document.querySelector('#notice').innerText.includes('rejected this message')")
+      try await waitUntil(provider,"deliveries===1 && providerRetries===0 && location.pathname.includes('local-chatgpt')")
+      _ = try await provider.evaluateJavaScript("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Retry'||b.textContent==='重试').click();true")
+      back.performClick(nil)
+      try await waitUntil(team.web,"room.recovery.state==='rejectedDraftReady'")
+      try await press("Send verified draft")
+      try await waitUntil(team.web,"room.answers.length===1 && room.attempts.length===1 && room.state==='completed'")
+      try await waitUntil(provider,"providerRetries===1 && deliveries===2")
+      print("PASS provider-rejected echo never confirmed; original draft matched and explicitly submitted once after service recovery")
+      team.shutdown();exit(0)
+    }
     if rereadIncomplete || scenario == "lateReply" {
       try await waitUntil(provider,"deliveries===1 && Boolean(window.fullFixtureAnswer)")
       if rereadIncomplete {
@@ -426,6 +541,11 @@ Task { @MainActor in
       }
       print("PASS partial reply withheld, one observed send, matched whole answer applied once")
       team.shutdown();exit(0)
+    }
+    if scenario == "alteredEscapedEcho" {
+      try await waitUntil(team.web,"room.state==='paused' && room.answers.length===0")
+      try await waitUntil(provider,"deliveries===1")
+      print("PASS altered provider-restored wire rejected without a second send");team.shutdown();exit(0)
     }
     if scenario == "foldedMismatch" {
       try await waitUntil(provider, "expansions===1 && deliveries===1 && wrongClicks===0")

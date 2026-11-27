@@ -30,6 +30,13 @@ def test_signed_out_member_can_resume_first_message_once(tmp_path):
         try:
             mac = ROOT / 'packaging/macos'
             launcher = (mac / 'TianmaLauncher.swift').read_text().split('// The only child runtime', 1)[0]
+            # The fixture serves the official UI cases from its own loopback origin.
+            # Keep the real host check in probe.swift and add this test server only.
+            guard = 'service.scheme == "https", service.host == "chatgpt.com",'
+            section, start, rest = launcher.partition('static func provisionalChatGPTPage')
+            assert start and guard in rest
+            fixture_origin = f'(service.absoluteString == "http://127.0.0.1:{server.server_port}/" || (service.scheme == "https" && service.host == "chatgpt.com")),'
+            launcher = section + start + rest.replace(guard, fixture_origin, 1)
             parts = [launcher]
             for name in ('CodexAttachments','CodexTelemetry','NativeCodex','TeamReport','TeamRun',
                          'TeamConversation','TeamArtifacts','TeamWorkspace','TeamChatWorkspace',
@@ -53,7 +60,7 @@ def test_signed_out_member_can_resume_first_message_once(tmp_path):
             binary = tmp_path / 'connection-test'
             subprocess.run(['xcrun','swiftc','-swift-version','5','-module-cache-path',
                             str(tmp_path/'cache'),str(main),'-o',str(binary)],check=True,timeout=180)
-            for case in ('sharedLogin', 'lateReply', 'invalidReply', 'growingRenderedReply', 'resume', 'stop', 'uncertain', 'retained', 'manual', 'missing', 'richText', 'prepareError', 'slowDraft',
+            for case in ('accountSwitchZH', 'accountSwitchEN', 'foreignSwitch', 'legacyEscapedEcho', 'alteredEscapedEcho', 'simultaneousRooms', 'sharedLogin', 'lateReply', 'invalidReply', 'growingRenderedReply', 'resume', 'stop', 'uncertain', 'retained', 'manual', 'missing', 'richText', 'prepareError', 'slowDraft',
                          'timeoutBoundary', 'manifest', 'delayedRoute', 'delayedEcho', 'foldedEcho', 'foldedMismatch',
                          'multiround', 'mismatch', 'firstHistory', 'pendingHistory', 'leaveUnknown', 'unreportedPin'):
                 result = subprocess.run([str(binary),str(tmp_path/case),str(ROOT/'static_cockpit'),case],

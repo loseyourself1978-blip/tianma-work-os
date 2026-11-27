@@ -474,10 +474,24 @@ final class NativeWorkbench: NSWindowController, WKNavigationDelegate, WKUIDeleg
         DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in self?.finishHandoffScheduling(id) }
         return id
     }
+    // A first ChatGPT send can live on a local-only route until the service accepts it.
+    // It is readable for that pending team request, never a restorable conversation.
+    static func provisionalChatGPTPage(_ url: URL?, service: URL) -> Bool {
+        guard let url, service.scheme == "https", service.host == "chatgpt.com",
+              url.scheme == service.scheme, url.host == service.host, url.port == service.port,
+              url.user == nil, url.password == nil else { return false }
+        return url.path.range(of: #"^/c/local-chatgpt:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/?$"#, options: .regularExpression) != nil
+    }
+
     func webTransfer(_ request: [String: Any], completion: @escaping ([String: Any]) -> Void) {
         guard let raw = request["targetURL"] as? String,
-              let expected = URL(string: raw), let actual = Self.restorableURL(web.url, service: serviceHome),
-              actual == expected || (request["inspectOnly"] as? Bool == true && actual.host == expected.host && actual.scheme == expected.scheme && actual.port == expected.port),
+              let expected = URL(string: raw) else { completion(["state": "target_changed"]); return }
+        let inspecting = request["inspectOnly"] as? Bool == true
+        let provisional = inspecting && request["allowTeamMode"] as? Bool == true &&
+            request["provider"] as? String == "ChatGPT" && expected == serviceHome &&
+            request["inspectionURL"] == nil && Self.provisionalChatGPTPage(web.url, service: serviceHome)
+        let actual = Self.restorableURL(web.url, service: serviceHome)
+        guard provisional || actual == expected || (inspecting && actual?.host == expected.host && actual?.scheme == expected.scheme && actual?.port == expected.port),
               let file = handoffResources?.appendingPathComponent("native_codex/web_handoff.js"),
               let script = try? String(contentsOf: file, encoding: .utf8) else { completion(["state": "target_changed"]); return }
         let observer = (try? String(contentsOf: file.deletingLastPathComponent().appendingPathComponent("provider_dom.js"), encoding: .utf8)) ?? ""

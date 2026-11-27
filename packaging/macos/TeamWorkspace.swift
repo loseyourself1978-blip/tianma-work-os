@@ -1380,6 +1380,9 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       } catch {checking=false;fail("attachmentUnsupported");return}
     }
     if checkDraft { req["inspectRetainedDraft"] = true }
+    if managed, ["ACCOUNT_SWITCH_REJECTED","RESUBMIT_REJECTED_DRAFT"].contains(w.dispatchReason ?? "") {
+      req["repairRejectedDraft"] = true
+    }
     let preparing = !inspect && !restoreDraft && w.dispatchReason == "PREPARING_DRAFT_NO_MESSAGE_SENT"
     if preparing || restoreDraft { req["draftOnly"] = true; req["resumeDraft"] = false }
     // Freeze the verified choice for this send, independently of future rounds.
@@ -1437,6 +1440,29 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       guard let a = self.run?.pending, a.id == id, self.storageOK else { return }
       let i = self.run!.attempts.count - 1
       let state = response["state"] as? String ?? "unknown"
+      if self.managed && (state == "provider_rejected" || state == "provider_pending") {
+        guard self.run?.stopRequested != true, w.resolvedURL == nil else { return }
+        let rejected = state == "provider_rejected"
+        self.run!.attempts[i].state = "unknown"
+        self.run!.attempts[i].web?.state = "unknown"
+        self.run!.attempts[i].web?.mayHaveSent = true
+        if rejected {
+          self.run!.attempts[i].web?.dispatchReason = "ACCOUNT_SWITCH_REJECTED"
+          self.run!.state = "paused"; self.run!.reason = "webAccountChanged"
+          self.recoveryStep = id; self.recoveryState = "webAccountChanged"
+          self.observingWeb = nil; self.observationDeadline = nil
+        } else if !inspect {
+          self.observationDeadline = Date().addingTimeInterval(Self.webConversationGrace)
+        } else if self.run?.state == "running", Date() >= (self.observationDeadline ?? .distantPast) {
+          self.run!.state = "paused"; self.run!.reason = "unconfirmed"
+        } else if checkDraft {
+          self.recoveryStep = id; self.recoveryState = "unconfirmed"
+        }
+        if rejected || a.state != "unknown" || self.run?.state != "running" {
+          do { try self.persist() } catch { self.fail("storage"); return }
+        }
+        self.publish(); return
+      }
       if preparing, !["sent", "reply", "generation_stopped"].contains(state) {
         if self.run?.stopRequested == true {
           self.closeAttempt("cancelled"); return
@@ -1460,6 +1486,8 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         case "login", "webLogin": self.recoveryState = "webLogin"
         case "verification", "webVerification": self.recoveryState = "webVerification"
         case "busy": self.recoveryState = "webBusy"
+        case let restored where ["retained_exact","retained_reescaped"].contains(restored) && w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" && w.resolvedURL == nil && (w.files ?? []).isEmpty && w.instructionFile == nil:
+          self.recoveryState = "rejectedDraftReady"
         case "retained_exact": self.recoveryState = "retainedExact"
         case "retained_attachment": self.recoveryState = "retainedAttachment"
         case "retained_partial": self.recoveryState = "retainedPartial"
@@ -1851,15 +1879,17 @@ extension TeamWorkspace {
   }
 
   func retryRetainedDraft(_ id: String) throws {
-    guard let a = retainedAttempt, a.id == id, let w = a.web, !checking,
-      recoveryStep == id, recoveryState == "retainedExact" else { throw TeamError.wrongVersion }
+    guard let a = inspectableAttempt, a.id == id, let w = a.web, !checking, recoveryStep == id else { throw TeamError.wrongVersion }
+    let rejectedDraft = recoveryState == "rejectedDraftReady" && w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" &&
+      w.resolvedURL == nil && (w.files ?? []).isEmpty && w.instructionFile == nil
+    guard rejectedDraft || (retainedAttempt?.id == id && recoveryState == "retainedExact") else { throw TeamError.wrongVersion }
     try submitVerifiedDraft(id, w)
   }
 
   private func submitVerifiedDraft(_ id: String, _ receipt: WebHandoffReceipt) throws {
     guard run?.pending?.id == id, run?.stopRequested != true, !checking else { throw TeamError.wrongVersion }
     var w = receipt
-    w.dispatchReason = nil
+    w.dispatchReason = receipt.dispatchReason == "ACCOUNT_SWITCH_REJECTED" ? "RESUBMIT_REJECTED_DRAFT" : nil
     // Persist uncertainty before the website can receive a click, including across a crash.
     w.resumeDraft = true
     w.mayHaveSent = true
@@ -1877,9 +1907,9 @@ extension TeamWorkspace {
   var roomRecovery: [String: Any] {
     if let a = inspectableAttempt, let w = a.web {
       let uncertain = w.mayHaveSent == true
-      let sent = a.state == "sent"
+      let sent = a.state == "sent" && w.resolvedURL != nil
       return ["confirmedSent":sent, "step":a.id, "member":a.role, "provider":w.provider, "retained":!uncertain,
-              "uncertain":uncertain, "nextInstruction":nextInstructionAfterUnknown?.id ?? "", "state":recoveryStep == a.id ? recoveryState : (sent ? "webReplyPending" : uncertain ? "unconfirmed" : w.dispatchReason == "DRAFT_CHECK_TIMED_OUT_NO_MESSAGE_SENT" ? "draftPreparationDelayed" : "retainedDraft")]
+              "uncertain":uncertain, "nextInstruction":nextInstructionAfterUnknown?.id ?? "", "state":recoveryStep == a.id ? recoveryState : (w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" ? "webAccountChanged" : sent ? "webReplyPending" : uncertain ? "unconfirmed" : w.dispatchReason == "DRAFT_CHECK_TIMED_OUT_NO_MESSAGE_SENT" ? "draftPreparationDelayed" : "retainedDraft")]
     }
     guard let t = recoveryTarget else { return [:] }
     let current = recoveryStep == t.step.id && checkedMember == t.member
@@ -1952,7 +1982,8 @@ extension TeamWorkspace {
           actual.map { Self.conversation($0, service: w.provider) } == true
         if pane.web.isLoading {
           DispatchQueue.main.asyncAfter(deadline: .now()+0.25) { checkPage() }
-        } else if actual == target || emerging {
+        } else if actual == target || emerging || (w.resolvedURL == nil && target == pane.serviceHome &&
+          w.provider == "ChatGPT" && NativeWorkbench.provisionalChatGPTPage(pane.web.url, service: pane.serviceHome)) {
           self.recoveryProbe = nil
           self.invokeWeb(step, w, inspect: true, checkDraft: true)
         } else if !navigated {
