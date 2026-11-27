@@ -22,11 +22,21 @@
   const editors=[...document.querySelectorAll(editorSelector)].filter(e=>visible(e)&&!e.closest(history+',nav,[role=menu],[role=dialog],[data-twos-native-card]'));
   const roots=editors.filter(e=>!editors.some(parent=>parent!==e&&parent.contains(e)));
   const threadID=new URL(location.href).searchParams.get('thread');
+  const label=e=>(e.getAttribute('aria-label')||'').trim();
+  const projectPrompts=roots.filter(e=>/^(?:输入您发送给 Claude 的提示词|(?:write|enter) your prompt to Claude)$/i.test(label(e)));
   const targets=roots.filter(e=>{
    const bound=e.closest('[data-thread-id]');
    if(bound)return bound.getAttribute('data-thread-id')===threadID;
    const labels=[e.getAttribute('aria-label'),e.getAttribute('placeholder'),e.getAttribute('data-placeholder'),e.querySelector('[data-placeholder]')?.getAttribute('data-placeholder')];
-   return labels.some(v=>/^(?:引导此讨论串|引导此讨论串的对话|guide this thread|steer this thread)(?:\.{3}|…)?$/i.test((v||'').trim()));
+   if(labels.some(v=>/^(?:引导此讨论串|引导此讨论串的对话|guide this thread|steer this thread)(?:\.{3}|…)?$/i.test((v||'').trim())))return true;
+   // A populated Claude discussion drops the placeholder. Its accessible
+   // reply label and the separate project prompt remain visible after relaunch.
+   if(projectPrompts.length===1 && projectPrompts[0]!==e &&
+      /^(?:撰写您给 Claude 的回复|(?:compose|write) your reply to Claude)$/i.test(label(e)))return true;
+   const remembered=discussionBindings.get(e);
+   const filled=e instanceof HTMLTextAreaElement?e.value:e.textContent;
+   return Boolean(filled?.trim() && remembered?.id===threadID &&
+     remembered.panel.contains(e) && roots.every(other=>other===e||!remembered.panel.contains(other)));
   });
   if(targets.length!==1)return null;
   const editor=targets[0],bound=editor.closest('[data-thread-id]');
@@ -40,8 +50,8 @@
   // A website may change the URL before replacing the discussion editor.
   // Without a DOM thread id, a reused editor cannot prove the new destination.
   const previous=discussionBindings.get(editor);
-  if(previous && previous!==threadID)return null;
-  discussionBindings.set(editor,threadID);return root;
+  if(previous && (previous.id!==threadID || previous.panel!==root))return null;
+  discussionBindings.set(editor,{id:threadID,panel:root});return root;
  }
  const exclusions=scope=>scope===document?excluded:'nav,[role=menu],[data-twos-native-card]';
  const all=s=>{

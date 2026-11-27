@@ -546,7 +546,14 @@ extension IntegratedWorkbench {
         guard saveDialogue() else{return}
         if let id=d.pendingID,let i=webTransfers.firstIndex(where:{$0.id==id}),let target=webPanes[webTransfers[i].targetPane] {
             if webTransfers[i].mayHaveSent == true {inspectWebTransfer(id,target:target)}
-            else if ["queue_paused","queued","preparing"].contains(webTransfers[i].state) {
+            else if webTransfers[i].mayHaveSent == false && ["target_changed","draft"].contains(webTransfers[i].state) {
+                // The page can replace its editor after filling a draft. Reuse the
+                // original marker; the adapter checks for a sent turn first and
+                // only submits a retained exact draft in the original destination.
+                webTransfers[i].resumeDraft=true
+                webTransfers[i].state="preparing"
+                if persistWebTransfers(){submitWebTransfer(id,target:target)}
+            } else if ["queue_paused","queued","preparing","login","verification","not_loaded","draft_conflict"].contains(webTransfers[i].state) {
                 webTransfers[i].state="preparing";if persistWebTransfers(){submitWebTransfer(id,target:target)}
             }
         } else {tickDialogue()}
@@ -631,7 +638,11 @@ extension IntegratedWorkbench {
         if let id=d.pendingID {
             guard let r=webTransfers.first(where:{$0.id==id}), let pane=webPanes[r.targetPane] else { pauseDialogue("Pending receipt is missing. Nothing will be resent.");return }
             if inspectionsInFlight.contains(id) || r.state=="sending" {return}
-            guard !["login","verification","draft","draft_conflict","unsupported","not_loaded","target_changed","queue_paused","unknown","provider_limited","cancelled","generation_stopped"].contains(r.state) else { pauseDialogue("Delivery or input needs verification. Check the pending receipt; no blind resend.");return }
+            guard !["login","verification","draft","draft_conflict","unsupported","not_loaded","target_changed","queue_paused","unknown","provider_limited","cancelled","generation_stopped"].contains(r.state) else {
+                let reason = r.state == "target_changed" ? "Open the original discussion in the other pane, then choose Resume auto-send to check its saved draft." : r.statusLabel
+                pauseDialogue(reason)
+                return
+            }
             if r.state != "reply" { inspectWebTransfer(id,target:pane);return }
             guard let reply=r.result,!reply.isEmpty else { pauseDialogue("Completed reply is unavailable");return }
             dialogueTickInFlight=true

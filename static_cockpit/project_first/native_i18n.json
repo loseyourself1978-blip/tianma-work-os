@@ -1315,6 +1315,10 @@
     "en-US": "Pending receipt is missing. Nothing will be resent.",
     "zh-CN": "待核对的回执缺失，不会自动重发。"
   },
+  "Open the original discussion in the other pane, then choose Resume auto-send to check its saved draft.": {
+    "en-US": "Open the original discussion in the other pane, then choose Resume auto-send to check its saved draft.",
+    "zh-CN": "请在对侧打开原讨论串，再点「继续自动发送」。TWOS 会核对该讨论串里保留的草稿。"
+  },
   "Delivery or input needs verification. Check the pending receipt; no blind resend.": {
     "en-US": "Delivery or input needs verification. Check the pending receipt; no blind resend.",
     "zh-CN": "投递或输入状态待核验。请检查当前投递，不会盲目重发。"

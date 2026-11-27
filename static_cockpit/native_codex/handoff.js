@@ -105,7 +105,7 @@
   else if(auto.enabled)note=auto.reason||label('Auto-send on · ','自动发送中 · ')+(auto.count||0);
   else if(card.record){
    const r=card.record;note=card.legacyIdentity?label('Matching older receipt found; message identity needs verification. Nothing is resent.','找到内容相同的旧回执，消息身份需核验，不会重复发送。'):['sent','reply','accepted'].includes(r.state)?label('Sent to ','已发送到 ')+(r.provider||'Codex'):
-    ['sending','preparing','queued'].includes(r.state)?label('Sending…','发送中…'):label('See details · ','详情：')+(r.state||'unknown');
+    ['sending','preparing','queued'].includes(r.state)?label('Sending…','发送中…'):r.state==='target_changed'?label('Open the original discussion in the other pane to check this handoff.','请在对侧打开原讨论串，核对这条交接。'):label('See details · ','详情：')+(r.state||'unknown');
   }else if(card.pending)note=label('Sending…','发送中…');
   else if(current?.state==='unknown'&&!['NO_COMPLETE_REPLY','EMPTY_REPLY','LATEST_USER_AWAITS_REPLY'].includes(current.reason))note=reasonText(current.reason);
   put(card.status,note);flag(card.status,'hidden',!note);

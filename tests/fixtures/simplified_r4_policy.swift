@@ -57,6 +57,36 @@ if mode.hasPrefix("simplified_r4_auto_") {
                         }
                     };return
                 }
+                if mode.hasSuffix("saved_draft") || mode.hasSuffix("changed_draft") {
+                    let body="TEST R4 SAVED DISCUSSION"
+                    var receipt=WebHandoffReceipt(source:left.absoluteString,message:"saved",text:body,hash:NativeCodex.digest(Data(body.utf8)),provider:"Claude",targetPane:1,targetURL:right.absoluteString,binding:work.routeSignature(0))
+                    receipt.state="target_changed";receipt.mayHaveSent=false;receipt.dialogueID="TEST-SAVED"
+                    work.webTransfers=[receipt];precondition(work.persistWebTransfers())
+                    work.dialogue=PairedDialogue(id:"TEST-SAVED",providers:work.kinds,conversations:[left.absoluteString,right.absoluteString],roles:["",""],firstText:body,maxExchanges:2,duration:120,createdAt:Date().timeIntervalSince1970,state:"paused",sentCount:1,pendingID:receipt.id)
+                    precondition(work.saveDialogue())
+                    let exact=mode.hasSuffix("saved_draft")
+                    let draft=exact ? "[TWOS handoff "+receipt.id+"]\n"+body : "Different draft"
+                    let pane=work.webPanes[1]!
+                    pane.web.callAsyncJavaScript("document.getElementById('draft').value = draft",arguments:["draft":draft],in:nil,in:.page) { result in
+                        guard case .success = result else {fatalError("could not set fixture draft")}
+                        work.resumeDialogue()
+                        func check() {
+                            let original=work.webTransfers[0]
+                            if exact ? !["sent","reply"].contains(original.state) : original.state != "draft_conflict" {
+                                DispatchQueue.main.asyncAfter(deadline:.now()+0.1,execute:check);return
+                            }
+                            work.stopDialogue()
+                            pane.web.evaluateJavaScript("[window.sends,document.getElementById('draft').value]") { value,_ in
+                                let actual=value as! [Any]
+                                precondition(actual[0] as? Int == (exact ? 1 : 0) && actual[1] as? String == (exact ? "" : draft))
+                                precondition(original.id==receipt.id && work.webTransfers.filter{$0.text==body}.count==1)
+                                print("PAIRED_EXPLICIT_RESUME_RECONCILES_ORIGINAL_DRAFT_PASS");exit(0)
+                            }
+                        }
+                        check()
+                    }
+                    return
+                }
                 if mode.hasSuffix("stopped_unknown") || mode.hasSuffix("stopped_same") || mode.hasSuffix("stopped_other") {
                     work.webPanes[side]!.providerSnapshot(includeReply:true,latestOnly:true) { snapshot in
                         let same=mode.hasSuffix("stopped_same")
