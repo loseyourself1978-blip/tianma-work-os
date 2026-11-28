@@ -503,7 +503,7 @@ Task { @MainActor in
         """
       _ = try await provider.evaluateJavaScript(setup)
     }
-    let accountSwitch = ["accountSwitchZH", "accountSwitchEN", "quotedSwitch", "foreignSwitch"].contains(scenario)
+    let accountSwitch = ["accountSwitchZH", "accountSwitchNested", "accountSwitchEN", "quotedSwitch", "foreignSwitch"].contains(scenario)
     if accountSwitch {
       let setup = """
         const submit=document.querySelector('[data-testid=send-button]'), send=submit.onclick;
@@ -523,6 +523,13 @@ Task { @MainActor in
             user.removeAttribute('data-message-author-role');user.setAttribute('data-user-message-bubble','');
             body.setAttribute('data-search-result-target','');body.textContent=full;
             notice.textContent=error.firstChild.textContent;controls.append(retry);user.replaceChildren(body,notice,controls);error.remove();
+          }else if(\(scenario == "accountSwitchNested")){
+            const bubble=document.createElement('div'),body=document.createElement('div'),status=document.createElement('div');
+            const controls=document.createElement('div'),decoration=document.createElement('span');
+            bubble.dataset.userMessageBubble='';body.dataset.searchResultTarget='';body.textContent=full;
+            bubble.append(body);status.textContent=error.firstChild.textContent;
+            controls.append(retry);user.replaceChildren(bubble,status,decoration,controls);error.remove();
+            answer.replaceChildren();user.after(answer);
           }else{
             const serviceForm=document.createElement('form');error.replaceWith(serviceForm);serviceForm.append(error);
             retry.type='button';retry.fixtureSection=serviceForm;

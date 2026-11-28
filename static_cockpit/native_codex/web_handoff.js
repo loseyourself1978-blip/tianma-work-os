@@ -227,6 +227,14 @@ return await (async () => {
   const bodies=bubble?[...bubble.querySelectorAll('[data-search-result-target]')].filter(e=>
    e.closest('[data-user-message-bubble]')===bubble && matchesPrompt(e)):[];
   const body=bodies.length===1?bodies[0]:null;
+  // A user-role envelope can wrap the entire turn, including its error bar.
+  // In that layout receipt() can return the outer envelope (or the speaker
+  // heading), while Retry belongs to a sibling of the exact rendered text.
+  const ownedBodySelector='[data-search-result-target],[data-markdown-text-style="user-message"],[data-user-message-bubble]';
+  const exactBodies=messages().flatMap(node=>[node,...node.querySelectorAll(ownedBodySelector)])
+   .filter((node,index,all)=>all.indexOf(node)===index && visible(node) && matchesPrompt(node));
+  const leaves=exactBodies.filter(node=>!exactBodies.some(inner=>inner!==node&&node.contains(inner)));
+  const anchor=leaves.length===1?leaves[0]:null;
   const isNoticeControl=e=>{
    if(e.closest(forbidden))return false;
    // Some layouts use a form for the error action itself. A form alone does
@@ -235,6 +243,8 @@ return await (async () => {
    if(section&&!section.contains(user))return false;
    const owner=e.closest(selectors.user);
    if(!owner)return true;
+   if(anchor && owner.contains(anchor) && !anchor.contains(e) && !e.contains(anchor) &&
+      (anchor.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING))return true;
    return owner===bubble && body && !body.contains(e) && !e.contains(body) &&
     Boolean(body.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING);
   };
@@ -256,6 +266,16 @@ return await (async () => {
    if(prior && visible(prior) && isNoticeControl(prior) && !prior.querySelector(excluded+',button,[role=button]') &&
       (user.compareDocumentPosition(prior)&Node.DOCUMENT_POSITION_FOLLOWING) &&
       isNativeNotice(prior.textContent))return true;
+   // For a notice and button at different nesting depths, inspect the
+   // preceding siblings of the control branch. Never scan chat text for
+   // a substring or infer rejection from the retained composer alone.
+   if(anchor){
+    for(let sibling=control.previousElementSibling;sibling;sibling=sibling.previousElementSibling){
+     if(sibling.contains(anchor) || !(anchor.compareDocumentPosition(sibling)&Node.DOCUMENT_POSITION_FOLLOWING))break;
+     if(!visible(sibling)||!isNoticeControl(sibling)||sibling.querySelector(excluded))continue;
+     if(isNativeNotice(plain(sibling)))return true;
+    }
+   }
    if(parent.contains(user)||parent.querySelector(excluded))break;
    if(isNativeNotice(plain(parent)))return true;
   }
@@ -284,7 +304,9 @@ return await (async () => {
   const replies=[...scope.querySelectorAll(selectors.reply)].filter(e=>visible(e)&&!e.closest('[data-twos-native-card]')&&Boolean(user.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)&&(!nextUser||Boolean(e.compareDocumentPosition(nextUser)&Node.DOCUMENT_POSITION_FOLLOWING)));
   const last=replies.at(-1);
   if(provisionalChatGPT()){
-   if(!last && accountSwitchRejected(user,nextUser))return {state:'provider_rejected',reason:'ACCOUNT_SWITCH_REJECTED'};
+   const hasAssistantContent=replies.some(node=>normalize(plain(node)) ||
+    node.querySelector('img,video,audio,canvas,iframe,[role=img]'));
+   if(!hasAssistantContent && !busy() && accountSwitchRejected(user,nextUser))return {state:'provider_rejected',reason:'ACCOUNT_SWITCH_REJECTED'};
    return {state:'provider_pending'};
   }
   if(!busy()&&window.twosProviderDOM?.stoppedAfter(user,nextUser))return {state:'generation_stopped',reason:'PROVIDER_REPLY_INTERRUPTED',conversationURL:clean(location.href)};

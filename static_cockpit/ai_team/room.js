@@ -408,6 +408,10 @@ function notice(){
       return;
     }
     target.append(el('strong',room.verdict==='needs_evidence'?label('needs_evidence'):label('decision')));
+    if(room.remainingLocalCheck){
+      const step=room.remainingLocalCheck;
+      target.append(btn(tr('Run the remaining checks','运行剩余验证'),()=>post('verifyRemainingEvidence',{step})));
+    }
     if(room.verdict==='needs_evidence' && !room.allowLocalChecks && room.members.some(m=>m.product==='Codex' && (m.duties||[m.role]).includes('Builder')))
       target.append(actionLink(tr('Set up local Codex checks','设置 Codex 本机验证'),()=>chooseTab('files')));
     if(room.issue){const details=el('details');details.append(el('summary',tr('View the request','查看需要补充的内容')),el('p',label(room.issue)));target.append(details);}

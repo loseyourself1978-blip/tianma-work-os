@@ -336,6 +336,8 @@ precondition(verified.conversation!.queue.map(\.kind)==["verify"] && verified.ne
 var noCommand=verified
 try deliver(&noCommand,["text":"I ran it, trust me"])
 precondition(noCommand.conversation!.issue=="noCommandEvidence" && noCommand.conversation!.queue.isEmpty)
+let receiptText=TeamActivity.commandReceipt(command:"python3 --version",exitCode:0,output:"Python version start\n"+String(repeating:"x",count:5000)+"\nexpected total 42",directory:"/private/staged")
+precondition(receiptText.contains("Python version start") && receiptText.contains("characters omitted") && receiptText.hasSuffix("expected total 42"))
 let check=try verified.begin(verified.prompt())
 verified.attempts[verified.attempts.count-1].activity=[TeamActivity(key:"test",kind:"commandExecution",status:"completed",text:"exit 0")]
 try verified.receive(id:check.id,text:#"{"text":"Local smoke check passed."}"#,actual:"B",source:"fixture",thread:"verification",turn:"turn")
@@ -344,6 +346,16 @@ let reviewWithReceipts=try verified.prompt()
 precondition(reviewWithReceipts.contains("exit 0") && reviewWithReceipts.contains("localVerification"))
 try deliver(&verified,missingEvidence)
 precondition(verified.state=="paused" && verified.conversation!.queue.isEmpty && verified.conversation!.revisions.count==1)
+// Old paused rooms have the raw applied review and verification attempts.
+var reduced=verified
+let criteria=["Interpreter version","Exact total"]
+let historical:[String:Any]=["digest":frozen.digest,"verdict":"needs_evidence","text":"Two checks needed","blocking":criteria.map{["requirement":$0,"location":"file","evidence":"missing","fix":"run check"]}]
+let earlierIndex=reduced.attempts.firstIndex(where:{$0.assignment?.kind=="review"})!
+reduced.attempts[earlierIndex].replyText=String(decoding:try JSONSerialization.data(withJSONObject:historical),as:UTF8.self)
+reduced.conversation!.revisions[0].findings=[TeamFinding(requirement:criteria[0],location:"file",evidence:"Still missing",fix:"show version")]
+precondition(reduced.conversation!.localVerificationJob(members:reduced.members,attempts:reduced.attempts)?.frozen==frozen.digest)
+reduced.conversation!.revisions[0].findings!.append(TeamFinding(requirement:criteria[1],location:"file",evidence:"Rephrased",fix:"recheck"))
+precondition(reduced.conversation!.localVerificationJob(members:reduced.members,attempts:reduced.attempts)==nil)
 let captured=try TeamFiles.bytes(b)
 var restored=try JSONDecoder().decode(TeamRun.self,from:captured)
 precondition(restored.conversation!.revisions.last!.digest==v.digest)

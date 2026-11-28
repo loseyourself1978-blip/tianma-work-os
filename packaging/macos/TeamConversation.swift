@@ -203,12 +203,32 @@ struct TeamConversation: Codable {
     submitted.language = language
     self = submitted
   }
-  func localVerificationJob(members: [TeamMember]) -> TeamAssignment? {
+  func localVerificationJob(members: [TeamMember], attempts: [TeamAttempt]) -> TeamAssignment? {
     guard !stoppedByUser, queue.isEmpty, held.isEmpty,
           let revision = revisions.last, revision.verdict == "needs_evidence", revision.round == round,
           publishedRevision == revision.id, revision.deliveryManifest?.files.isEmpty == false,
-          verificationAttempts?[revision.id] == nil, let receipt = revision.reviewAttempt,
+          let receipt = revision.reviewAttempt,
           let review = answers.last(where: { $0.attemptID == receipt }), let plan = plans.last else { return nil }
+    if let checkID = verificationAttempts?[revision.id] {
+      // Schedule another check only when this review closed at least one
+      // previously blocked requirement on the same bytes. Rewording a finding
+      // cannot start a loop. The applied review receipts also cover old rooms.
+      guard let index = attempts.firstIndex(where: { $0.id == checkID }),
+            attempts[index].assignment?.frozen == revision.digest,
+            attempts[index].state == "completed",
+            attempts[index].activity?.contains(where: { $0.kind == "commandExecution" && $0.status == "completed" }) == true,
+            let previous = attempts[..<index].last(where: {
+              $0.assignment?.kind == "review" && $0.assignment?.frozen == revision.digest &&
+              $0.assignment?.round == revision.round && $0.role == plan.reviewer && $0.state == "completed"
+            }), let text = previous.replyText,
+            let reply = try? TeamFiles.decodeWebContent([String: TeamJSON].self, text, reviewProse: true),
+            reply["digest"]?.string == revision.digest, reply["verdict"]?.string == "needs_evidence",
+            let entries = reply["blocking"],
+            let findings = try? JSONDecoder().decode([TeamFinding].self, from: TeamFiles.bytes(entries))
+      else { return nil }
+      let remaining = Set((revision.findings ?? []).map(\.requirement))
+      guard !remaining.isEmpty, remaining.isStrictSubset(of: Set(findings.map(\.requirement))) else { return nil }
+    }
     let step = TeamAssignment(message: review.assignment.message, member: plan.builder, kind: "verify",
                               instruction: review.text, round: round, frozen: revision.digest)
     return permitsLocalCommands(step, members: members) ? step : nil
@@ -676,7 +696,7 @@ extension TeamRun {
       c.revisions[c.revisions.count - 1] = v
       if verdict == "needs_evidence" {
         c.issue = body
-        if let verification = c.localVerificationJob(members: members) {
+        if let verification = c.localVerificationJob(members: members, attempts: attempts) {
           c.queue.append(verification); c.issue = nil
         }
       }

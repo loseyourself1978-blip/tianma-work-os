@@ -45,6 +45,21 @@ extension TeamMember {
 }
 struct TeamActivity: Codable, Equatable {
   let key: String, kind: String, status: String, text: String
+  // Capture both ends of long checks: tool versions tend to precede the
+  // assertions, while exit diagnostics and summaries are often at the end.
+  static func commandReceipt(command: String, exitCode: Int?, output: String, directory: String) -> String {
+    func excerpt(_ text: String, limit: Int) -> String {
+      let value = text.replacingOccurrences(of: directory, with: ".")
+        .replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path + "/", with: "~/")
+      guard value.count > limit else { return value }
+      let half = limit / 2
+      return String(value.prefix(half)) + "\n[… " + String(value.count - 2 * half) + " characters omitted …]\n" + String(value.suffix(half))
+    }
+    var parts = [excerpt(command, limit: 1200)]
+    if let exitCode { parts.append("exit " + String(exitCode)) }
+    if !output.isEmpty { parts.append(excerpt(output, limit: 3600)) }
+    return parts.joined(separator: "\n")
+  }
 }
 struct TeamAttempt: Codable {
   let id: String, role: String, version: Int, inputHash: String, started: Double

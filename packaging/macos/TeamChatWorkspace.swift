@@ -365,6 +365,8 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           "completedBuild": r.timedOutBuild?.state == "completed",
           "unappliedReply": r.unappliedWebReply?.id ?? "",
           "reviewNeedingFileEvidence": r.reviewNeedingFileEvidence?.id ?? "",
+          "remainingLocalCheck": r.pending == nil && r.stopRequested != true && r.reason == "decision" && r.state == "paused" &&
+            c?.localVerificationJob(members: r.members, attempts: r.attempts) != nil ? c?.revisions.last?.reviewAttempt ?? "" : "",
           "attempts": r.attempts.map { a in
             [
               "id": a.id, "member": a.role, "snapshot": jsonObject(a.memberSnapshot),
@@ -545,11 +547,20 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
             return
           }
           if enabled, r.state == "paused", r.reason == "decision", r.stopRequested != true, r.pending == nil,
-             let step = c.localVerificationJob(members: r.members) {
+             let step = c.localVerificationJob(members: r.members, attempts: r.attempts) {
             c.issue = nil; c.queue.append(step); r.conversation = c; r.selectNextChatStep()
           } else { r.conversation = c }
         }
         if s.run?.state == "running" { s.startRoomTimer() }
+      case "verifyRemainingEvidence":
+        try s.changeRoom { r in
+          guard r.pending == nil, r.stopRequested != true, r.state == "paused", r.reason == "decision",
+                var c = r.conversation, let receipt = args["step"] as? String,
+                c.revisions.last?.reviewAttempt == receipt,
+                let step = c.localVerificationJob(members: r.members, attempts: r.attempts) else { throw TeamError.wrongVersion }
+          c.queue.append(step); c.issue = nil; r.conversation = c; r.selectNextChatStep()
+        }
+        s.startRoomTimer()
       case "recheckDeliveredFiles": try s.recheckDeliveredFiles(args["step"] as? String ?? "")
       case "recoverCompletedBuild": try s.recoverCompletedBuild(args["step"] as? String ?? "")
       case "retryTimedOutBuild": try s.retryInterruptedBuild(args["step"] as? String ?? "")

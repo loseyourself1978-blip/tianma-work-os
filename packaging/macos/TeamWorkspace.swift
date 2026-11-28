@@ -1090,17 +1090,13 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       case "commandExecution":
         if a.assignment?.kind == "verify", let command = item["command"] as? String,
            let scope = codex.ledger.bindings[record.thread]?.directory {
-          let output = item["aggregatedOutput"] as? String ?? ""
-          var excerpt = String(command.prefix(320))
-          if let code = item["exitCode"] as? Int { excerpt += "\nexit " + String(code) }
-          if !output.isEmpty { excerpt += "\n" + String(output.suffix(800)) }
-          body = excerpt.replacingOccurrences(of: scope.path, with: ".")
-            .replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path + "/", with: "~/")
+          body = TeamActivity.commandReceipt(command: command, exitCode: item["exitCode"] as? Int,
+            output: item["aggregatedOutput"] as? String ?? "", directory: scope.path)
         } else if let code = item["exitCode"] as? Int { body = "exit " + String(code) }
       case "fileChange", "mcpToolCall", "webSearch": break
       default: return nil
       }
-      return TeamActivity(key: id, kind: kind, status: status, text: String(body.prefix(1400)))
+      return TeamActivity(key: id, kind: kind, status: status, text: kind == "commandExecution" ? body : String(body.prefix(1400)))
     }
     recordActivity(rows, for: a)
   }
