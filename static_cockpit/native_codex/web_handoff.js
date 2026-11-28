@@ -379,15 +379,19 @@ return await (async () => {
  // Recovery must test the same controls as dispatch. A full draft alone
  // cannot tell a user whether the site can currently submit it.
  function sendControl(roots){
-  const named=[...scope.querySelectorAll('button,[role=button],input[type=submit]')].filter(isSendControl);
-  const displayed=named.filter(e=>visible(e)&&!e.closest('[inert],[aria-hidden=true],[data-twos-native-card],[data-message-author-role],[data-is-streaming],.font-claude-response'));
-  const nearest=roots.map(root=>displayed.filter(e=>root.contains(e))).find(group=>group.length)||displayed;
-  const enabled=nearest.filter(e=>!e.disabled&&!e.matches(':disabled')&&!e.closest('[aria-disabled=true]'));
+  const named=[...scope.querySelectorAll('button,[role=button],input[type=submit]')].filter(e=>
+   isSendControl(e)&&!e.closest('[data-twos-native-card],[data-message-author-role],[data-is-streaming],.font-claude-response'));
+  // Bind to this editor before checking visibility. A temporarily hidden
+  // submitter must not transfer ownership to a button elsewhere on the page.
+  const owner=roots.find(root=>named.some(e=>root.contains(e)));
+  const nearest=owner?named.filter(e=>owner.contains(e)):named;
+  const displayed=nearest.filter(e=>visible(e)&&!e.closest('[inert],[aria-hidden=true]'));
+  const enabled=displayed.filter(e=>!e.disabled&&!e.matches(':disabled')&&!e.closest('[aria-disabled=true]'));
   if(enabled.length===1)return {button:enabled[0],status:'ready'};
   if(enabled.length>1)return {status:'ambiguous'};
   const deepSeek=deepSeekSend();
-  if(deepSeek)return {button:deepSeek,status:'ready'};
-  return {status:displayed.length?'disabled':named.length?'hidden':'missing'};
+  if(deepSeek&&(!owner||owner.contains(deepSeek)))return {button:deepSeek,status:'ready'};
+  return {status:displayed.length?'disabled':nearest.length?'hidden':'missing'};
  }
  if(request.inspectOnly && request.inspectRetainedDraft && same() && clean(location.href)===original && request.allowTeamMode){
   const status=window.twosProviderDOM?.teamConnection()?.state;
