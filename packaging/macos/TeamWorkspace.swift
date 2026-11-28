@@ -1459,6 +1459,11 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
           self.recoveryStep = id; self.recoveryState = "webAccountChanged"
           self.observingWeb = nil; self.observationDeadline = nil
         } else if w.dispatchReason != "ACCOUNT_SWITCH_REJECTED" {
+          // Store only the check that was inconclusive, never website text or account data.
+          if let check = response["provisionalCheck"] as? String,
+             ["LATER_USER_TURN","AMBIGUOUS_RETRY","NO_BOUND_RETRY","NOTICE_NOT_CONFIRMED","ASSISTANT_CONTENT","PROVIDER_BUSY"].contains(check) {
+            self.run!.attempts[i].web?.inspection = check
+          }
           self.run!.attempts[i].web?.dispatchReason = "PROVISIONAL_USER_ECHO"
           if !inspect {
             self.observationDeadline = Date().addingTimeInterval(Self.webConversationGrace)
@@ -1501,6 +1506,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         case "busy": self.recoveryState = "webBusy"
         case let restored where ["retained_exact","retained_reescaped"].contains(restored) && w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" && w.resolvedURL == nil && (w.files ?? []).isEmpty && w.instructionFile == nil:
           self.recoveryState = "rejectedDraftReady"
+        case "retained_reescaped": self.recoveryState = w.mayHaveSent == true ? "retainedOriginalUnconfirmed" : "retainedChanged"
         case "retained_exact": self.recoveryState = "retainedExact"
         case "retained_send_unavailable": self.recoveryState = "sendControlUnavailable"
         case "retained_attachment": self.recoveryState = "retainedAttachment"

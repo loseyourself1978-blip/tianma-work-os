@@ -503,7 +503,7 @@ Task { @MainActor in
         """
       _ = try await provider.evaluateJavaScript(setup)
     }
-    let accountSwitch = ["accountSwitchZH", "accountSwitchNested", "accountSwitchEN", "quotedSwitch", "foreignSwitch"].contains(scenario)
+    let accountSwitch = ["accountSwitchZH", "accountSwitchNested", "accountSwitchLooseText", "quotedAssistantRetry", "accountSwitchEN", "quotedSwitch", "foreignSwitch"].contains(scenario)
     if accountSwitch {
       let setup = """
         const submit=document.querySelector('[data-testid=send-button]'), send=submit.onclick;
@@ -523,6 +523,15 @@ Task { @MainActor in
             user.removeAttribute('data-message-author-role');user.setAttribute('data-user-message-bubble','');
             body.setAttribute('data-search-result-target','');body.textContent=full;
             notice.textContent=error.firstChild.textContent;controls.append(retry);user.replaceChildren(body,notice,controls);error.remove();
+          }else if(\(scenario == "accountSwitchLooseText" || scenario == "quotedAssistantRetry")){
+            const section=document.createElement('section'),disclosure=document.createElement('button');
+            user.before(section);section.append(user);disclosure.textContent='显示更多';section.append(disclosure);
+            // The rendered transcript exposes the notice after the user body and before
+            // Retry. A direct text node need not have a dedicated status element.
+            const host=\(scenario == "quotedAssistantRetry") ? answer : section;
+            if(host===answer){section.append(answer);answer.replaceChildren()}
+            host.append(document.createTextNode('你的账户已切换。请重新发送消息'));
+            host.append(retry);retry.textContent='重试';error.remove();
           }else if(\(scenario == "accountSwitchNested")){
             const bubble=document.createElement('div'),body=document.createElement('div'),status=document.createElement('div');
             const controls=document.createElement('div'),decoration=document.createElement('span');
@@ -559,11 +568,17 @@ Task { @MainActor in
       _ = try await provider.evaluateJavaScript(script)
     }
     try await press("Continue once · skip duplicate copies")
-    if scenario == "quotedSwitch" {
+    if ["quotedSwitch","quotedAssistantRetry"].contains(scenario) {
       try await waitUntil(team.web,"room.state==='paused' && room.recovery.uncertain && room.attempts.length===1")
       try await press("Check original conversation")
       try await waitUntil(team.web,"room.recovery.state==='provisionalEcho' && document.querySelector('#notice').innerText.includes('temporary page') && !document.querySelector('#notice').innerText.includes('Send verified draft')")
       try await waitUntil(provider,"deliveries===1 && providerRetries===0")
+      if scenario == "quotedSwitch" {
+        _ = try await provider.evaluateJavaScript("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Retry').click();true")
+        back.performClick(nil)
+        try await waitUntil(team.web,"room.recovery.state==='retainedOriginalUnconfirmed' && !document.querySelector('#notice').innerText.includes('Send verified draft')")
+        try await waitUntil(provider,"deliveries===1 && providerRetries===1")
+      }
       print("PASS quoted account notice did not authorize a replacement send")
       team.shutdown();exit(0)
     }

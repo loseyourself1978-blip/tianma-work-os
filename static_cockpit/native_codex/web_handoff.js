@@ -216,8 +216,9 @@ return await (async () => {
  // The site can render a local user echo before accepting a new conversation.
  const provisionalChatGPT=()=>request.allowTeamMode===true && provider==='ChatGPT' &&
   /^\/c\/local-chatgpt(?::|%3a)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/?$/i.test(location.pathname);
+ let provisionalCheck='NOTICE_NOT_CONFIRMED';
  const accountSwitchRejected=(user,nextUser)=>{
-  if(nextUser)return false;
+  if(nextUser){provisionalCheck='LATER_USER_TURN';return false;}
   const forbidden='textarea,[contenteditable=true],pre,code,[role=dialog],[data-twos-native-card],'+selectors.reply;
   const excluded='nav,aside,'+forbidden+','+selectors.user;
   // On the current website one user bubble can also own a separate native
@@ -252,12 +253,41 @@ return await (async () => {
    !b.disabled&&b.getAttribute('aria-disabled')!=='true'&&
    [b.innerText,b.getAttribute('aria-label')].some(s=>/^(重试|retry|try again)$/i.test((s||'').trim()))&&
    (user.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING));
-  if(retry.length!==1)return false;
+  if(retry.length!==1){
+   provisionalCheck=retry.length ? 'AMBIGUOUS_RETRY' : 'NO_BOUND_RETRY';
+   return false;
+  }
   const notice=/^(?:(?:你的|您的)(?:账户|帐户|账号|帐号)已切换[。！!，,]?请重新发送(?:此|这条)?消息[。！!]?|your account (?:has (?:been )?(?:changed|switched)|was switched)[.,!]?\s*please (?:re)?send (?:your|the|this) message(?: again)?[.!]?)$/i;
   const isNativeNotice=raw=>{
    const label=normalize(raw).replace(/\s+/g,' ').replace(/([。！])\s+/g,'$1');
    return notice.test(label) && !prompt.toLowerCase().includes(label.toLowerCase());
   };
+  // The BEECH transcript presents the message, a disclosure, plain status
+  // text and Retry in reading order. The status can be a bare text node
+  // beside the bubble; previousElementSibling then skips it completely.
+  // Inspect just the visible interval from the exact message to this one
+  // native control, without depending on the provider's wrapper depth.
+  const start=anchor || user, end=retry[0];
+  if(!start.contains(end) && (start.compareDocumentPosition(end)&Node.DOCUMENT_POSITION_FOLLOWING)){
+   const interval=document.createRange();interval.setStartAfter(start);interval.setEndBefore(end);
+   const walker=document.createTreeWalker(interval.commonAncestorContainer,NodeFilter.SHOW_ALL);
+   let tail=start;while(tail.lastChild)tail=tail.lastChild;
+   walker.currentNode=tail;
+   let label='',node,count=0;
+   while((node=walker.nextNode()) && node!==end && ++count<=256){
+    if(node.nodeType!==Node.TEXT_NODE || !node.textContent.trim())continue;
+    const el=node.parentElement;
+    if(!el || !visible(el) || el.closest('[hidden],[inert],[aria-hidden="true"],button,[role=button]'))continue;
+    // A bare text node can share a parent with the matched user element.
+    // Its position after the element proves it is outside the authored body.
+    const sharedParent=anchor && el.contains(anchor) && !anchor.contains(node) &&
+     !el.closest('nav,aside,'+forbidden);
+    if((!isNoticeControl(el) && !sharedParent) || el.closest('blockquote,.markdown,.standard-markdown'))break;
+    label+=node.textContent;
+    if(label.length>200)break;
+   }
+   if(node===end && isNativeNotice(label))return true;
+  }
   for(let control=retry[0],depth=0;control.parentElement&&control.parentElement!==document.body&&control.parentElement!==scope&&depth<5;control=control.parentElement,depth++){
    const parent=control.parentElement;
    // On the desktop layout the provider's notice and Retry are siblings
@@ -306,8 +336,10 @@ return await (async () => {
   if(provisionalChatGPT()){
    const hasAssistantContent=replies.some(node=>normalize(plain(node)) ||
     node.querySelector('img,video,audio,canvas,iframe,[role=img]'));
-   if(!hasAssistantContent && !busy() && accountSwitchRejected(user,nextUser))return {state:'provider_rejected',reason:'ACCOUNT_SWITCH_REJECTED'};
-   return {state:'provider_pending'};
+   if(hasAssistantContent)provisionalCheck='ASSISTANT_CONTENT';
+   else if(busy())provisionalCheck='PROVIDER_BUSY';
+   else if(accountSwitchRejected(user,nextUser))return {state:'provider_rejected',reason:'ACCOUNT_SWITCH_REJECTED'};
+   return {state:'provider_pending',provisionalCheck};
   }
   if(!busy()&&window.twosProviderDOM?.stoppedAfter(user,nextUser))return {state:'generation_stopped',reason:'PROVIDER_REPLY_INTERRUPTED',conversationURL:clean(location.href)};
   // DeepSeek's stop icon is not consistently labelled. A reply node can exist
@@ -425,7 +457,7 @@ return await (async () => {
   if(provider==='Claude' && request.allowTeamMode && pastedClaudeDraft())return {state:'retained_attachment'};
   if(partialMarkedTurn)return {state:'retained_partial'};
   if(!value().trim())return {state:'retained_empty'};
-  if(request.repairRejectedDraft===true && retryWires.has(normalize(value())))return {state:'retained_reescaped'};
+  if(retryWires.has(normalize(value())))return {state:'retained_reescaped'};
   if(normalize(value())!==normalize(prompt))return {state:'retained_changed'};
   if(request.checkSendControl===true){
    if(!targetCurrent())return {state:'target_changed'};
