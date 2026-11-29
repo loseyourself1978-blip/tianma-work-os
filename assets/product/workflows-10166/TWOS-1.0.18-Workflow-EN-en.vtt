@@ -1,0 +1,43 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.970
+Tianma Work OS brings planning, local execution and independent review into one workspace on your Mac.
+
+00:00:07.000 --> 00:00:14.178
+Use two panes for a direct exchange, or start a team chat to keep instructions, files and review together.
+
+00:00:14.208 --> 00:00:23.553
+Grok Bot picks a model for each task. In TWOS, you choose each member’s service and available model, or follow the selection on the provider’s website.
+
+00:00:23.583 --> 00:00:32.928
+The first task is already in the group. After signing in and returning, click Continue queued message once. Ada answers: 28 folders.
+
+00:00:32.958 --> 00:00:41.720
+The next instruction uses the previous count. Ada assigns the work. Kai adds 39 to the 28 folders and writes a Python file.
+
+00:00:41.750 --> 00:00:49.762
+Kai runs the script in the approved local check. Ren can inspect the frozen file together with the command result: 67.
+
+00:00:49.792 --> 00:00:56.970
+Quit and reopen TWOS. In the original group, add five to the reviewed total and keep the earlier file intact.
+
+00:00:57.000 --> 00:01:04.512
+The new file shows the calculation: 67 plus five is 72. The reviewer checks this new revision.
+
+00:01:04.542 --> 00:01:10.803
+Now open the paired workspace. The left conversation has a question for the discussion on the right.
+
+00:01:10.833 --> 00:01:19.678
+ChatGPT hands the inventory question to Claude. Claude independently adds the two counts: 38 plus 45 is 83.
+
+00:01:19.708 --> 00:01:26.845
+Follow the reply in the opposite direction. The original ChatGPT conversation receives Claude’s result.
+
+00:01:26.875 --> 00:01:34.720
+In a separate installed test, local Codex wrote a 19-byte file and returned the result to the original web conversation.
+
+00:01:34.750 --> 00:01:41.970
+TWOS is free to download. Bring your existing accounts. Model usage follows each provider’s plan and pricing.
+
+00:01:42.000 --> 00:01:46.428
+Download TWOS from the product page and start with a task of your own.
