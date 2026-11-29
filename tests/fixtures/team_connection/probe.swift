@@ -241,7 +241,7 @@ struct ProbeFailure: Error, CustomStringConvertible { let description: String }
 Task { @MainActor in
   do {
     if scenario == "simultaneousRooms" {
-      @MainActor func startMember(_ name: String, token: String, holdAnswer: Bool) async throws -> WKWebView {
+      @MainActor func startMember(_ name: String, conversationSlug: String, holdAnswer: Bool) async throws -> WKWebView {
         try await press("Refresh connection")
         try await press("Sign in to ChatGPT")
         guard let provider = NSApp.windows.first(where: { $0.title.contains(name) && $0.title.contains("ChatGPT") }).flatMap({ webView($0.contentView) }) else {
@@ -252,9 +252,9 @@ Task { @MainActor in
           document.querySelector('[data-testid=login-button]').click();
           const send=document.querySelector('[data-testid=send-button]'), deliver=send.onclick;
           send.onclick=()=>{
-            deliver();history.replaceState(null,'','/c/\(token)');
+            deliver();history.replaceState(null,'','/c/\(conversationSlug)');
             const answer=document.querySelector('[data-message-author-role=assistant]');
-            answer.textContent=JSON.stringify({mode:'answer',text:'Receipt \(token)'});
+            answer.textContent=JSON.stringify({mode:'answer',text:'Receipt \(conversationSlug)'});
             if(\(holdAnswer)){window.heldAnswer=answer;answer.remove();}
           };true
           """)
@@ -273,9 +273,9 @@ Task { @MainActor in
         _ = try await team.web.evaluateJavaScript(button + ".click();true")
         try await waitUntil(team.web, "room.id==='\(id)'")
       }
-      let firstPage = try await startMember("Ada", token: "parallel-first", holdAnswer: true)
+      let firstPage = try await startMember("Ada", conversationSlug: "parallel-first", holdAnswer: true)
       try await selectChat(simultaneousRoomID)
-      let secondPage = try await startMember("Mira", token: "parallel-second", holdAnswer: false)
+      let secondPage = try await startMember("Mira", conversationSlug: "parallel-second", holdAnswer: false)
       try await waitUntil(team.web, "room.state==='completed' && room.answers[0]?.text==='Receipt parallel-second'")
       let waiting = try TeamWorkspace.readRecord(roomID, from: dir)
       guard waiting.pending != nil && waiting.conversation?.answers.isEmpty == true else { throw ProbeFailure(description:"Wrong room completed") }
