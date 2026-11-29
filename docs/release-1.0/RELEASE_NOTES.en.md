@@ -1,3 +1,11 @@
+# TWOS 1.0.18 / 101.66 · Reuse website sign-in and verify files in the team chat
+
+New team chats reuse the website sign-in from the paired workspace in the same TWOS profile. Each member keeps an independent conversation for that chat. On first use, sign in on the official page, choose **Back to chat · Check connection**, then **Continue queued message** when offered.
+
+To have a Codex builder run local checks, open **Files**, choose the output folder, and select **Allow local build and verification** for this chat. The builder can run a supported check on a temporary copy of the group’s files with network access disabled. The reviewer receives the command, exit status and an output excerpt for the frozen revision. Open the delivered file from **Files**.
+
+If ChatGPT reports an account switch, open the original member window and use the website’s **Retry** action. Return to TWOS to check the restored draft. Send it once when TWOS identifies the original unsent instruction. If a reply was already sent, use the original conversation to recover its receipt. An older chat with an outstanding operation may need its original website session.
+
 # TWOS 1.0.17 / 101.65 · Resume a team task after signing in
 
 After signing in, use **Back to chat · Check connection** in the member window. TWOS checks the conversation assigned to that group. If a file draft is still being prepared, TWOS keeps the original available for checking. Once it is ready, continue the queued message. Opening another chat to check your login keeps that chat separate from the team task.
@@ -45,7 +53,7 @@ Open **AI Team → New task** in the top toolbar. Type a goal or attach a brief.
 
 One complete serial run on the signed installation took 1 h 35 min 9 s. Of 1,894 tests, 1,893 passed, zero failed and one skipped because it requires the original 101.1 and 101.2 installers. All 38 Safari measurements began and ended with the page visible. The build used 356 verified inputs and all 410 installed files matched the manifest.
 
-[User guide](AI_TEAM_R2.en.md) · [Watch the demo](https://loseyourself1978-blip.github.io/tianma-work-os/#ada-kai-demo) · [GitHub installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.13) · [Verification](AI_TEAM_VERIFICATION.en.md)
+[User guide](AI_TEAM_R2.en.md) · [Media correction](https://loseyourself1978-blip.github.io/tianma-work-os/#ada-kai-demo) · [GitHub installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.13) · [Verification](AI_TEAM_VERIFICATION.en.md)
 
 ---
 

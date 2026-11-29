@@ -1,15 +1,15 @@
-# Install Tianma Work OS 1.0.17
+# Install Tianma Work OS 1.0.18
 
-Download the installer from [GitHub v1.0.17](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.17) and check SHA256SUMS before opening it. Finish active tasks and quit TWOS before upgrading. To roll back, quit 1.0.17 and use the [v1.0.16 installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.16). Keep the existing chat profile and output folders.
+Download the installer from [GitHub v1.0.18](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18) and check SHA256SUMS before opening it. Finish active tasks and quit TWOS before upgrading. To roll back, quit 1.0.18 and use the [v1.0.17 installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.17). Keep the existing chat profile and output folders.
 
 [AI Team group chats, files and acceptance](AI_TEAM_R2.en.md)
 
 > **Current control-enabled version:** [Focus, compact task controls and shared Codex navigation](MINIMAL_STATUS_AND_FOCUS.en.md). The status channel remains read-only; a separate authenticated channel carries only user-selected drafts/actions. Existing standalone status grants do not gain control permission automatically. Historical read-only-only descriptions do not describe this new control channel.
 
-TWOS 1.0.17 / 101.65 · [This update](AI_TEAM_R2.en.md)
+TWOS 1.0.18 / 101.66 · [This update](AI_TEAM_R2.en.md)
 
 
-This guide applies to TWOS 1.0.17 / 101.65. Download availability is determined by its matching GitHub Release. Consult the signed receipt for source, signature and tested platform details.
+This guide applies to TWOS 1.0.18 / 101.66. Download availability is determined by its matching GitHub Release. Consult the signed receipt for source, signature and tested platform details.
 
 Currently supports macOS only. A Windows version is in development; no downloadable build is available yet. The current TWOS package is Apple Silicon. Engineering testing uses macOS 27.0.1 / Safari 27.0.1. A binary deployment target does not prove testing on every older system; consult the release support matrix before installing elsewhere.
 
@@ -30,7 +30,7 @@ Currently supports macOS only. A Windows version is in development; no downloada
 
 **More / Original TWOS projects** opens the retained local project/account service. It is not a prerequisite for the paired workbench. On its first setup, use the local Owner setup shown by the launcher, authorize a separate workspace, and create the local account. When email delivery is configured for that environment, use **Register**, receive the verification message in your own mailbox, complete verification, then **Log in** with that account. Existing Owners can bind their email without replacing projects. If mail is unavailable, stop the email flow and ask the environment maintainer to configure its approved sender; provider website login is separate. No developer SMTP password is included. [Existing local-project instructions](../LEGACY_OWNER_GUIDE.md) apply only to that mode.
 
-Advanced checksum check: run `shasum -a 256 -c SHA256SUMS` in the download folder. Ordinary installation does not require a terminal.
+To verify just the installer, run `shasum -a 256 Tianma-Work-OS-1.0.18.dmg` in the download folder. Compare the result with the line for that filename in `SHA256SUMS`.
 
 [English / 简体中文](INSTALL.zh-CN.md)
 

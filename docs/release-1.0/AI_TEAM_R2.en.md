@@ -1,4 +1,8 @@
-# AI Team in TWOS 1.0.17 · user guide
+# AI Team in TWOS 1.0.18 · user guide
+
+New team chats reuse the website sign-in from the paired workspace in the same TWOS profile. Each member keeps an independent conversation for that chat. On first use, sign in on the official page, choose **Back to chat · Check connection**, then **Continue queued message** when offered.
+
+To have a Codex builder run local checks, open **Files**, choose the output folder, and select **Allow local build and verification** for this chat. The builder can run a supported check on a temporary copy of the group’s files with network access disabled. The reviewer receives the command, exit status and an output excerpt for the frozen revision. Open the delivered file from **Files**.
 
 After signing in, use **Back to chat · Check connection** in the member window. TWOS checks the conversation assigned to that group. If a file draft is still being prepared, TWOS keeps the original available for checking. Once it is ready, continue the queued message. Opening another chat to check your login keeps that chat separate from the team task.
 
@@ -58,4 +62,4 @@ After 30 minutes of local production, TWOS checks recent activity on that exact 
 
 ## Installation and rollback
 
-Download the installer from [GitHub v1.0.17](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.17) and check SHA256SUMS before opening it. Finish active tasks and quit TWOS before upgrading. To roll back, quit 1.0.17 and use the [v1.0.16 installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.16). Keep the existing chat profile and output folders.
+Download the installer from [GitHub v1.0.18](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18) and check SHA256SUMS before opening it. Finish active tasks and quit TWOS before upgrading. To roll back, quit 1.0.18 and use the [v1.0.17 installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.17). Keep the existing chat profile and output folders.

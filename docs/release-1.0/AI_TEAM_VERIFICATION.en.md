@@ -1,3 +1,38 @@
+# TWOS 1.0.18 / 101.66
+
+The signed GitHub draft installer was tested in an isolated Mac installation. On a fresh profile Ada answered the queued 13 + 15 request with 28 after sign-in and one continuation. The original group’s history contained one dispatch and one reply. A group using existing sessions reached the website without signing in again.
+
+In a separate three-member group, a local check printed 67 and exited successfully. After quitting and reopening TWOS, the same group used 67 to produce a new file showing 72. The four earlier files kept their hashes and the revised set received its own review. Recovering the planner’s unsent draft and returning from the reviewer’s member window each required a user action. The web services did not attest the precise model used on each turn.
+
+In the paired workspace the selected Claude discussion received a ChatGPT handoff, computed 83 and returned it to the originating ChatGPT conversation. In a separate webpage-to-Codex test, the bound task wrote a 19-byte file and its result returned to the original conversation.
+
+The full regression recorded 1,916 passes and 1 conditional skip across 1,917 cases. For the signed installation, 179 of 180 checks passed, with 1 conditional skip. Both scopes include a historical upgrade that requires the 101.1 and 101.2 applications. The 38 Safari layout checks ran in visible windows.
+
+## Installed user workflows
+
+| Workflow | Observed result |
+| --- | --- |
+| Install and reopen | Gatekeeper accepted the app. Reopening displayed saved chats. |
+| Reuse a sign-in | Two member websites opened using existing engineering sign-ins. |
+| First sign-in | One queued instruction, one dispatch and one answer after returning. |
+| Team and recipients | Six members, a custom duty and the chosen recipient survived reopening. |
+| Folder and attachment | A nonempty folder was accepted. The selected CSV and its draft survived a chat switch. |
+| Language | The English and Chinese views preserved the same draft, attachment and mention. |
+| Stop before sign-in | After quit and reopen, the stopped group had zero dispatch attempts. |
+| Earlier output | Opening the previous file in the app showed the original result of 52. |
+| Delivery and review | The reviewer returned a verification request. Four published files matched the reviewed revision. |
+| Continue after relaunch | The new result was 72. All four earlier hashes and 20 prior attempt IDs were preserved. |
+| Two-way relay | The selected Claude discussion replied 83 to the original ChatGPT conversation. |
+| Website to local Codex | Codex wrote a 19-byte file in the bound folder. Its result returned to the originating webpage. |
+| Recovery | An unsent draft was protected. The replaced revision needed a fresh review. A provider account switch required a manual Retry and Send. |
+| Show and hide Nyra | The toolbar showed and hid the bundled companion. |
+| Nyra task controls | Editing, steering, returning to the workspace and a physical click on Stop were checked against the bound task. |
+| Switch services | Switching among three right-side services preserved the original destinations and the team draft. |
+| Wardrobe and stage | All five outfits, standing and reclining poses, and returning to the desktop pet were observed. |
+| Parallel groups and workbench | Six pane combinations opened. Two groups overlapped for 127.75 seconds and each received its own result. |
+
+This run used non-sensitive engineering examples. The photo website and industry report belonged to the previous release.
+
 # TWOS 1.0.17 / 101.65
 
 Two isolated groups ran through the actual ChatGPT, local Codex and Claude channels using synthetic or public data. The media website was independently reviewed and exercised offline in Chromium and macOS WebKit. The industry report’s Markdown and calculation table were reviewed together; the seven-page print edition was rendered and checked separately. The websites did not attest the model used on every turn.
@@ -36,4 +71,4 @@ One complete serial run on the signed installation took 1 h 35 min 9 s. Of 1,894
 
 Ada and Kai received the same TXT brief and answered 09:40 in the original chat. The preceding turn had ended during file selection. A separate two-member mention while Ada was active steered her original turn and queued Kai’s reply. Two isolated Codex jobs overlapped for 106.83 seconds. A separate run stopped one job while the other finished. A controlled fourth revision produced version five. Claude approved two frozen checklist revisions in its own conversation. The providers did not report per-turn model identities, so formal cross-model review remains pending. Nyra focus and status passed protocol regression. This build did not receive a fresh character-click test. After a cold restart, reconciliation can take one click to reconnect and another to check the original operation.
 
-[User guide](AI_TEAM_R2.en.md) · [Watch the demo](https://loseyourself1978-blip.github.io/tianma-work-os/#ada-kai-demo) · [GitHub installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.13) · [release.json](release.json)
+[User guide](AI_TEAM_R2.en.md) · [Media correction](https://loseyourself1978-blip.github.io/tianma-work-os/#ada-kai-demo) · [GitHub installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.13) · [release.json](release.json)

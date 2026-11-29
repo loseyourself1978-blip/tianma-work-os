@@ -1,4 +1,8 @@
-# Use TWOS 1.0.17
+# Use TWOS 1.0.18
+
+New team chats reuse the website sign-in from the paired workspace in the same TWOS profile. Each member keeps an independent conversation for that chat. On first use, sign in on the official page, choose **Back to chat · Check connection**, then **Continue queued message** when offered.
+
+To have a Codex builder run local checks, open **Files**, choose the output folder, and select **Allow local build and verification** for this chat. The builder can run a supported check on a temporary copy of the group’s files with network access disabled. The reviewer receives the command, exit status and an output excerpt for the frozen revision. Open the delivered file from **Files**.
 
 After signing in, use **Back to chat · Check connection** in the member window. TWOS checks the conversation assigned to that group. If a file draft is still being prepared, TWOS keeps the original available for checking. Once it is ready, continue the queued message. Opening another chat to check your login keeps that chat separate from the team task.
 
@@ -19,7 +23,7 @@ If the first message pauses, the chat identifies the member who needs attention.
 > **Current control-enabled version:** [Focus, compact task controls and shared Codex navigation](MINIMAL_STATUS_AND_FOCUS.en.md). The status channel remains read-only; a separate authenticated channel carries only user-selected drafts/actions. Existing standalone status grants do not gain control permission automatically. Historical read-only-only descriptions do not describe this new control channel.
 
 
-TWOS 1.0.17 / 101.65 · [This update](AI_TEAM_R2.en.md)
+TWOS 1.0.18 / 101.66 · [This update](AI_TEAM_R2.en.md)
 
 
 Choose the path matching your situation; they are not one mandatory sequence.
@@ -70,4 +74,4 @@ Click the character once to restore the bound TWOS workbench. The bubble default
 
 [English action voice: tiny-voca F2](ENGLISH_VOICE.en.md)
 
-[AI Team guide for 1.0.17](AI_TEAM_R2.en.md)
+[AI Team guide for 1.0.18](AI_TEAM_R2.en.md)

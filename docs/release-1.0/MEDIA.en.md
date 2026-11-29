@@ -1,6 +1,6 @@
-# Release screenshots and media correction · 1.0.17 / 101.65
+# Release screenshots and media correction · 1.0.18 / 101.66
 
-[User guide](AI_TEAM_R2.en.md) · [Media correction](https://loseyourself1978-blip.github.io/tianma-work-os/#ada-kai-demo) · [GitHub installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.17)
+[User guide](AI_TEAM_R2.en.md) · [Media correction](https://shangfuhongtai.top/tianma-work-os/#ada-kai-demo) · [GitHub installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18)
 
 On November 26, 2026, we withdrew both case videos. Their team conversations were scripted and rendered offline. The original engineering tests included human assistance.
 

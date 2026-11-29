@@ -1,4 +1,8 @@
-# TWOS 1.0.17 AI Team 使用指南
+# TWOS 1.0.18 AI Team 使用指南
+
+在同一 TWOS 配置中，新群可以沿用双栏工作台里同一服务的网页登录。每个群的成员仍有自己的会话。首次使用某服务时，在官方页面登录，点「返回群聊并检查连接」，看到「继续排队的消息」后点一次即可。
+
+需要 Codex 执行本机验证时，在「成果文件」选择交付目录，并点「允许本群在本机制作和验证」。负责制作的 Codex 成员可在本群文件的临时副本上运行支持的检查，验证期间关闭网络。审核者会收到对应版本的命令、退出状态和部分输出。完成后可在「成果文件」打开交付物。
 
 在成员窗口登录后，点「返回群聊并检查连接」。TWOS 会核对该群绑定的会话；网页确认附件超时时，原草稿可在同一会话核对。显示就绪后，点「继续排队的消息」。登录时可以查看其他历史对话，团队任务仍使用自己的会话。
 
@@ -58,4 +62,4 @@ Claude 项目同时打开讨论串时，双栏自动发送只使用已识别的�
 
 ## 安装与回退
 
-从 [GitHub v1.0.17](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.17) 下载安装包，打开前核对 SHA256SUMS。升级前请先结束正在执行的任务并正常退出 TWOS。要回退，请正常退出 1.0.17，从 [v1.0.16](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.16) 获取上一版；保留原群聊配置和成果目录。
+从 [GitHub v1.0.18](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18) 下载安装包，打开前核对 SHA256SUMS。升级前请先结束正在执行的任务并正常退出 TWOS。要回退，请正常退出 1.0.18，从 [v1.0.17](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.17) 获取上一版；保留原群聊配置和成果目录。

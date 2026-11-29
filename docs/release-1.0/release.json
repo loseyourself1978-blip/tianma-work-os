@@ -1,126 +1,70 @@
 {
-  "source_commit": "961d5d06539246a3e9afc2b9d1ff885fdca554b7",
-  "artifact": "Tianma-Work-OS-1.0.17.dmg",
-  "sha256": "77ce1780a63b3f3972acdc3f8ae6a6848f18a0fd772412accabb300b45d6261a",
+  "source_commit": "dc6b9ad1f7311d80dd28da1c46996d3ee3395cf9",
+  "artifact": "Tianma-Work-OS-1.0.18.dmg",
+  "sha256": "c7f110993d092f1d6e8189081c7f2ddc9adc653742acff57c2a898647a4eb85b",
   "signing_identity": "Developer ID Application: Jing Huang (BZJWQJ352K)",
-  "app_notarization_id": "31e89ee8-8f85-42d1-b330-715c07577fe1",
-  "dmg_notarization_id": "ddea86a5-7009-4cd2-8349-7c70a67a305e",
+  "app_notarization_id": "79a7cf8b-1dc5-4db0-99af-e6fa9490fde3",
+  "dmg_notarization_id": "a2101b67-bc1a-4ce3-ba50-3b367bd13460",
   "gatekeeper": "PASS",
-  "version": "1.0.17",
-  "build": "101.65",
+  "owner_acceptance": "NOT_RECORDED",
   "product": "TWOS",
-  "architecture": "arm64",
+  "version": "1.0.18",
+  "build": "101.66",
+  "bytes": 267028696,
   "platform": "macOS",
+  "architecture": "arm64",
   "declared_minimum_macos": "13.0",
   "tested_macos": "27.0.1",
-  "bytes": 267053800,
+  "runtime_input_sha256": "ad933b92866388f7a4b20b96e322e53013a0e452f2dc5b48ed6a08b98636335f",
   "status": "SIGNED_NOTARIZED_VALIDATED",
-  "runtime_input_sha256": "0d9717d6d2d11374faf456536f650bfc82c4d013bce6032846dbe885cec2e253",
-  "github_release": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.17",
+  "at": "2026-11-29T16:48:03+08:00",
+  "github_release": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18",
+  "verification_document": "AI_TEAM_VERIFICATION.en.md",
   "embedded_nyra_version": "1.0.8",
   "embedded_nyra_build": "108",
   "embedded_nyra_source_commit": "bb60b2000b8d5a25c7234c7e1741b111d66d346c",
-  "embedded_nyra_source_snapshot": "14cdfa728bb4a13d6d87805bfa43bde7e57840a821c33d5a8b0bc4a65bfe84d8",
-  "embedded_nyra_resource_manifest_sha256": "60e3196ae1ec503d2ed01983c1d22f403bd6e0ddfe3c6913de50b26875992c0f",
-  "at": "2026-11-25T17:53:37.452748+08:00",
-  "verification_document": "AI_TEAM_VERIFICATION.en.md",
+  "embedded_nyra_source_snapshot": "06c21a1078a4842c07487ace736e541d43c3039b5ee6ea1f0c48454f16de3912",
+  "embedded_nyra_resource_manifest_sha256": "59c5d233a93c9a46042651e282e4a3ef02ee594658d734b1ed6e75202a2b45fe",
   "store_submission": "NOT_SUBMITTED",
-  "owner_acceptance": "NOT_RECORDED",
   "main_gate": {
-    "counts": {
-      "tests": 1909,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 1,
-      "passed": 1908
-    },
-    "duration_seconds": 5118.328,
-    "junit_sha256": "978a0d49a05bdaaa3ee3d8119b21f8ed56c45f00b278a6bb9c93518f8d341708",
-    "validation_commit": "9d8f354dabab81a1a08247f17158f384d5714a25",
-    "test_only_changes": [
-      "tests/test_self_hosting.py",
-      "tests/test_vol19_timeout_result_projection_cleanup.py"
-    ],
-    "complete_pass": true,
-    "artifact": "matching local candidate",
-    "source": "961d5d06539246a3e9afc2b9d1ff885fdca554b7",
-    "frozen_inputs_verified": 356,
-    "safari": {
-      "measurements": 38
-    }
-  },
-  "demo": {
-    "versions": [
-      {
-        "file": "TWOS-1.0.17-Product-Introduction-en-US.mp4",
-        "sha256": "f1b2c674c66245b6adc2b93437916fc6749ed4ad71d5e0ec83e7731289d16d35",
-        "url": "https://loseyourself1978-blip.github.io/tianma-work-os/assets/product/TWOS-1.0.17-Product-Introduction-en-US.mp4?film=f1b2c674c662",
-        "narration": "en-US",
-        "captions": [
-          "en",
-          "zh-CN"
-        ],
-        "seconds": 88.5,
-        "download_as": "TWOS-1.0.17-Product-Introduction-en-US.mp4",
-        "github_asset": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.17/TWOS-1.0.17-Product-Introduction-en-US.mp4"
-      },
-      {
-        "file": "TWOS-1.0.17-Product-Introduction-zh-CN.mp4",
-        "sha256": "b91186e1bb39c0ed452431d05c0d0dfe793fa06fbc765dcd7e4a3664c6317f3d",
-        "url": "https://loseyourself1978-blip.github.io/tianma-work-os/assets/product/TWOS-1.0.17-Product-Introduction-zh-CN.mp4?film=b91186e1bb39",
-        "narration": "zh-CN",
-        "captions": [
-          "en",
-          "zh-CN"
-        ],
-        "seconds": 88.5,
-        "download_as": "TWOS-1.0.17-Product-Introduction-zh-CN.mp4",
-        "github_asset": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.17/TWOS-1.0.17-Product-Introduction-zh-CN.mp4"
-      }
-    ],
-    "title": "Tianma Work OS for Mac — Build your AI team",
-    "media_revision": "photo-library-and-industry-report",
-    "recorded_version": "1.0.17",
-    "recorded_build": "101.65",
-    "retained_master": {
-      "version": "1.0.13",
-      "build": "101.61",
-      "source_commit": "abecabc72eefa362a86f54575fc145486f908067",
-      "cut_ranges_seconds": [
-        [
-          0,
-          48
-        ],
-        [
-          83,
-          88.5
-        ]
-      ],
-      "sha256_by_locale": {
-        "en-US": "f6d7d3d0f6b061f670139546ba8eb8a41fa4958c21b3377a2a470fb09e6d787f",
-        "zh-CN": "96d2542b9710064b7a3ed6af6969498fb8c27bd69dcd6fbecc9d3b7b8945d0b2"
-      }
-    }
+    "tests": 1917,
+    "passed": 1916,
+    "skipped": 1,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 5908.81,
+    "junit_sha256": "a5852f8437a0ea39f6e84bd337c744a30b70a62edc6e34fedcb2a1738ccde981",
+    "validation_commit": "448316e1418365e204949a21ead1c8c80b3a83b3",
+    "safari_samples": 38,
+    "skipped_cases": [
+      "tests/test_vol20_commit_identity_artifact_upgrade.py::test_frozen_same_path_upgrade_backup_restart_and_rollback"
+    ]
   },
   "signed_installer_gate": {
-    "counts": {
-      "tests": 173,
-      "failures": 0,
-      "errors": 0,
-      "skipped": 1,
-      "passed": 172
-    },
-    "duration_seconds": 642.839,
-    "junit_sha256": "4394196fdaf87404f9c7e58e2f6e534dc35acd3bb8ce7c18a92bbe23d7dde9cf",
-    "manifest_files": 410
+    "tests": 180,
+    "passed": 179,
+    "skipped": 1,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 735.72,
+    "junit_sha256": "7c3dab45aaa788852e215f90d8bed78e81fe630c6e94ff08c8e31f3a65aad2f0",
+    "validation_commit": "448316e1418365e204949a21ead1c8c80b3a83b3",
+    "safari_samples": 0,
+    "skipped_cases": [
+      "tests/test_vol20_commit_identity_artifact_upgrade.py::test_frozen_same_path_upgrade_backup_restart_and_rollback"
+    ]
   },
-  "team_recovery": {
-    "photo_site_reviewed": true,
-    "industry_report_sources_reviewed": true,
-    "offline_media_engines": [
-      "Chromium",
-      "macOS WebKit"
-    ],
-    "reported_per_turn_models": "UNKNOWN"
-  }
+  "installed_workflows": {
+    "passed": 18,
+    "installer_sha256": "c7f110993d092f1d6e8189081c7f2ddc9adc653742acff57c2a898647a4eb85b",
+    "installed_manifest_files": 410,
+    "model_identity": "UNKNOWN when the provider did not attest the turn",
+    "human_interventions": [
+      "First provider sign-in",
+      "Verified queued-message and matching draft continuation",
+      "Retry and manual send after provider account switch",
+      "Return from signed-in reviewer window"
+    ]
+  },
+  "media_correction": "The earlier scripted case videos were withdrawn on November 26, 2026."
 }
