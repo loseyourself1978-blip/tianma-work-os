@@ -13,6 +13,42 @@ not edit files or run the complete suite. Multiple writers require separate clea
 worktrees and explicit Owner approval before they are started. When uncertain,
 remain SINGLE_PRIMARY. Run complete diagnostic and final suites serially.
 
+## User workflow before broad regression
+
+Before starting each regression, inventory every supported user-facing workflow
+and its normal, recovery and interrupted scenarios against the current product
+guide and open Owner reports. For each, name the user's goal, starting state,
+visible steps, expected deliverable and required evidence. Cover installation
+and upgrade, paired services, permissions, attachments, team handoffs and
+review, files, history, stop/resume, language, and Nyra where applicable.
+Mark each scenario as passed, failed, blocked or untested with its evidence.
+Record whether the result came from the installed product with real providers
+or from a controlled fixture. After reconciling these outcomes, run the
+underlying integrity, binding, authorization and lifecycle suites.
+
+For a product update, run the ordinary user journey on the actual installer downloaded
+from GitHub. Use an isolated installation and a non-sensitive task with a checkable
+result. Start a new group, observe provider login or its reuse, send the first task,
+observe member handoffs and review, and open the delivered file. Quit and reopen the
+app, select the saved conversation, send a second turn and verify that it uses the
+earlier result. Check for duplicate requests and unexpected sign-in prompts.
+For the paired workspace, cover a reply in each direction and verify the actual destination.
+For webpage-to-Codex work, bind the output folder, transfer the instruction,
+open the resulting file and return its result to the original conversation.
+Exercise applicable login, permissions, review return, stop and reopen paths.
+Record each step, the actual artifact digest, manual interventions and any blocked
+step. Broad regression counts and prior-version runs cannot establish this result.
+Keep engineering demonstrations, provider-reported identity and Owner acceptance
+separate. An unresolved failure in this workflow is a release blocker.
+
+Before the broad suite, run the builder's Python with
+`scripts/verify_business_workflows.py --checklist <journey/checklist.json> --installer <downloaded.dmg>`.
+Keep the goal, criterion, result, state, candidate_sha256 and evidence for each
+scenario. Add newly supported workflows and Owner-reported cases to the inventory.
+Use `observed_with` to identify installed UI, installed live-provider or controlled
+observations (`installed`, `installed-live-provider`, or `controlled`). Preserve
+the actual provider and artifact evidence alongside the corresponding result. Each passing scenario must link an observation JSON that identifies its installer SHA-256, covered scenario IDs and observation method (`installer_sha256`, `scenarios`, `observed_with`).
+
 ## Completion guard
 
 Maintain the existing work order's checkpoint; do not create another job to
@@ -156,3 +192,5 @@ Owner policy updated November 12, 2026: comparable Nyra task-bubble and input in
 ## GitHub installation for product acceptance
 
 Use the versioned GitHub Release as the distribution point for Owner product acceptance. Upload the exact signed and notarized DMG and checksums, read back the uploaded bytes, then verify the public asset anonymously. Reconcile version, build, source and SHA-256 with the product page, bilingual guides and retained local installer. Provide the public download link to the Owner and retain the test outcome separately from Owner acceptance. Preserve the release-specific push and tag authorization gates.
+
+Run authenticated provider journeys on the unchanged Developer ID-signed GitHub installation. Keep locally re-signed builds on isolated loopback fixtures. If a temporary build requests a production WebCrypto keychain item, stop that build and retain the failure receipt. Keep the user's keychain and its access permissions intact.
