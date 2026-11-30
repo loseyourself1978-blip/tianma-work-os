@@ -110,6 +110,15 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       resources: root, preferences: directory.appendingPathComponent("codex"), translate: translate)
     super.init()
     codex.teamSession = true
+    if managed {
+      codex.allowsNetworkRequest = { [weak self] thread, submission in
+        guard let self, self.storageOK, let r = self.run, r.state == "running",
+              r.stopRequested != true, let c = r.conversation, !c.stoppedByUser,
+              let pending = r.pending, pending.thread == thread, pending.clientID == submission,
+              let step = pending.assignment else { return false }
+        return c.permitsLocalCommands(step, members: r.members)
+      }
+    }
     web.navigationDelegate = self
     config.userContentController.add(self, name: "team")
     do {
@@ -903,7 +912,27 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       }
     }
     if let r = run, ["running", "stopping"].contains(r.state) {
-      let overdue = r.pending.map { a in
+      let overdue = r.pending.map { pending in
+        var a = pending
+        let now = Date().timeIntervalSince1970
+        let waiting = managed && codex.connected && !codex.uncertain && a.clientID != nil &&
+          a.clientID == codex.activeSubmission && a.thread == codex.threadID &&
+          codex.approvals.values.contains { request in
+            guard let p = request["params"] as? [String: Any], let turn = p["turnId"] as? String,
+                  turn == codex.turnID, let thread = p["threadId"] as? String else { return false }
+            return thread == a.thread
+          }
+        if waiting != (a.approvalSince != nil), let i = run?.attempts.indices.last {
+          if waiting { a.approvalSince = now }
+          else if let since = a.approvalSince {
+            a.approvalWait = (a.approvalWait ?? 0) + max(0, now - since)
+            a.approvalSince = nil; a.approvalEnded = now
+          }
+          run?.attempts[i] = a
+          try? persist()
+        }
+        if waiting { return false }
+
         let submission = codex.ledger.submissions.first {
           $0.id == a.clientID && $0.thread == a.thread && $0.sourceContentHash == a.inputHash
         }
@@ -1050,12 +1079,13 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     }
   }
   private func prepareLocalCopy(_ c: TeamConversation, for step: TeamAssignment, in scope: CodexDirectory) throws {
-    guard let v = c.revisions.last, let manifest = v.deliveryManifest, c.publishedRevision == v.id,
+    guard let v = c.publishedFiles, let manifest = v.deliveryManifest,
           let output = c.output, manifest.folder == output else {
       if step.kind == "verify" { throw TeamError.wrongVersion }
       return
     }
-    guard step.kind != "verify" || v.digest == step.frozen else { throw TeamError.wrongVersion }
+    guard step.kind != "verify" || (c.revisions.last?.digest == step.frozen &&
+      (v.digest == step.frozen || c.revisions.last?.files.isEmpty == true)) else { throw TeamError.wrongVersion }
     try checkVisibleRevision(v)
     for (name, entry) in manifest.files {
       guard let owner = c.ownedFiles[name], owner.hash == entry.sha256 else { throw TeamError.fileConflict }
@@ -1088,7 +1118,8 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         body = (item["steps"] as? [[String: Any]] ?? []).compactMap { $0["step"] as? String }
           .joined(separator: "\n")
       case "commandExecution":
-        if a.assignment?.kind == "verify", let command = item["command"] as? String,
+        if let step = a.assignment, let r = run, r.conversation?.permitsLocalCommands(step, members: r.members) == true,
+           let command = item["command"] as? String,
            let scope = codex.ledger.bindings[record.thread]?.directory {
           body = TeamActivity.commandReceipt(command: command, exitCode: item["exitCode"] as? Int,
             output: item["aggregatedOutput"] as? String ?? "", directory: scope.path)
@@ -1096,7 +1127,8 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       case "fileChange", "mcpToolCall", "webSearch": break
       default: return nil
       }
-      return TeamActivity(key: id, kind: kind, status: status, text: kind == "commandExecution" ? body : String(body.prefix(1400)))
+      return TeamActivity(key: id, kind: kind, status: status, text: kind == "commandExecution" ? body : String(body.prefix(1400)),
+                          exitCode: kind == "commandExecution" ? item["exitCode"] as? Int : nil)
     }
     recordActivity(rows, for: a)
   }
@@ -2547,7 +2579,12 @@ extension TeamWorkspace {
 
   func checkVisibleRevision(_ v:TeamFileRevision)throws {
     guard let c=run?.conversation else{throw TeamError.storage}
-    if v.files.isEmpty{return}
+    if v.files.isEmpty {
+      // The review of a text-only follow-up may include an earlier delivery.
+      // Recheck those same files before accepting its conclusions.
+      if let published = c.publishedFiles { try checkVisibleRevision(published) }
+      return
+    }
     guard let f=c.output else{throw TeamError.outputNeeded}
     if let manifest = v.deliveryManifest {
       guard manifest.folder == f else { throw TeamError.changedDirectory }
@@ -2568,7 +2605,8 @@ extension TeamWorkspace {
     }
   }
   func publishRoomFiles()throws {
-    guard var r=run,var c=r.conversation,let v=c.revisions.last,!v.files.isEmpty else{return}
+    guard var r=run,var c=r.conversation,let index=c.revisions.lastIndex(where:{ !$0.files.isEmpty }) else{return}
+    let v=c.revisions[index]
     guard let output=c.output else{throw TeamError.outputNeeded}
     if c.publishedRevision==v.id {return}
     // The folder selection has already been published. Refresh the room with
@@ -2601,12 +2639,12 @@ extension TeamWorkspace {
       try TeamArtifacts.commit(intent,in:output)
       c.ownedFiles[n]=intent.file;c.writeIntent=nil;try record()
     }
-    let previous = c.revisions.dropLast().last
+    let previous = c.revisions[..<index].last { $0.id == c.publishedRevision }
     let base = previous.flatMap { prior in
       c.publishedRevision == prior.id && (v.round == prior.round || !Set(v.files.keys).isDisjoint(with: prior.files.keys)) ? prior : nil
     }
     let manifest = try measuredDelivery(c, revision: v, extending: base, preserving: relocated)
-    c.revisions[c.revisions.count - 1].deliveryManifest = manifest
+    c.revisions[index].deliveryManifest = manifest
     c.publishedRevision=v.id;try record()
   }
   private func executionScratch()throws->CodexDirectory {

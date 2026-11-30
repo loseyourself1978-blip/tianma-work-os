@@ -352,6 +352,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
     ]
     if let r = all[selected] {
       let c = r.conversation
+      let fileRevision = c?.publishedFiles ?? c?.revisions.last(where: { !$0.files.isEmpty })
       data["room"] =
         [
           "id": r.id, "goal": r.goal, "state": r.state, "reason": r.reason, "old": c == nil,
@@ -366,7 +367,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           "unappliedReply": r.unappliedWebReply?.id ?? "",
           "reviewNeedingFileEvidence": r.reviewNeedingFileEvidence?.id ?? "",
           "remainingLocalCheck": r.pending == nil && r.stopRequested != true && r.reason == "decision" && r.state == "paused" &&
-            c?.localVerificationJob(members: r.members, attempts: r.attempts) != nil ? c?.revisions.last?.reviewAttempt ?? "" : "",
+            c?.localVerificationJob(members: r.members, attempts: r.attempts, includeIdentityPending: true) != nil ? c?.revisions.last?.reviewAttempt ?? "" : "",
           "attempts": r.attempts.map { a in
             [
               "id": a.id, "member": a.role, "snapshot": jsonObject(a.memberSnapshot),
@@ -384,9 +385,10 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           "issue": c?.issue ?? "", "stop": c?.stoppedByUser ?? false,
           "path": c?.output?.path ?? "", "files": c?.ownedFiles.keys.sorted() ?? [],
           "mismatch": c?.mismatchedRevision ?? "",
-          "currentFiles": c?.revisions.last?.deliveryManifest?.files.keys.sorted() ?? c?.revisions.last?.files.keys.sorted() ?? [],
-          "originalPaths": c?.revisions.last?.originalPaths ?? [:],
-          "updated": c?.revisions.last?.time ?? 0, "revision": c?.revisions.last?.id ?? "",
+          "currentFiles": fileRevision?.deliveryManifest?.files.keys.sorted() ?? fileRevision?.files.keys.sorted() ?? [],
+          "fileRevision": fileRevision?.id ?? "", "fileVerdict": fileRevision?.verdict ?? "",
+          "originalPaths": fileRevision?.originalPaths ?? [:],
+          "updated": fileRevision?.time ?? 0, "revision": c?.revisions.last?.id ?? "",
           "verdict": c?.revisions.last?.verdict ?? "",
           "accepted": c?.revisions.last?.acceptedAt != nil, "legacy": c?.legacyID ?? "",
           "historyRows": archiveEntries(c == nil ? r : c?.legacyID.flatMap { legacy[$0] }),
@@ -557,7 +559,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           guard r.pending == nil, r.stopRequested != true, r.state == "paused", r.reason == "decision",
                 var c = r.conversation, let receipt = args["step"] as? String,
                 c.revisions.last?.reviewAttempt == receipt,
-                let step = c.localVerificationJob(members: r.members, attempts: r.attempts) else { throw TeamError.wrongVersion }
+                let step = c.localVerificationJob(members: r.members, attempts: r.attempts, includeIdentityPending: true) else { throw TeamError.wrongVersion }
           c.queue.append(step); c.issue = nil; r.conversation = c; r.selectNextChatStep()
         }
         s.startRoomTimer()
@@ -606,25 +608,66 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
 }
 
 extension TeamChatWorkspace {
+  private final class CurrentFolderAction: NSObject {
+    weak var panel: NSOpenPanel?
+    var chosen: URL?
+    @objc func chooseCurrent() {
+      guard let panel, let directory = panel.directoryURL, directory.isFileURL else { return }
+      chosen = directory
+      panel.cancel(nil)
+    }
+  }
+
   private func selectFolder(for session: TeamWorkspace) {
     guard let window = web.window, let id = session.run?.id else { return }
     let panel = NSOpenPanel()
     panel.canChooseFiles = false
     panel.canChooseDirectories = true
     panel.canCreateDirectories = true
-    panel.prompt = translate("Back") == "Back" ? "Use this folder" : "使用此目录"
-    if session.run?.conversation?.output != nil {
-      panel.message =
-        translate("Back") == "Back"
-        ? "Keep existing files where they are and publish this task’s current files in the selected folder."
-        : "原有文件保留在原目录。此任务的当前成果将写入所选目录。"
+    let en = translate("Back") == "Back"
+    panel.allowsMultipleSelection = false
+    if let output = session.run?.conversation?.output,
+       (try? NativeCodex.inspectDirectory(output.path, isolated: output.isolated)) == output {
+      panel.directoryURL = URL(fileURLWithPath: output.path, isDirectory: true)
+    } else {
+      panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
     }
-    panel.beginSheetModal(for: window) { [weak self, weak session] response in
-      guard response == .OK, let url = panel.url, let self, let session,
-        self.sessions[id] === session
+    panel.prompt = en ? "Use selected folder" : "使用所选目录"
+    panel.message = en ? "Select a folder, or open it and choose Use current folder. Existing files are preserved."
+                       : "可以选中目录，也可以进入目录后点「使用当前目录」。已有文件会保留。"
+    let current = CurrentFolderAction()
+    current.panel = panel
+    let useCurrent = NSButton(title: en ? "Use current folder" : "使用当前目录",
+                              target: current, action: #selector(CurrentFolderAction.chooseCurrent))
+    useCurrent.sizeToFit()
+    panel.accessoryView = useCurrent
+    panel.isAccessoryViewDisclosed = true
+    panel.beginSheetModal(for: window) { [weak self, weak session, current] response in
+      guard let url = current.chosen ?? (response == .OK ? panel.url : nil), let self, let session,
+            self.selected == id, self.sessions[id] === session, let c = session.run?.conversation
       else { return }
       do {
         let folder = try NativeCodex.inspectDirectory(url.path, isolated: false)
+        if folder != c.output, let revision = c.revisions.last(where: { !$0.files.isEmpty }) {
+          let previous = c.earlierOutputs?.last { $0.folder == folder }
+          let paths = Set(revision.files.keys).union(revision.deliveryManifest?.files.keys.map { $0 } ?? [])
+          let conflicts = try paths.sorted().filter {
+            try TeamArtifacts.conflicts($0, in: folder, previous: previous?.files[$0])
+          }
+          if !conflicts.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = en ? "Existing files would conflict" : "所选目录有同名文件"
+            alert.informativeText = ([folder.path] + conflicts.prefix(8) +
+              [en ? "The current delivery folder is still selected. Choose another folder or create a subfolder."
+                  : "仍使用原交付目录。请选择其他目录，也可在此目录内新建子目录。"]).joined(separator: "\n")
+            alert.addButton(withTitle: en ? "Choose another folder" : "重新选择目录")
+            alert.addButton(withTitle: en ? "Cancel" : "取消")
+            alert.beginSheetModal(for: window) { result in
+              if result == .alertFirstButtonReturn, self.selected == id { self.selectFolder(for: session) }
+            }
+            return
+          }
+        }
         try session.changeRoom { r in
           guard var c = r.conversation else { throw TeamError.storage }
           c.selectOutput(folder)

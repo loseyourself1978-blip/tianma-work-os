@@ -1,6 +1,8 @@
 # Privacy, permissions and cost
 
-To have a Codex builder run local checks, open **Files**, choose the output folder, and select **Allow local build and verification** for this chat. The builder can run a supported check on a temporary copy of the group’s files with network access disabled. The reviewer receives the command, exit status and an output excerpt for the frozen revision. Open the delivered file from **Files**.
+In **Files**, use **Change output folder…** to bind an existing project. Select the folder, or enter it and click **Use current folder**. TWOS checks for conflicting files before changing the destination. **Show folder in Finder** opens the bound directory.
+
+Select **Allow local build and verification** to let this chat’s Codex builder run checks on a working copy of the delivered files. Network access starts off. When a dependency needs a download, the builder can request internet access for its current turn. Open the Codex action to review the reason and choose **Allow internet for this turn** or **Reject**. The reviewer receives the command, exit status and available output. If an older review left checks outstanding, choose **Check delivered files locally and request a new review** when offered.
 
 [AI Team group chats, files and acceptance](AI_TEAM_R2.en.md)
 

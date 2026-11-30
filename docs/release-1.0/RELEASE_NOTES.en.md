@@ -1,4 +1,8 @@
-# TWOS 1.0.18 / 101.66 · Reuse website sign-in and verify files in the team chat
+# TWOS 1.0.19 / 101.67 · Release candidate
+
+Open an existing output folder and choose **Use current folder**. Team chats retain the last delivered files across text-only turns. For an outstanding local check, a Codex builder can request internet access for its turn, and its reviewer receives the recorded command result. A runtime requirement stays open while its evidence is missing.
+
+## TWOS 1.0.18 / 101.66 · Reuse website sign-in and verify files in the team chat
 
 New team chats reuse the website sign-in from the paired workspace in the same TWOS profile. Each member keeps an independent conversation for that chat. On first use, sign in on the official page, choose **Back to chat · Check connection**, then **Continue queued message** when offered.
 

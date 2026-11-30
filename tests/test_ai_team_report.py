@@ -307,7 +307,20 @@ for i in 0..<4 {
 }
 try deliver(&b,["text":"All sections written","files":["brief.md":"One Two Three Four"]])
 let v=b.conversation!.revisions.last!
-try deliver(&b,["text":"Four sections present","digest":v.digest,"verdict":"approve","blocking":[]])
+var blockedReview=b
+try deliver(&blockedReview,["text":"Blocker report is accurate","digest":v.digest,"verdict":"approve","blocking":[],"checks":[["requirement":"All four sections","status":"missing"]]])
+precondition(blockedReview.conversation!.revisions.last?.verdict=="needs_evidence")
+let approval:[String:Any]=["text":"Four sections present","digest":v.digest,"verdict":"approve","blocking":[],"checks":[["requirement":"All four sections","status":"met"]]]
+var runtime=b
+runtime.conversation!.plans[0].requiresLocalExecution=true
+let buildIndex=runtime.attempts.firstIndex(where:{$0.id==v.attempt})!
+for exitStatus in [nil,7,0] as [Int?] {
+    var reviewed=runtime
+    reviewed.attempts[buildIndex].activity=[TeamActivity(key:"check",kind:"commandExecution",status:"completed",text:"runtime check",exitCode:exitStatus)]
+    try deliver(&reviewed,approval)
+    precondition(reviewed.conversation!.revisions.last!.verdict==(exitStatus==0 ? "approve":"needs_evidence"))
+}
+try deliver(&b,approval)
 precondition(b.state=="awaitingOwner" && b.conversation!.revisions.count==5)
 // The owner's room-level capability is needed for local commands, and only
 // adjudication of the same frozen revision can schedule another review.
@@ -327,6 +340,7 @@ precondition(decodedReview["verdict"]?.string=="approve" && decodedReview["text"
 precondition((try? TeamFiles.decodeWebContent([String:TeamJSON].self, String(renderedReview.dropLast()), reviewProse:true))==nil)
 let manifest=TeamDeliveryManifest(folder:folder,files:["brief.md":TeamDeliveryEntry(sha256:"test",bytes:17,contentRevision:frozen.digest)])
 verified.conversation!.revisions[0].deliveryManifest=manifest
+verified.conversation!.output=folder
 verified.conversation!.publishedRevision=frozen.id
 let reviewStep=verified.conversation!.queue.first!
 precondition(!verified.conversation!.permitsLocalCommands(reviewStep,members:verified.members))
@@ -394,6 +408,10 @@ precondition(broken.state=="running" && broken.next=="Builder")
 let first=try TeamArtifacts.stage("one",path:"output/brief.md",in:folder,previous:nil)
 try TeamArtifacts.commit(first,in:folder);try TeamArtifacts.commit(first,in:folder)
 let visible=try TeamArtifacts.visible("output/brief.md",owner:first.file,in:folder)
+let foreign=try TeamArtifacts.conflicts("output/brief.md",in:folder,previous:nil)
+let owned=try TeamArtifacts.conflicts("output/brief.md",in:folder,previous:first.file)
+let fresh=try TeamArtifacts.conflicts("new/sub/brief.md",in:folder,previous:nil)
+precondition(foreign && !owned && !fresh)
 precondition((try? TeamArtifacts.stage("different room",path:"output/brief.md",in:folder,previous:nil))==nil)
 let second=try TeamArtifacts.stage("two",path:"output/brief.md",in:folder,previous:first.file)
 try TeamArtifacts.commit(second,in:folder);try TeamArtifacts.commit(second,in:folder)

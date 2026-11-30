@@ -328,8 +328,9 @@
    const reason=document.createElement('p');reason.textContent=params.reason||t('Codex requests your decision.','Codex 请求你的决定。');box.append(reason);
    if(p.scopeExpansion){const boundary=document.createElement('p');boundary.textContent=t('This request expands the task permissions. This workbench keeps the confirmed folder and network boundary.','此请求扩大任务权限；工作台保持已确认目录和网络边界。');box.append(boundary);}
    const command=document.createElement('pre');command.textContent=params.command||params.grantRoot||JSON.stringify(params.permissions||params.networkApprovalContext||{},null,2);box.append(command);
-   const decisions=p.method==='item/permissions/requestApproval'?['decline']:(p.decisions||['accept','decline','cancel']);
-   for(const decision of decisions){const button=document.createElement('button');button.textContent=({accept:t('Approve once','允许本次'),decline:t('Reject','拒绝'),cancel:t('Reject and stop','拒绝并停止')})[decision];button.onclick=()=>post('answer',{key:p.key,decision,accept:decision==='accept'});box.append(button);}
+   if(p.networkForTurn){const details=document.createElement('p');details.textContent=t('Allow this builder internet access until this turn ends. Files stay limited to its task workspace.','允许这位执行者在本轮结束前访问互联网。文件权限仍限于任务工作目录。');box.append(details);}
+   const decisions=p.method==='item/permissions/requestApproval'?(p.networkForTurn?['accept','decline']:['decline']):(p.decisions||['accept','decline','cancel']);
+   for(const decision of decisions){const button=document.createElement('button');button.textContent=({accept:p.networkForTurn?t('Allow internet for this turn','仅本轮允许联网'):t('Approve once','允许本次'),decline:t('Reject','拒绝'),cancel:t('Reject and stop','拒绝并停止')})[decision];button.onclick=()=>post('answer',{key:p.key,decision,accept:decision==='accept'});box.append(button);}
   }
   box.append(scope);const waiting=document.createElement('p');waiting.className='approval-wait';waiting.hidden=!p.answering;waiting.textContent=t('Response sent · waiting for service confirmation','回答已发送 · 等待服务确认');box.append(waiting);
   if(p.answering)box.querySelectorAll('button,input,textarea').forEach(x=>x.disabled=true);

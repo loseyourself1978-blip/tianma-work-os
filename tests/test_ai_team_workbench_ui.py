@@ -33,8 +33,7 @@ def test_team_toolbar_roster_and_language_preserve_draft(tmp_path):
             # picker completion, validation and UI publication use product code.
         if name in ("TeamWorkspace", "TeamChatWorkspace"):
             insert = ("    panel.beginSheetModal(for: win)" if name == "TeamWorkspace" else
-                      "    panel.beginSheetModal(for: window) { [weak self, weak session] response in\n"
-                      "      guard response == .OK, let url = panel.url, let self, let session,")
+                      "    panel.beginSheetModal(for: window) { [weak self, weak session, current] response in")
             assert body.count(insert) == 1
             body = body.replace(insert, """
     if let fixture = ProcessInfo.processInfo.environment["TWOS_TEST_EXISTING_FOLDER"] {
@@ -50,7 +49,7 @@ def test_team_toolbar_roster_and_language_preserve_draft(tmp_path):
         func press(_ element:AXUIElement,_ depth:Int)->Bool {
           guard depth < 22, let role = attribute(element,"AXRole") as? String,
                 !["AXWebArea","AXTable","AXBrowser","AXOutline","AXList"].contains(role) else { return false }
-          if role=="AXButton", attribute(element,"AXTitle") as? String=="Use fixture folder",
+          if role=="AXButton", attribute(element,"AXTitle") as? String==(panel.accessoryView == nil ? "Use fixture folder" : "Use current folder"),
              attribute(element,"AXEnabled") as? Bool==true {
             return AXUIElementPerformAction(element,kAXPressAction as CFString) == .success
           }
@@ -186,7 +185,7 @@ if fileChecks {
     wait("typeof room!=='undefined' && room?.state==='awaitingOwner'") {
         panel.web.evaluateJavaScript("document.querySelector('#filesTab').click()")
         wait("document.querySelector('#detail')?.innerText.includes('brief.html')") {
-            click("Choose folder")
+            click("Change output folder…")
             wait("room.path.endsWith('/delivery-with-existing') && [...document.querySelectorAll('#detail .card')].some(c=>c.innerText.includes('brief.html') && [...c.querySelectorAll('button')].map(b=>b.textContent).join('|')==='Preview|Open|Show in Finder')") {
                 let original = try! Data(contentsOf:productURL!)
                 let target = URL(fileURLWithPath:ProcessInfo.processInfo.environment["TWOS_TEST_EXISTING_FOLDER"]!)

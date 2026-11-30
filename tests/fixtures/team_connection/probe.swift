@@ -160,6 +160,12 @@ if scenario == "timeoutBoundary" {
   precondition(!attempt.observationExpired(at:attempt.started+1800,lastBuildActivity:attempt.started+1798))
   precondition(attempt.observationExpired(at:attempt.started+2400,lastBuildActivity:attempt.started+1800))
   precondition(attempt.observationExpired(at:attempt.started+5400,lastBuildActivity:attempt.started+5399))
+  var afterApproval = attempt
+  afterApproval.approvalWait = 3600
+  afterApproval.approvalEnded = attempt.started + 5400
+  precondition(!afterApproval.observationExpired(at: attempt.started + 5401))
+  precondition(afterApproval.observationExpired(at: attempt.started + 6000))
+  precondition(afterApproval.observationExpired(at: attempt.started + 9000, lastBuildActivity: attempt.started + 8999))
   run.attempts=[attempt];run.stopRequested=true;run.state="stopping";run.reason="timeout";run.recordState()
   run.attempts[0].state="interrupted";run.attempts[0].transportState="interrupted"
   run.state="stopped";run.reason="interrupted";run.recordState()

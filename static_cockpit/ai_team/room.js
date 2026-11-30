@@ -32,6 +32,7 @@ const terms={
   readingOriginalReply:['Reading the original answer…','正在读取原会话的回复…'],
   originalReplyUnavailable:['The original answer could not be verified. Open the member window to inspect the assigned conversation.','未能确认原回复。可打开成员窗口查看本群绑定的会话。'],
   replyStillIncomplete:['The saved answer still cannot be applied. You can request a new answer from this member.','原回复仍无法用于本轮任务，可以请这位成员重新回答。'],
+  requirementsUnverified:['The review has not verified every requirement. Provide the missing evidence or continue the task.','本轮审核尚未核实全部要求。可补充证据或继续任务。'],
   needs_evidence:['Evidence needed','等待证据'],decision:['Waiting for your reply','等待你回复'],
   identity:['The provider did not confirm the model used. Independent approval is pending.','提供方尚未确认实际模型，独立审核结论待核实。'],
   outputNeeded:['Choose where to save the files.','请选择成果保存位置。'],fileConflict:['The file changed or already belongs to someone else. Inspect it before continuing.','文件已变化或存在同名文件，请核对后再继续。'],
@@ -201,7 +202,7 @@ function rosterEditor(){
 function startEdit(m){edit={value:JSON.parse(JSON.stringify(m))};tab='members';$('inspector').classList.add('open');renderSide(true);}
 function renderSide(force=false){
   const detail=$('detail');if(!room){detail.replaceChildren();return;}
-  const summary=JSON.stringify([room.id,state.zh,tab,focusAttempt,room.members,room.attempts,room.plans,room.allowLocalChecks,room.files,room.path,room.verdict,room.revision,room.mismatch,room.state,room.catalog]);
+  const summary=JSON.stringify([room.id,state.zh,tab,focusAttempt,room.members,room.attempts,room.plans,room.allowLocalChecks,room.files,room.path,room.fileRevision,room.fileVerdict,room.verdict,room.revision,room.mismatch,room.state,room.catalog]);
   if(!force&&(summary===sideStamp||edit&&detail.querySelector('.editor')?.contains(document.activeElement)))return;
   sideStamp=summary;detail.replaceChildren();
   for(const id of ['members','activity','files'])$(id+'Tab').setAttribute('aria-selected',String(id===tab));
@@ -235,15 +236,15 @@ function renderSide(force=false){
     }
   } else {
     detail.append(el('h2',tr('Output folder','成果目录')),el('p',room.path||tr('Choose a folder when files are needed.','需要生成文件时选择目录。'),'details'),
-      btn(tr('Choose folder','选择目录'),()=>post('directory')));
+      btn(room.path?tr('Change output folder…','更改成果目录…'):tr('Choose folder…','选择成果目录…'),()=>post('directory')));
     if(room.members.some(m=>m.product==='Codex' && (m.duties||[m.role]).includes('Builder'))){
-      detail.append(el('p',tr('Local Codex checks use a temporary copy of this room’s files. The review receives the command, exit status and a short output excerpt. Network access is off.','允许本地 Codex 在本群文件的临时副本中运行命令和测试。命令、退出状态及部分终端输出会交给审核者，业务网络关闭。'),'details'),
+      detail.append(el('p',tr('Local Codex checks use a temporary copy of this room’s files. The review receives the command, exit status and a short output excerpt. Internet access requires your approval for each turn.','允许本地 Codex 在本群文件的临时副本中运行命令和测试。命令、退出状态及部分终端输出会交给审核者，需要联网时，由你按轮次批准。'),'details'),
         btn(room.allowLocalChecks?tr('Disable local checks for future turns','关闭后续轮次的本机验证'):tr('Allow local build and verification','允许本群在本机制作和验证'),()=>post('localChecks',{enabled:!room.allowLocalChecks})));
     }
-    if(room.path)detail.append(btn(tr('Open folder','打开目录'),()=>post('openFolder')));
+    if(room.path)detail.append(btn(tr('Show folder in Finder','在访达中查看目录'),()=>post('openFolder')));
     if(room.updated)detail.append(el('p',new Date(room.updated*1000).toLocaleString(state.zh?'zh-CN':'en-US'),'small'));
     for(const path of room.files){
-      const c=el('div',undefined,'card');c.append(el('strong',path),el('div',!room.currentFiles.includes(path)?tr('Earlier version','较早版本'):room.mismatch===room.revision?label('fileConflict'):room.verdict?label(room.verdict):tr('Draft · in review','草稿 · 待审核'),'small'));
+      const c=el('div',undefined,'card');c.append(el('strong',path),el('div',!room.currentFiles.includes(path)?tr('Earlier version','较早版本'):room.mismatch===room.fileRevision?label('fileConflict'):room.fileVerdict?label(room.fileVerdict):tr('Draft · in review','草稿 · 待审核'),'small'));
       if(room.originalPaths?.[path])c.append(el('small',tr('Original filename: ','原文件名：')+room.originalPaths[path]));
       for(const [mode,title] of [['preview',tr('Preview','预览')],['open',tr('Open','打开')],['reveal',tr('Show in Finder','在 Finder 中显示')]])c.append(actionLink(title,()=>post('file',{path,mode})));
       detail.append(c);
@@ -403,6 +404,7 @@ function notice(){
     target.hidden=false;
     if(room.displayState==='reviewIdentityPending'){
       target.append(el('span',tr('TWOS could not verify that the builder and reviewer used different models. You can inspect the review and files or continue working in this chat.','TWOS 尚未核实制作和审核是否使用了不同模型。你可以查看审核意见和成果，也可以在本群继续工作。')));
+      if(room.remainingLocalCheck)target.append(btn(tr('Check delivered files locally and request a new review','运行本机验证并重新审核'),()=>post('verifyRemainingEvidence',{step:room.remainingLocalCheck})));
       if(room.reviewAttempt)target.append(actionLink(tr('Read review','查看审核意见'),()=>chooseTab('activity',room.reviewAttempt)));
       if(room.files?.length)target.append(actionLink(tr('View files','查看成果文件'),()=>chooseTab('files')));
       if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));

@@ -309,6 +309,30 @@ func approvalRequest(_ requestID: Int, turn: String = "parity-turn", extra: [Str
     for (k,v) in extra {params[k]=v}
     client.receive(try! JSONSerialization.data(withJSONObject:["id":requestID,"method":"item/commandExecution/requestApproval","params":params])+Data([10]))
 }
+func networkItem(_ rid: Int, _ permissions: [String:Any]) -> String {
+    let params:[String:Any]=["threadId":id,"turnId":"parity-turn","itemId":"net","cwd":workspace.path,"permissions":permissions]
+    client.accept(["id":rid,"method":"item/permissions/requestApproval","params":params])
+    return client.approvals.first{ $0.value["id"] as? Int == rid }!.key
+}
+let net=["network":["enabled":true]]
+let netKey=networkItem(870,net)
+func offersNet(_ key:String)->Bool {client.approvalPayload(key,client.approvals[key]!)["networkForTurn"] as? Bool == true}
+precondition(!offersNet(netKey))
+client.teamSession=true
+client.allowsNetworkRequest={ t,s in t==id && s=="parity-delivery" }
+precondition(offersNet(netKey))
+let mixedKey=networkItem(871,["network":["enabled":true],"fileSystem":["read":[root.path]]])
+precondition(!offersNet(mixedKey))
+client.answer(["key":mixedKey,"decision":"accept"])
+precondition(!client.answeredApprovals.contains(mixedKey))
+client.allowsNetworkRequest={_,_ in false}
+client.answer(["key":netKey,"decision":"accept"])
+precondition(!client.answeredApprovals.contains(netKey))
+client.allowsNetworkRequest={_,_ in true};client.answer(["key":netKey,"decision":"accept"])
+precondition(client.answeredApprovals.contains(netKey))
+event("serverRequest/resolved",["threadId":id,"requestId":870])
+event("serverRequest/resolved",["threadId":id,"requestId":871])
+client.teamSession=false;client.allowsNetworkRequest=nil
 approvalRequest(900);approvalRequest(900)
 precondition(client.approvals.count == 1,"duplicate request renders once")
 let key=client.approvals.keys.first!

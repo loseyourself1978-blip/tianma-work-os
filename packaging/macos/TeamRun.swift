@@ -45,6 +45,7 @@ extension TeamMember {
 }
 struct TeamActivity: Codable, Equatable {
   let key: String, kind: String, status: String, text: String
+  var exitCode: Int?
   // Capture both ends of long checks: tool versions tend to precede the
   // assertions, while exit diagnostics and summaries are often at the end.
   static func commandReceipt(command: String, exitCode: Int?, output: String, directory: String) -> String {
@@ -68,6 +69,8 @@ struct TeamAttempt: Codable {
   var promptText: String?, replyText: String?, finished: Double?, activity: [TeamActivity]?
   var assignment: TeamAssignment?, memberSnapshot: TeamMember?
   var observedWebSelection: String?, transportState: String?
+  var reviewChecksVersion: Int?
+  var approvalSince: Double?, approvalWait: Double?, approvalEnded: Double?
   var originalIncompleteReply: String?
   var originalIncompleteTurn: String?
   var state = "intent"
@@ -96,11 +99,11 @@ struct TeamAttempt: Codable {
     // File-producing group turns can take longer than a short web exchange.
     // Extend only a bound, running Codex build. Startup and unknown deliveries
     // retain their original deadline. Group turns always have a finite limit.
-    if assignment?.kind == "build", memberSnapshot?.service == "Codex",
+    if ["build", "verify"].contains(assignment?.kind ?? ""), memberSnapshot?.service == "Codex",
        thread != nil, clientID != nil, transportState == "running" {
-      let elapsed = now - started
+      let elapsed = now - started - max(0, approvalWait ?? 0)
       if elapsed < 1800 { return false }
-      guard elapsed < 5400, let activity = lastBuildActivity,
+      guard elapsed < 5400, let activity = [lastBuildActivity, approvalEnded].compactMap({ $0 }).max(),
             activity >= started, activity <= now else { return true }
       return now - activity >= 600
     }
@@ -243,7 +246,7 @@ struct TeamRun: Codable {
       let s=c.queue.removeFirst()
       guard s.member==next,let m=members.first(where:{$0.role==s.member}) else {throw TeamError.memberUnavailable}
       let a=TeamAttempt(id:UUID().uuidString,role:s.member,version:c.revisions.count,inputHash:NativeCodex.digest(Data(prompt.utf8)),
-        started:Date().timeIntervalSince1970,promptText:prompt,assignment:s,memberSnapshot:m)
+        started:Date().timeIntervalSince1970,promptText:prompt,assignment:s,memberSnapshot:m,reviewChecksVersion:s.kind == "review" ? 1 : nil)
       attempts.append(a);conversation=c;return a
     }
     guard state == "running", pending == nil, !expired, attempts.count < 7,

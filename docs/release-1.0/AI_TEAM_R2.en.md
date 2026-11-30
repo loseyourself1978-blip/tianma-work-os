@@ -1,8 +1,10 @@
-# AI Team in TWOS 1.0.18 · user guide
+# AI Team in TWOS 1.0.19 · user guide
 
 New team chats reuse the website sign-in from the paired workspace in the same TWOS profile. Each member keeps an independent conversation for that chat. On first use, sign in on the official page, choose **Back to chat · Check connection**, then **Continue queued message** when offered.
 
-To have a Codex builder run local checks, open **Files**, choose the output folder, and select **Allow local build and verification** for this chat. The builder can run a supported check on a temporary copy of the group’s files with network access disabled. The reviewer receives the command, exit status and an output excerpt for the frozen revision. Open the delivered file from **Files**.
+In **Files**, use **Change output folder…** to bind an existing project. Select the folder, or enter it and click **Use current folder**. TWOS checks for conflicting files before changing the destination. **Show folder in Finder** opens the bound directory.
+
+Select **Allow local build and verification** to let this chat’s Codex builder run checks on a working copy of the delivered files. Network access starts off. When a dependency needs a download, the builder can request internet access for its current turn. Open the Codex action to review the reason and choose **Allow internet for this turn** or **Reject**. The reviewer receives the command, exit status and available output. If an older review left checks outstanding, choose **Check delivered files locally and request a new review** when offered.
 
 After signing in, use **Back to chat · Check connection** in the member window. TWOS checks the conversation assigned to that group. If a file draft is still being prepared, TWOS keeps the original available for checking. Once it is ready, continue the queued message. Opening another chat to check your login keeps that chat separate from the team task.
 

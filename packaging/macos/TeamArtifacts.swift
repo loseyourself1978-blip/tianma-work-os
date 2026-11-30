@@ -52,6 +52,25 @@ enum TeamArtifacts {
       throw error
     }
   }
+  // Read-only preflight. A missing ancestor will be created by stage() only after
+  // the owner confirms. Rewalk every component without following symlinks.
+  static func conflicts(_ path: String, in folder: CodexDirectory, previous: TeamOwnedFile?) throws -> Bool {
+    let parts = try components(path)
+    var dir = try TeamFiles.openFolder(folder)
+    defer { close(dir) }
+    for component in parts.dropLast() {
+      let next = openat(dir, component, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+      if next < 0 { return errno != ENOENT || previous != nil }
+      close(dir); dir = next
+    }
+    var st = stat()
+    if fstatat(dir, parts.last!, &st, AT_SYMLINK_NOFOLLOW) != 0 {
+      return errno != ENOENT || previous != nil
+    }
+    guard let previous, (st.st_mode & S_IFMT) == S_IFREG else { return true }
+    return try identity(dir, parts.last!) != previous
+  }
+
   private static func inspected(_ dir: Int32, _ name: String) throws -> (TeamOwnedFile, Data)? {
     let fd = openat(dir, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
     if fd < 0 && errno == ENOENT { return nil }

@@ -414,6 +414,8 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     var pendingUI: [[String: Any]] = []
     var modelIDs = Set<String>()
     var teamSession = false
+    // Only a live managed room can attest its current builder and submission.
+    var allowsNetworkRequest: ((String, String) -> Bool)?
     var modelCatalog: [[String: Any]] = []
     var ledger = CodexLedger()
     var ledgerReadable = true
@@ -722,7 +724,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         connection.onLaunch = { [weak self, weak connection] child in
             guard let self = self, self.transportGeneration == generation, self.transport === connection else { return }
             self.process = child; self.connectionPhase = "handshake"; self.controlState()
-            self.request("initialize", ["clientInfo": ["name": "twos_integrated_workbench", "title": "Tianma Work OS", "version": "1.0.18"], "capabilities": ["experimentalApi": true]]) { [weak self] result in
+            self.request("initialize", ["clientInfo": ["name": "twos_integrated_workbench", "title": "Tianma Work OS", "version": "1.0.19"], "capabilities": ["experimentalApi": true]]) { [weak self] result in
                 guard let self = self, self.transportGeneration == generation else { return }
                 guard result != nil else { self.endConnection("handshake_failed"); return }
                 self.write(["method": "initialized"])
@@ -747,7 +749,12 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                 }
             }
         }
-        connection.start(timeout: connectionTimeout, configure: connectionProcessFactory ?? Self.configuredProcess)
+        let canRequestNetwork = teamSession && allowsNetworkRequest != nil
+        connection.start(timeout: connectionTimeout, configure: connectionProcessFactory ?? {
+            let process = try Self.configuredProcess()
+            if canRequestNetwork { process.arguments! += ["-c", "features.request_permissions_tool=true"] }
+            return process
+        })
         DispatchQueue.main.asyncAfter(deadline: .now() + connectionTimeout) { [weak self] in
             guard let self = self, self.transportGeneration == generation, self.connecting else { return }
             self.endConnection("connection_timeout_" + self.connectionPhase)
@@ -1210,8 +1217,8 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     func approvalPayload(_ key: String, _ request: [String: Any]) -> [String: Any] {
         let p = request["params"] as? [String: Any] ?? [:]
         let method = request["method"] as? String ?? ""
-        // This workbench never grants broader roots, network access, or a
-        // persistent approval rule. Ordinary in-scope decisions stay usable.
+        // A command escalation can lift multiple restrictions. Network-only
+        // consent uses the separate permission RPC and expires with this turn.
         let extra = p["additionalPermissions"] as? [String: Any] ?? [:]
         let root = threadID.flatMap { ledger.bindings[$0] }
         let scopeValid = root.map { binding in
@@ -1221,10 +1228,23 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                 return canonical == binding.directory.path || canonical.hasPrefix(binding.directory.path + "/")
             }
         } ?? false
+        let asked = p["permissions"] as? [String: Any] ?? [:]
+        let network = asked["network"] as? [String: Any] ?? [:]
+        let networkOnly = method == "item/permissions/requestApproval" && teamSession && scopeValid
+            && root?.permission == "twos-integrated" && !stopRequested && !uncertain
+            && p["threadId"] as? String == threadID && p["turnId"] as? String == turnID
+            && threadID != nil && turnID != nil && activeSubmission != nil
+            && p["cwd"] as? String != nil && extra.isEmpty
+            && Set(asked.keys).isSubset(of: ["network", "fileSystem"])
+            && (asked["fileSystem"] == nil || asked["fileSystem"] is NSNull)
+            && Set(network.keys) == ["enabled"] && (network["enabled"] as? NSNumber).map {
+                CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue
+            } == true
+            && allowsNetworkRequest?(threadID ?? "", activeSubmission ?? "") == true
         let expanded = root?.permission == "twos-team-review" || !scopeValid || !extra.isEmpty || p["networkApprovalContext"] as? [String: Any] != nil || method == "item/permissions/requestApproval"
         let offered = p["availableDecisions"] as? [Any] ?? ["accept", "decline", "cancel"]
         let decisions = offered.compactMap { $0 as? String }.filter { ["accept", "decline", "cancel"].contains($0) && (!expanded || $0 != "accept") }
-        return ["key": key, "method": method, "params": p, "decisions": decisions, "scopeExpansion": expanded, "answering": answeredApprovals.contains(key)]
+        return ["key": key, "method": method, "params": p, "decisions": networkOnly ? ["accept", "decline"] : decisions, "networkForTurn": networkOnly, "scopeExpansion": expanded && !networkOnly, "answering": answeredApprovals.contains(key)]
     }
     func answer(_ value: [String: Any]) {
         guard connected, !uncertain, activeSubmission != nil, let key = value["key"] as? String,
@@ -1241,7 +1261,9 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                 return (name, ["answers": responses[name] ?? []])
             })
         } else if method == "item/permissions/requestApproval" {
-            result = ["permissions": [:], "scope": "turn"]
+            let allow = value["decision"] as? String == "accept"
+            if allow, approvalPayload(key, request)["networkForTurn"] as? Bool != true { return }
+            result = ["permissions": allow ? ["network": ["enabled": true]] : [:], "scope": "turn"]
         } else {
             let decision = value["decision"] as? String ?? (value["accept"] as? Bool == true ? "accept" : "decline")
             guard (approvalPayload(key, request)["decisions"] as? [String] ?? []).contains(decision) else { return }
