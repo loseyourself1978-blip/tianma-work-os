@@ -265,6 +265,12 @@ struct CodexOwnerResultCheck: Codable {
     let resultHash: String
     let recordedAt: Double
 }
+// A local decision is evidence of what the approval control authorized. It
+// never grants capabilities on restore or establishes that a command succeeded.
+struct CodexNetworkDecision: Codable {
+    let key: String, request: String, item: String?, reason: String?
+    let thread: String, turn: String, allowed: Bool, decidedAt: Double
+}
 struct CodexSubmission: Codable {
     let id: String
     let thread: String
@@ -293,6 +299,7 @@ struct CodexSubmission: Codable {
     var retryOf: String?
     var reroutedModel: String?
     var ownerResultCheck: CodexOwnerResultCheck? = nil
+    var networkDecisions: [CodexNetworkDecision]? = nil
     var validOwnerResultCheck: CodexOwnerResultCheck? {
         guard state == "completed", let turn = turn, let result = result, !result.isEmpty,
               let check = ownerResultCheck, check.turn == turn,
@@ -1246,6 +1253,19 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         let decisions = offered.compactMap { $0 as? String }.filter { ["accept", "decline", "cancel"].contains($0) && (!expanded || $0 != "accept") }
         return ["key": key, "method": method, "params": p, "decisions": networkOnly ? ["accept", "decline"] : decisions, "networkForTurn": networkOnly, "scopeExpansion": expanded && !networkOnly, "answering": answeredApprovals.contains(key)]
     }
+    private func saveNetworkDecision(key: String, id: Any, params: [String: Any], allow: Bool) -> Bool {
+        guard let submission = activeSubmission, let thread = threadID, let turn = turnID,
+              let wireID = try? JSONSerialization.data(withJSONObject: id, options: .fragmentsAllowed),
+              let record = ledger.submissions.first(where: { $0.id == submission && $0.thread == thread && $0.turn == turn }),
+              !(record.networkDecisions ?? []).contains(where: { $0.key == key }) else {
+            if allow { notice("The approval could not be bound to this delivery. Check the original turn.") }
+            return false
+        }
+        let receipt = CodexNetworkDecision(key: key, request: String(decoding: wireID, as: UTF8.self),
+            item: params["itemId"] as? String, reason: params["reason"] as? String,
+            thread: thread, turn: turn, allowed: allow, decidedAt: Date().timeIntervalSince1970)
+        return changeSubmission(submission) { $0.networkDecisions = ($0.networkDecisions ?? []) + [receipt] }
+    }
     func answer(_ value: [String: Any]) {
         guard connected, !uncertain, activeSubmission != nil, let key = value["key"] as? String,
               !answeredApprovals.contains(key), let request = approvals[key],
@@ -1262,7 +1282,12 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
             })
         } else if method == "item/permissions/requestApproval" {
             let allow = value["decision"] as? String == "accept"
-            if allow, approvalPayload(key, request)["networkForTurn"] as? Bool != true { return }
+            let networkOnly = approvalPayload(key, request)["networkForTurn"] as? Bool == true
+            if allow && !networkOnly { return }
+            if networkOnly {
+                let saved = saveNetworkDecision(key: key, id: id, params: params, allow: allow)
+                if allow && !saved { return }
+            }
             result = ["permissions": allow ? ["network": ["enabled": true]] : [:], "scope": "turn"]
         } else {
             let decision = value["decision"] as? String ?? (value["accept"] as? Bool == true ? "accept" : "decline")
@@ -2005,18 +2030,25 @@ extension NativeCodex {
 // Display state is a projection of public service events, never a second
 // execution engine. Official saved history remains the source after reconnect.
 extension NativeCodex {
-    func rememberDisplayItem(_ raw: [String: Any], turnID: String? = nil) {
+    func rememberDisplayItem(_ raw: [String: Any], turnID: String? = nil, observedCommandStart: Double? = nil) {
         guard let id = raw["id"] as? String, let type = raw["type"] as? String else { return }
         var item = raw
         if type == "reasoning" { item = ["id": id, "type": type, "summary": raw["summary"] ?? []] }
         if type == "hookPrompt" { return }
         if let turn = turnID ?? displayItems[id]?["twosTurnId"] as? String { item["twosTurnId"] = turn }
+        let sameTurn = turnID != nil && displayItems[id]?["twosTurnId"] as? String == turnID
+        item["twosCommandStart"] = type == "commandExecution"
+            ? (sameTurn ? displayItems[id]?["twosCommandStart"] as? Double : nil) ?? observedCommandStart : nil
         if displayItems[id] == nil { displayOrder.append(id) }
         displayItems[id] = item
         if displayOrder.count > 400 { displayItems.removeValue(forKey: displayOrder.removeFirst()) }
     }
     func rememberDisplayEvent(_ method: String, _ p: [String: Any]) {
-        if let item = p["item"] as? [String: Any] { rememberDisplayItem(item, turnID: p["turnId"] as? String); return }
+        if let item = p["item"] as? [String: Any] {
+            rememberDisplayItem(item, turnID: p["turnId"] as? String,
+                observedCommandStart: method == "item/started" ? Date().timeIntervalSince1970 : nil)
+            return
+        }
         let id = p["itemId"] as? String ?? ""
         if method == "turn/plan/updated" || method == "turn/diff/updated" {
             let turn = p["turnId"] as? String ?? ""

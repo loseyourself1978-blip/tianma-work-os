@@ -48,6 +48,8 @@ const messages = {
   unsent: ['Not sent', '未发送'],
   failed: ['Execution failed', '执行失败'],
   rejected: ['Request declined', '请求被拒绝'],
+  approved: ['Approved', '已允许'],
+  declined: ['Declined', '已拒绝'],
   stopUnconfirmed: [
     'Dispatch is stopped. The last operation has no terminal receipt. Reconcile the saved operation.',
     '后续派发已禁止。最后一次操作尚无终态回执，请核对原操作。'
@@ -418,7 +420,7 @@ function inspection(r){
     if(observed.length){
       aside.append(node('h3',tr('Observed activity','已观察到的活动')));
       const list=node('ul');
-      const names={generation:tr('Generating a reply','正在生成回复'),plan:tr('Plan update','计划更新'),agentMessage:tr('Progress update','进度说明'),commandExecution:tr('Command','执行命令'),fileChange:tr('File change','文件改动'),mcpToolCall:tr('Tool call','工具调用'),webSearch:tr('Search','搜索')};
+      const names={generation:tr('Generating a reply','正在生成回复'),plan:tr('Plan update','计划更新'),agentMessage:tr('Progress update','进度说明'),commandExecution:tr('Command','执行命令'),networkPermissionDecision:tr('Internet permission for this turn','本轮联网授权'),fileChange:tr('File change','文件改动'),mcpToolCall:tr('Tool call','工具调用'),webSearch:tr('Search','搜索')};
       for(const item of observed)list.append(node('li',[names[item.kind]||item.kind,message(item.status),item.text].filter(Boolean).join(' · ')));
       aside.append(list)
     }

@@ -713,7 +713,7 @@ extension TeamRun {
       c.revisions.append(v)
       c.mismatchedRevision = nil
       let receipts = TeamActivity.reviewReceipts(a.activity)
-      let scope = receipts.isEmpty ? "" : "\nObserved local commands for this build:\n" + receipts
+      let scope = receipts.isEmpty ? "" : "\nPlatform receipts from this build (permission decisions and observed commands):\n" + receipts
       c.queue.append(job("review", plan.reviewer, "Review this frozen revision." + scope, digest))
     case "verify":
       guard let plan = c.plans.last, let revision = c.revisions.last, !c.stoppedByUser,
@@ -727,7 +727,9 @@ extension TeamRun {
         break
       }
       guard let check = a.activity else { throw TeamError.invalidReply }
-      let observations = TeamActivity.reviewReceipts(check)
+      let build = attempts.first(where: { $0.id == revision.attempt && $0.assignment?.round == revision.round })
+      let buildPermissions = (build?.activity ?? []).filter { $0.kind == "networkPermissionDecision" }
+      let observations = TeamActivity.reviewReceipts(buildPermissions + check)
       c.issue = nil
       c.queue.append(job("review", plan.reviewer, "Review the original frozen revision again with the local verification reply and tool receipts. Prior review " + original + ". Command records: " + observations, revision.digest))
     case "review":

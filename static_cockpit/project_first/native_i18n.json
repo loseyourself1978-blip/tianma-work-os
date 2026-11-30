@@ -499,6 +499,10 @@
     "en-US": "Website message",
     "zh-CN": "网站消息"
   },
+  "The approval could not be bound to this delivery. Check the original turn.": {
+    "en-US": "The approval could not be bound to this delivery. Check the original turn.",
+    "zh-CN": "无法将本次授权关联到当前派发。请核对原轮次。"
+  },
   "The draft could not be saved. Keep this window open and copy it before quitting.": {
     "en-US": "The draft could not be saved. Keep this window open and copy it before quitting.",
     "zh-CN": "草稿未能保存。请保持窗口打开，退出前先复制草稿。"

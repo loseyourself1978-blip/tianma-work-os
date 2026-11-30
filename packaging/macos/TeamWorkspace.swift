@@ -1128,9 +1128,32 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       default: return nil
       }
       return TeamActivity(key: id, kind: kind, status: status, text: kind == "commandExecution" ? body : String(body.prefix(1400)),
-                          exitCode: kind == "commandExecution" ? item["exitCode"] as? Int : nil)
+                          exitCode: kind == "commandExecution" ? item["exitCode"] as? Int : nil,
+                          commandStartObservedAt: kind == "commandExecution" ? item["twosCommandStart"] as? Double : nil)
     }
-    recordActivity(rows, for: a)
+    let decisions = (record.networkDecisions ?? []).compactMap { decision -> TeamActivity? in
+      guard decision.thread == record.thread, decision.turn == turn else { return nil }
+      let fields: [String: Any] = [
+        "source": "TWOS native approval control", "method": "item/permissions/requestApproval",
+        "tool": "request_permissions", "requested": ["network": ["enabled": true]], "scope": "turn",
+        "localDecision": decision.allowed ? "approved" : "declined", "decidedAtUnixSeconds": decision.decidedAt,
+        "reason": decision.reason as Any? ?? NSNull(), "rpcID": decision.request, "item": decision.item as Any? ?? NSNull(),
+        "submission": record.id, "thread": decision.thread, "turn": turn
+      ]
+      guard let bytes = try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes]) else { return nil }
+      return TeamActivity(key: decision.key, kind: "networkPermissionDecision", status: decision.allowed ? "approved" : "declined",
+                          text: String(decoding: bytes, as: UTF8.self))
+    }
+    // After a reconnect the official history may omit earlier live events.
+    // Keep receipts already observed for this same attempt.
+    var merged = (a.activity ?? []).filter { $0.kind == "commandExecution" || $0.kind == "networkPermissionDecision" }
+    for var row in decisions + rows {
+      if let index = merged.firstIndex(where: { $0.key == row.key && $0.kind == row.kind }) {
+        if row.commandStartObservedAt == nil { row.commandStartObservedAt = merged[index].commandStartObservedAt }
+        merged[index] = row
+      } else { merged.append(row) }
+    }
+    recordActivity(merged, for: a)
   }
   private func pollCodex(_ a: TeamAttempt) {
     if let g = usageGeneration, g != codex.transportGeneration {

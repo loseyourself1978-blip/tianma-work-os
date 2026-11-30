@@ -330,10 +330,14 @@ let buildStep=verified.conversation!.queue.first!
 precondition(!verified.conversation!.permitsLocalCommands(buildStep,members:verified.members))
 verified.conversation!.allowLocalChecks=true
 precondition(verified.conversation!.permitsLocalCommands(buildStep,members:verified.members))
-try deliver(&verified,["text":"Created","files":["brief.md":"Engineering check"]])
+let producing=try verified.begin(verified.prompt())
+let netDecision=TeamActivity(key:"local-net",kind:"networkPermissionDecision",status:"approved",text:"decision from local control")
+verified.attempts[verified.attempts.count-1].activity=[netDecision]
+try verified.receive(id:producing.id,text:#"{"text":"Created","files":{"brief.md":"Engineering check"}}"#,actual:"B",source:"fixture",thread:"build",turn:"producing-turn")
 let frozen=verified.conversation!.revisions.last!
 let reviewPrompt=try verified.prompt()
 precondition(reviewPrompt.contains("single fenced json code block"))
+precondition(reviewPrompt.contains("[local-net] approved") && reviewPrompt.contains("decision from local control"))
 let renderedReview = #"{“digest”:“revision”,“verdict”:“approve”,“text”:“Keep (“C”, 17) and add (“D”, 5). The result is 43.",“blocking”:[],“suggestions”:["Recheck offline."]}"#
 let decodedReview=try TeamFiles.decodeWebContent([String:TeamJSON].self,renderedReview,reviewProse:true)
 precondition(decodedReview["verdict"]?.string=="approve" && decodedReview["text"]?.string=="Keep (“C”, 17) and add (“D”, 5). The result is 43.")
@@ -362,6 +366,7 @@ try verified.receive(id:check.id,text:#"{"text":"Local smoke check passed."}"#,a
 precondition(verified.conversation!.queue.map(\.kind)==["review"] && verified.next=="Reviewer")
 let reviewWithReceipts=try verified.prompt()
 precondition(reviewWithReceipts.contains("exit 0") && reviewWithReceipts.contains("localVerification"))
+precondition(reviewWithReceipts.contains("[local-net] approved"))
 for i in 1...19 { precondition(reviewWithReceipts.contains("[receipt-\(i)]") && reviewWithReceipts.contains("command-\(i)") && reviewWithReceipts.contains("result-\(i)")) }
 precondition(reviewWithReceipts.contains("[receipt-2] failed · exit 1") && TeamActivity.reviewReceipts(commandSequence).utf8.count < 28000)
 try deliver(&verified,missingEvidence)

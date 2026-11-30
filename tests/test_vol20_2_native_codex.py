@@ -310,7 +310,7 @@ func approvalRequest(_ requestID: Int, turn: String = "parity-turn", extra: [Str
     client.receive(try! JSONSerialization.data(withJSONObject:["id":requestID,"method":"item/commandExecution/requestApproval","params":params])+Data([10]))
 }
 func networkItem(_ rid: Int, _ permissions: [String:Any]) -> String {
-    let params:[String:Any]=["threadId":id,"turnId":"parity-turn","itemId":"net","cwd":workspace.path,"permissions":permissions]
+    let params:[String:Any]=["threadId":id,"turnId":"parity-turn","itemId":"net","cwd":workspace.path,"permissions":permissions,"reason":"Read public registry metadata"]
     client.accept(["id":rid,"method":"item/permissions/requestApproval","params":params])
     return client.approvals.first{ $0.value["id"] as? Int == rid }!.key
 }
@@ -329,7 +329,23 @@ client.allowsNetworkRequest={_,_ in false}
 client.answer(["key":netKey,"decision":"accept"])
 precondition(!client.answeredApprovals.contains(netKey))
 client.allowsNetworkRequest={_,_ in true};client.answer(["key":netKey,"decision":"accept"])
+precondition(!client.answeredApprovals.contains(netKey),"cannot grant when the turn lacks a bound receipt")
+let networkDelivery=CodexSubmission(id:"parity-delivery",thread:id,directory:directory,text:"Network fixture",attachments:[],model:"model-a",effort:"low",mode:"send",createdAt:2,source:nil,message:nil,instructionHash:nil,state:"running",turn:"parity-turn")
+client.ledger.submissions.append(networkDelivery)
+client.answer(["key":netKey,"decision":"accept"]);client.answer(["key":netKey,"decision":"accept"])
 precondition(client.answeredApprovals.contains(netKey))
+let savedDecision=client.ledger.submissions.last!.networkDecisions!
+precondition(savedDecision.count==1 && savedDecision[0].allowed && savedDecision[0].request=="870" && savedDecision[0].item=="net" && savedDecision[0].reason=="Read public registry metadata")
+let denialKey=networkItem(872,net);client.answer(["key":denialKey,"decision":"decline"])
+event("serverRequest/resolved",["threadId":id,"requestId":872])
+let savedNetwork=NativeCodex(resources:resources,preferences:root.appendingPathComponent("parity-requests"),translate:{$0})
+precondition(savedNetwork.approvals.isEmpty && savedNetwork.activeSubmission==nil && savedNetwork.requestID==0)
+precondition(savedNetwork.ledger.submissions.last!.networkDecisions!.map(\.allowed)==[true,false])
+let cmd:[String:Any]=["id":"time-probe","type":"commandExecution","twosCommandStart":-100]
+client.rememberDisplayEvent("item/started",["turnId":"parity-turn","item":cmd])
+let observedCommandStart=client.displayItems["time-probe"]!["twosCommandStart"] as! Double
+client.rememberDisplayEvent("item/completed",["turnId":"parity-turn","item":cmd])
+precondition(observedCommandStart>=savedDecision[0].decidedAt && client.displayItems["time-probe"]!["twosCommandStart"] as? Double==observedCommandStart)
 event("serverRequest/resolved",["threadId":id,"requestId":870])
 event("serverRequest/resolved",["threadId":id,"requestId":871])
 client.teamSession=false;client.allowsNetworkRequest=nil
