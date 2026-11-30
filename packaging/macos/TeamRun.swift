@@ -46,6 +46,24 @@ extension TeamMember {
 struct TeamActivity: Codable, Equatable {
   let key: String, kind: String, status: String, text: String
   var exitCode: Int?
+  // Include every recorded command from this attempt. Share the space between
+  // them so an early check cannot disappear behind later diagnostics.
+  static func reviewReceipts(_ activity: [TeamActivity]?) -> String {
+    let commands = (activity ?? []).filter { $0.kind == "commandExecution" }
+    guard !commands.isEmpty else { return "" }
+    let limit = 24000 / commands.count
+    return commands.map { row in
+      let code = row.exitCode.map { " · exit " + String($0) } ?? ""
+      var excerpt = row.text
+      if excerpt.utf8.count > limit {
+        let half = limit / 2
+        excerpt = String(decoding: excerpt.utf8.prefix(half), as: UTF8.self)
+          + "\n[… output excerpt …]\n"
+          + String(decoding: excerpt.utf8.suffix(half), as: UTF8.self)
+      }
+      return "[\(row.key)] \(row.status)\(code)\n" + excerpt
+    }.joined(separator: "\n")
+  }
   // Capture both ends of long checks: tool versions tend to precede the
   // assertions, while exit diagnostics and summaries are often at the end.
   static func commandReceipt(command: String, exitCode: Int?, output: String, directory: String) -> String {

@@ -353,11 +353,17 @@ precondition(noCommand.conversation!.issue=="noCommandEvidence" && noCommand.con
 let receiptText=TeamActivity.commandReceipt(command:"python3 --version",exitCode:0,output:"Python version start\n"+String(repeating:"x",count:5000)+"\nexpected total 42",directory:"/private/staged")
 precondition(receiptText.contains("Python version start") && receiptText.contains("characters omitted") && receiptText.hasSuffix("expected total 42"))
 let check=try verified.begin(verified.prompt())
-verified.attempts[verified.attempts.count-1].activity=[TeamActivity(key:"test",kind:"commandExecution",status:"completed",text:"exit 0")]
+let commandSequence=(1...19).map { i in
+  TeamActivity(key:"receipt-\(i)",kind:"commandExecution",status:i==2 ? "failed":"completed",
+               text:"command-\(i)\n"+String(repeating:"x",count:3600)+"\nresult-\(i)",exitCode:i==2 ? 1:0)
+}
+verified.attempts[verified.attempts.count-1].activity=commandSequence
 try verified.receive(id:check.id,text:#"{"text":"Local smoke check passed."}"#,actual:"B",source:"fixture",thread:"verification",turn:"turn")
 precondition(verified.conversation!.queue.map(\.kind)==["review"] && verified.next=="Reviewer")
 let reviewWithReceipts=try verified.prompt()
 precondition(reviewWithReceipts.contains("exit 0") && reviewWithReceipts.contains("localVerification"))
+for i in 1...19 { precondition(reviewWithReceipts.contains("[receipt-\(i)]") && reviewWithReceipts.contains("command-\(i)") && reviewWithReceipts.contains("result-\(i)")) }
+precondition(reviewWithReceipts.contains("[receipt-2] failed · exit 1") && TeamActivity.reviewReceipts(commandSequence).utf8.count < 28000)
 try deliver(&verified,missingEvidence)
 precondition(verified.state=="paused" && verified.conversation!.queue.isEmpty && verified.conversation!.revisions.count==1)
 // Old paused rooms have the raw applied review and verification attempts.

@@ -712,8 +712,8 @@ extension TeamRun {
         time: answer.time, files: files, digest: digest, originalPaths: originalPaths)
       c.revisions.append(v)
       c.mismatchedRevision = nil
-      let receipts = (a.activity ?? []).filter { $0.kind == "commandExecution" }.suffix(6)
-      let scope = receipts.isEmpty ? "" : "\nObserved local commands for this build:\n" + receipts.map(\.text).joined(separator: "\n")
+      let receipts = TeamActivity.reviewReceipts(a.activity)
+      let scope = receipts.isEmpty ? "" : "\nObserved local commands for this build:\n" + receipts
       c.queue.append(job("review", plan.reviewer, "Review this frozen revision." + scope, digest))
     case "verify":
       guard let plan = c.plans.last, let revision = c.revisions.last, !c.stoppedByUser,
@@ -727,9 +727,9 @@ extension TeamRun {
         break
       }
       guard let check = a.activity else { throw TeamError.invalidReply }
-      let observations = check.filter { $0.kind == "commandExecution" }.suffix(12).map { $0.status + " " + $0.text }
+      let observations = TeamActivity.reviewReceipts(check)
       c.issue = nil
-      c.queue.append(job("review", plan.reviewer, "Review the original frozen revision again with the local verification reply and tool receipts. Prior review " + original + ". Command records: " + observations.joined(separator: "\n"), revision.digest))
+      c.queue.append(job("review", plan.reviewer, "Review the original frozen revision again with the local verification reply and tool receipts. Prior review " + original + ". Command records: " + observations, revision.digest))
     case "review":
       guard var v = c.revisions.last, let plan = c.plans.last, step.frozen == v.digest,
         data["digest"]?.string == v.digest, plan.round == step.round, plan.reviewer == member.role,
