@@ -559,7 +559,8 @@ Task { @MainActor in
       _ = try await provider.evaluateJavaScript(setup)
     }
     let rereadIncomplete = ["invalidReply", "growingRenderedReply"].contains(scenario)
-    if rereadIncomplete || scenario == "lateReply" {
+    let growingFragments = scenario == "growingFragments"
+    if rereadIncomplete || scenario == "lateReply" || growingFragments {
       let script = """
         const send=document.querySelector('[data-testid=send-button]'), original=send.onclick;
         send.onclick=function(){
@@ -568,6 +569,13 @@ Task { @MainActor in
           if(\(scenario == "growingRenderedReply"))a.removeAttribute('data-message-id');
           window.fullFixtureAnswer=a.textContent;
           a.textContent=a.textContent.slice(0,-2);
+          if(\(growingFragments)){
+            const full=window.fullFixtureAnswer;
+            a.textContent=full.slice(0,8);
+            setTimeout(()=>{a.textContent=full.slice(0,16)},6000);
+            setTimeout(()=>{a.textContent=full.slice(0,-2)},12000);
+            setTimeout(()=>{a.textContent=full},18000);
+          }
         };
         true
         """
@@ -602,7 +610,7 @@ Task { @MainActor in
       print("PASS provider-rejected echo never confirmed; original draft matched and explicitly submitted once after service recovery")
       team.shutdown();exit(0)
     }
-    if rereadIncomplete || scenario == "lateReply" {
+    if rereadIncomplete || scenario == "lateReply" || growingFragments {
       try await waitUntil(provider,"deliveries===1 && Boolean(window.fullFixtureAnswer)")
       if rereadIncomplete {
         try await waitUntil(team.web,"room.state==='blocked' && !!room.unappliedReply && room.answers.length===0 && document.querySelector('#feed').innerText.includes('not applied')")
@@ -610,7 +618,9 @@ Task { @MainActor in
         try await waitUntil(team.web,"room.channelNotice==='replyStillIncomplete'")
         try await waitUntil(provider,"deliveries===1")
       }
-      _ = try await provider.evaluateJavaScript("document.querySelector('[data-message-author-role=assistant]').textContent=window.fullFixtureAnswer;true")
+      if !growingFragments {
+        _ = try await provider.evaluateJavaScript("document.querySelector('[data-message-author-role=assistant]').textContent=window.fullFixtureAnswer;true")
+      }
       if scenario == "growingRenderedReply" {
         // A loaded provider shell can lack the original messages until its conversation view hydrates.
         _ = try await provider.evaluateJavaScript("""
@@ -620,10 +630,11 @@ Task { @MainActor in
           """)
       }
       if rereadIncomplete { try await press("Read original answer") }
-      try await waitUntil(team.web,"room.answers.length===1 && room.attempts.length===1 && room.state==='completed'")
+      try await waitUntil(team.web,"room.answers.length===1 && room.attempts.length===1 && room.state==='completed'",timeout:30)
       try await waitUntil(provider,"deliveries===1")
       let saved=try TeamWorkspace.readRecord(roomID,from:dir)
-      precondition(scenario=="lateReply" || saved.attempts[0].originalIncompleteReply != nil)
+      precondition(!rereadIncomplete || saved.attempts[0].originalIncompleteReply != nil)
+      if growingFragments { precondition(saved.attempts[0].originalIncompleteReply == nil) }
       if scenario == "growingRenderedReply" {
         precondition(saved.attempts[0].originalIncompleteTurn?.hasPrefix("rendered-turn-v2:") == true)
         precondition(saved.attempts[0].turn != saved.attempts[0].originalIncompleteTurn)

@@ -379,6 +379,38 @@ restored.conversation!.stoppedByUser=true
 precondition(!TeamConversation.authorizesNewRound("Do not continue") && !TeamConversation.authorizesNewRound("为什么不继续") && !TeamConversation.authorizesNewRound("不要继续"))
 try submit(&restored,"Why did you stop?");try deliver(&restored,plan)
 precondition(restored.conversation!.queue.isEmpty && restored.conversation!.stoppedByUser)
+let proposal=restored.planAwaitingContinuation!.id
+var confirmed=try JSONDecoder().decode(TeamRun.self,from:TeamFiles.bytes(restored))
+let originalAnswers=confirmed.conversation!.answers.map(\.time)
+precondition((try? confirmed.confirmStoppedPlan("stale"))==nil)
+try confirmed.confirmStoppedPlan(proposal)
+precondition(confirmed.conversation!.plans.last?.ownerConfirmedAttempt==proposal)
+precondition(confirmed.conversation!.answers.map(\.time)==originalAnswers && confirmed.attempts.count==restored.attempts.count)
+precondition(confirmed.conversation!.queue.map(\.kind)==["build"] && (try? confirmed.confirmStoppedPlan(proposal))==nil)
+let quote="请 Owner 确认：是否授权 Kai 联网？收到明确授权后恢复执行。"
+precondition(TeamConversation.authorizesNewRound(quote+"\n授权，已联网",pendingQuestion:"前文。"+quote))
+precondition(!TeamConversation.authorizesNewRound(quote+"\n授权，已联网",pendingQuestion:"其他问题"))
+precondition(!TeamConversation.authorizesNewRound("网络没有禁用，如果遇到禁用可以直接发出授权提示"))
+precondition(!TeamConversation.authorizesNewRound("怎么停止了，继续吗？"))
+precondition(!TeamConversation.authorizesNewRound("继续等我通知") && !TeamConversation.authorizesNewRound("Continue waiting for approval"))
+var stopQuestion=restored
+try submit(&stopQuestion,"怎么停止了，继续")
+precondition(!stopQuestion.conversation!.stoppedByUser && stopQuestion.conversation!.issue==nil)
+let resumedPrompt=try stopQuestion.prompt()
+precondition(!resumedPrompt.contains(#""stoppedByUser":true"#))
+try deliver(&stopQuestion,plan)
+precondition(stopQuestion.conversation!.queue.map(\.kind)==["build"])
+var ordered=room()
+try submit(&ordered,"为什么停止了",["Builder","Reviewer"])
+let earlier=ordered.conversation!.inputs.last!.id
+try submit(&ordered,"继续")
+let later=ordered.conversation!.inputs.last!.id
+try deliver(&ordered,["text":"Ask the coordinator","requestPlan":true])
+try deliver(&ordered,["text":"Request received","requestPlan":true])
+precondition(ordered.conversation!.queue.map(\.message)==[earlier,later])
+try deliver(&ordered,["mode":"answer","text":"Status only."])
+try deliver(&ordered,plan)
+precondition(ordered.conversation!.queue.map(\.message)==[later] && ordered.next=="Builder")
 try submit(&restored,"Please resume and add an appendix");try deliver(&restored,plan)
 precondition(!restored.conversation!.stoppedByUser && restored.next=="Builder")
 // A change between addressing a message and sending cannot redirect it to a replacement.

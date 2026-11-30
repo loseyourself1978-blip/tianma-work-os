@@ -402,6 +402,14 @@ function notice(){
   }
   if(room?.reason==='decision' && !room.reviewNeedingFileEvidence){
     target.hidden=false;
+    if(room.planAwaitingContinuation){
+      const step=room.planAwaitingContinuation;
+      target.append(el('span',tr('The team saved this plan while work was stopped.','工作停止期间，团队已保存这份计划。')),
+        actionLink(tr('Read the plan','查看计划'),()=>chooseTab('activity',step)),
+        btn(tr('Resume with this plan','按这份计划继续'),()=>post('confirmStoppedPlan',{step})));
+      if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
+      return;
+    }
     if(room.displayState==='reviewIdentityPending'){
       target.append(el('span',tr('TWOS could not verify that the builder and reviewer used different models. You can inspect the review and files or continue working in this chat.','TWOS 尚未核实制作和审核是否使用了不同模型。你可以查看审核意见和成果，也可以在本群继续工作。')));
       if(room.remainingLocalCheck)target.append(btn(tr('Check delivered files locally and request a new review','运行本机验证并重新审核'),()=>post('verifyRemainingEvidence',{step:room.remainingLocalCheck})));

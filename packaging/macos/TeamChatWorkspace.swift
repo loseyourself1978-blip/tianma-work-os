@@ -365,6 +365,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           "pending": r.pending?.id ?? "", "timedOutBuild": r.timedOutBuild?.id ?? "",
           "completedBuild": r.timedOutBuild?.state == "completed",
           "unappliedReply": r.unappliedWebReply?.id ?? "",
+          "planAwaitingContinuation": r.planAwaitingContinuation?.id ?? "",
           "reviewNeedingFileEvidence": r.reviewNeedingFileEvidence?.id ?? "",
           "remainingLocalCheck": r.pending == nil && r.stopRequested != true && r.reason == "decision" && r.state == "paused" &&
             c?.localVerificationJob(members: r.members, attempts: r.attempts, includeIdentityPending: true) != nil ? c?.revisions.last?.reviewAttempt ?? "" : "",
@@ -536,6 +537,9 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
         }
       case "rereadRoomReply": try s.rereadRoomReply(args["step"] as? String ?? "")
       case "retryInvalidReply": try s.retryInvalidReply(args["step"] as? String ?? "")
+      case "confirmStoppedPlan":
+        try s.changeRoom { try $0.confirmStoppedPlan(args["step"] as? String ?? "") }
+        s.startRoomTimer()
       case "localChecks":
         guard let enabled = args["enabled"] as? Bool else { throw TeamError.invalidInput }
         try s.changeRoom { r in

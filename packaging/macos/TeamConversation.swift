@@ -64,6 +64,7 @@ struct TeamOutputBinding: Codable {
 struct TeamChatPlan: Codable {
   let round: String, requirements: [String], builder: String, reviewer: String
   var requiresLocalExecution: Bool?
+  var ownerConfirmedAttempt: String?
 }
 struct TeamConversation: Codable {
   var language = "auto", draft = TeamDraft()
@@ -109,12 +110,37 @@ struct TeamConversation: Codable {
   static func displayName(_ slot: String) -> String {
     slots.firstIndex(of: slot).map { portraits[$0].capitalized } ?? slot
   }
-  static func authorizesNewRound(_ input: String) -> Bool {
+  static func authorizesNewRound(_ input: String, pendingQuestion: String? = nil) -> Bool {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    // An owner may quote the pending question before answering it. The quote
+    // must belong to this room; only the separate affirmative reply counts.
+    if let pending = pendingQuestion?.lowercased(), let newline = text.lastIndex(of: "\n") {
+      let quote = text[..<newline].trimmingCharacters(in: .whitespacesAndNewlines)
+      let answer = text[text.index(after: newline)...].trimmingCharacters(in: .whitespacesAndNewlines)
+      if !quote.isEmpty, pending.hasSuffix(quote),
+         quote.range(of: #"恢复执行|继续执行|resume (?:the )?work"#, options: .regularExpression) != nil,
+         ["同意", "授权", "授权，已联网", "同意继续", "yes, resume", "approved, continue"].contains(answer) {
+        return true
+      }
+    }
+    if text.range(of: #"^(?:(?:怎么|为什么)(?:又|老是)?(?:停了|停止了|暂停了)|why (?:did (?:you|it) stop|has it stopped))\s*[，,？?。.!！]\s*(?:请)?(?:继续(?:执行|推进|工作)?|(?:please )?(?:resume|continue))[。.!！]?$"#, options: .regularExpression) != nil {
+      return true
+    }
     guard !text.isEmpty, !text.contains("?"), !text.contains("？") else { return false }
+    if text.range(of: #"^(?:请\s*)?继续\s*(?:等|暂停|停止|保持暂停|吗|么)|^(?:please\s+)?continue\s+(?:waiting|to wait|holding|to hold|only after|only if)\b"#, options: .regularExpression) != nil {
+      return false
+    }
     let pattern =
       #"^(?:请(?:你|团队)?\s*|麻烦(?:你)?\s*)?(?:继续|重新开始|修改|新增|增加|生成|创建|制作|开始执行)|^(?:please\s+)?(?:resume|continue|restart|create|build|revise|update|add|write|generate)\b"#
     return text.range(of: pattern, options: .regularExpression) != nil
+  }
+  func ownerRequestsResume(_ step: TeamAssignment) -> Bool {
+    guard step.kind == "coordinate", let m = inputs.first(where: { $0.id == step.message }),
+          m.senderLabel == "Owner" else { return false }
+    let pendingQuestion = answers.last.flatMap {
+      $0.member.role == coordinator && $0.assignment.kind == "coordinate" && $0.text == issue ? $0.text : nil
+    }
+    return Self.authorizesNewRound(m.text, pendingQuestion: pendingQuestion)
   }
   static func checkedRoster(_ members: [TeamMember]) throws {
     let ids = members.map(\.role)
@@ -518,12 +544,16 @@ extension TeamRun {
     return a
   }
   mutating func selectNextChatStep() {
-    guard let c = conversation, pending == nil else { return }
+    guard var c = conversation, pending == nil else { return }
     if let s = c.queue.first {
       guard members.contains(where: { $0.role == s.member }) else {
         state = "paused"
         reason = "memberUnavailable"
         return
+      }
+      if c.stoppedByUser, stopRequested != true, c.ownerRequestsResume(s) {
+        c.stoppedByUser = false
+        if c.issue == "confirmContinuation" { c.issue = nil }
       }
       next = s.member
       state = "running"
@@ -544,6 +574,37 @@ extension TeamRun {
       reason = ""
     }
     conversation = c
+  }
+  var planAwaitingContinuation: TeamAttempt? {
+    guard state == "paused", reason == "decision", stopRequested != true, pending == nil,
+          let c = conversation, c.stoppedByUser, c.issue == "confirmContinuation",
+          c.queue.isEmpty, c.held.isEmpty, let a = attempts.last, a.state == "completed",
+          let step = a.assignment, step.kind == "coordinate", step.round == c.round,
+          let input = c.inputs.last, input.id == step.message, input.members == members,
+          c.answers.last?.attemptID == a.id, let text = a.replyText,
+          a.resultHash == NativeCodex.digest(Data(text.utf8)),
+          let data = try? TeamFiles.decodeWebContent([String: TeamJSON].self, text),
+          data["mode"]?.string == "plan" else { return nil }
+    return a
+  }
+
+  mutating func confirmStoppedPlan(_ id: String) throws {
+    guard let a = planAwaitingContinuation, a.id == id, let text = a.replyText,
+          var c = conversation else { throw TeamError.wrongVersion }
+    let originalAnswers = c.answers
+    c.answers.removeLast()
+    c.stoppedByUser = false
+    var resumed = self
+    resumed.conversation = c
+    // Apply exactly the stored plan through the normal roster and scope checks.
+    // Preserve the original answer timestamp and transport receipt.
+    try resumed.receiveChat(a, text)
+    guard var applied = resumed.conversation, let i = applied.plans.indices.last,
+          applied.round != c.round, applied.queue.contains(where: { $0.kind == "build" }) else { throw TeamError.wrongVersion }
+    applied.answers = originalAnswers
+    applied.plans[i].ownerConfirmedAttempt = id
+    resumed.conversation = applied
+    self = resumed
   }
   mutating func receiveChat(_ a: TeamAttempt, _ text: String) throws {
     guard var c = conversation, let step = a.assignment, let member = a.memberSnapshot,
@@ -573,8 +634,7 @@ extension TeamRun {
       }
       if mode == "plan" {
         if c.stoppedByUser {
-          let request = c.inputs.last(where: { $0.id == step.message })?.text.lowercased() ?? ""
-          guard TeamConversation.authorizesNewRound(request) else {
+          guard c.ownerRequestsResume(step) else {
             c.issue = "confirmContinuation"
             break
           }
@@ -624,7 +684,11 @@ extension TeamRun {
           $0.assignment.message == step.message && $0.assignment.kind == "coordinate"
         })
       {
-        c.queue.append(job("coordinate", c.coordinator, body))
+        // An addressed reply can finish after a newer Owner input has arrived.
+        // Keep the resulting coordination in the originating input's order.
+        let laterInputs = Set(c.inputs.drop { $0.id != step.message }.dropFirst().map(\.id))
+        let index = c.queue.firstIndex { laterInputs.contains($0.message) } ?? c.queue.endIndex
+        c.queue.insert(job("coordinate", c.coordinator, body), at: index)
       }
     case "build":
       guard var files = data["files"]?.stringMap, let plan = c.plans.last, plan.round == step.round,

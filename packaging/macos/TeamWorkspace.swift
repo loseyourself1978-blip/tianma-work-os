@@ -80,7 +80,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   private var draftPreparationID: UUID?
   private static let draftPreparationGrace: TimeInterval = 45
   private var observingWeb: String?
-  private var incompleteReply: (attempt: String, since: Date)?
+  private var incompleteReply: (attempt: String, text: String, lastChange: Date)?
   private var lastPayload: Data?
   private var observationDeadline: Date?, terminationObserver: NSObjectProtocol?
 
@@ -1588,6 +1588,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         self.startRoomTimer()
       }
       if response["teamGenerating"] as? Bool == true {
+        if self.incompleteReply?.attempt == id { self.incompleteReply = nil }
         self.recordActivity(
           [TeamActivity(key: id, kind: "generation", status: "running", text: "")], for: a)
       }
@@ -1609,8 +1610,10 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         // Keep observing the bound operation briefly. This path never clicks Send.
         if self.managed, self.run?.state == "running", self.run?.stopRequested != true,
            text.utf8.count <= 180000, (try? TeamFiles.decodeWebContent([String: TeamJSON].self, text, reviewProse: a.assignment?.kind == "review")) == nil {
-          if self.incompleteReply?.attempt != a.id { self.incompleteReply = (a.id, Date()) }
-          if let observed = self.incompleteReply, Date().timeIntervalSince(observed.since) < 10 {
+          if self.incompleteReply?.attempt != a.id || self.incompleteReply?.text != text {
+            self.incompleteReply = (a.id, text, Date())
+          }
+          if let observed = self.incompleteReply, Date().timeIntervalSince(observed.lastChange) < 10 {
             self.run!.attempts[i].state = "sent"
             self.notice = "readingOriginalReply"
             return
