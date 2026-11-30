@@ -563,7 +563,7 @@ return await (async () => {
  if(stableDraft<2)return {state:'draft',reason:'EXACT_DRAFT_NOT_CONFIRMED_NO_MESSAGE_SENT'};
  if(!targetCurrent() && !(await waitForTeamPicker()))return {state:"target_changed"};
  // Exact native-selected bytes only. File objects use the website's standard
- // file-input/change path, never a private upload endpoint or filename proxy.
+ // file input or labelled drop area. The visible attachment is verified below.
  if(request.files?.length){
   const files=request.files;
   if(files.length>8||files.reduce((n,f)=>n+f.size,0)>12000000)return {state:'unsupported',reason:'ATTACHMENT_LIMIT'};
@@ -574,24 +574,83 @@ return await (async () => {
   const chips=attachmentChips;
   if(!previous){
    if(chips().length)return {state:'draft_conflict',reason:'EXISTING_WEBSITE_ATTACHMENTS_PRESERVED'};
+   // Claude's file picker is a portal. Only use the dialog opened from
+   // this exact composer during this operation; never search other dialogs.
+   let uploadDialog=null,dropArea=null;
+   const eligible=e=>!e.disabled&&!e.closest('[inert]')&&!e.parentElement?.closest('[aria-hidden=true]')&&
+    !e.webkitdirectory&&!e.hasAttribute('directory')&&(files.length===1||e.multiple)&&files.every(f=>{
+     const accept=e.accept.toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
+     return !accept.length||accept.includes('*/*')||accept.some(a=>a===f.mime||a==='.'+f.name.split('.').at(-1).toLowerCase()||(a.endsWith('/*')&&f.mime.startsWith(a.slice(0,-1))));
+    });
    const uploadInputs=()=>{
-    const candidates=[...scope.querySelectorAll('input[type=file]')].filter(e=>!e.disabled&&!e.closest('[inert]')&&!e.parentElement?.closest('[aria-hidden=true]')&&!e.webkitdirectory&&!e.hasAttribute('directory')&&(files.length===1||e.multiple)&&files.every(f=>{
-    const accept=e.accept.toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
-    return !accept.length||accept.includes('*/*')||accept.some(a=>a===f.mime||a==='.'+f.name.split('.').at(-1).toLowerCase()||(a.endsWith('/*')&&f.mime.startsWith(a.slice(0,-1))));
-    }));
-    // Hidden file inputs can belong to a different composer or modal. Prefer
-    // one within this exact draft's bounded subtree; never pick the first of
-    // several equally eligible controls.
+    if(uploadDialog)return uploadDialog.isConnected?[...uploadDialog.querySelectorAll('input[type=file]')].filter(eligible):[];
+    const candidates=[...scope.querySelectorAll('input[type=file]')].filter(e=>!e.closest('[role=dialog],dialog')&&eligible(e));
     for(const root of composerScopes){
      const scoped=candidates.filter(e=>root.contains(e));
-     if(scoped.length)return scoped; // nearest actual draft subtree wins
+     if(scoped.length)return scoped;
     }
     return candidates;
    };
+   const uploadMenuName=/^(?:Upload or add files|上传或添加文件|上傳或新增檔案)$/i;
+   const draftUnchanged=()=>same()&&clean(location.href)===original&&input.isConnected&&normalize(value())===normalize(prompt);
+   const findVisible=(root,selector)=>[...root.querySelectorAll(selector)].filter(visible);
+   const named=(e,pattern)=>[e.getAttribute('aria-label'),e.innerText].some(v=>pattern.test((v||'').trim()));
+   async function waitForUnique(find){
+    const deadline=performance.now()+1500;
+    while(draftUnchanged()&&performance.now()<deadline){
+     const matches=find();
+     if(matches.length)return matches.length===1?matches[0]:null;
+     await new Promise(r=>setTimeout(r,50));
+    }
+    return null;
+   }
+   async function openClaudeUpload(){
+    const modalSelector='[role=dialog],dialog[open]';
+    const popups='[role=menu],'+modalSelector;
+    if(scoped||findVisible(document,popups).length||!targetCurrent()||!bindExactComposer())return;
+    const triggers=findVisible(scope,'button[aria-haspopup=menu]').filter(e=>inComposer(e)&&
+     named(e,/^(?:Add files, connectors, and more|添加文件、连接器及更多(?:内容)?|添加|新增)$/i));
+    if(triggers.length!==1)return;
+    const trigger=triggers[0];trigger.click();
+    const menu=await waitForUnique(()=>findVisible(document,'[role=menu]').filter(e=>
+     trigger.getAttribute('aria-controls')===e.id&&Boolean(e.id) ||
+     Boolean(trigger.id)&&e.getAttribute('aria-labelledby')===trigger.id));
+    if(!menu||!draftUnchanged())return;
+    const choices=findVisible(menu,'[role=menuitem]').filter(e=>named(e,uploadMenuName));
+    if(choices.length!==1)return;
+    choices[0].click();
+    const dialog=await waitForUnique(()=>findVisible(document,modalSelector).filter(e=>
+     findVisible(e,'h1,h2,h3,[role=heading]').some(h=>named(h,uploadMenuName))));
+    if(!dialog||!draftUnchanged())return;
+    const tabs=findVisible(dialog,'[role=tab]').filter(e=>named(e,/^(?:Upload|上传|上傳)$/i));
+    if(tabs.length!==1)return;
+    if(tabs[0].getAttribute('aria-selected')!=='true')tabs[0].click();
+    if(!draftUnchanged())return;
+    const choose=await waitForUnique(()=>findVisible(dialog,'button').filter(e=>named(e,/^(?:Choose files|选择文件|選擇檔案)$/i)));
+    if(!choose)return;
+    uploadDialog=dialog;
+    const group=choose.closest('[role=group]');
+    if(!group||!dialog.contains(group))return;
+    const ids=(group.getAttribute('aria-labelledby')||'').trim().split(/\s+/).filter(Boolean);
+    const label=group.getAttribute('aria-label')||ids.map(id=>document.getElementById(id)?.textContent||'').join(' ');
+    if(/^(?:Drag files or photos here|将文件或照片拖到此处|將檔案或照片拖放到這裡)$/i.test(label.trim()))dropArea=group;
+   }
    let inputs=uploadInputs();
+   if(!inputs.length&&provider==='Claude'){
+    await openClaudeUpload();
+    inputs=uploadInputs();
+   }
+   // A modal may make the original editor inert. Bind the open dialog to
+   // the verified, unchanged draft. After it closes, require the full
+   // provider/model/target check again before sending any message.
+   const inBoundDialog=()=>uploadDialog?.isConnected&&visible(uploadDialog)&&draftUnchanged()&&
+    Boolean(input.closest('[inert],[aria-hidden=true]'))&&
+    dom.teamConnection?.().state==='webComposer'&&!request.expectedActivity;
+   const useDrop=()=>dropArea?.isConnected&&visible(dropArea)&&uploadDialog?.contains(dropArea)&&
+    uploadDialog.querySelectorAll('input[type=file]').length===0;
    const controlDeadline=performance.now()+2500;let openedMenu=false;
-   while(inputs.length!==1&&performance.now()<controlDeadline){
-    if(!targetCurrent() && !(await waitForTeamPicker()))return {state:'target_changed'};
+   while(inputs.length!==1&&!useDrop()&&performance.now()<controlDeadline){
+    if(!inBoundDialog()&&!targetCurrent() && !(await waitForTeamPicker()))return {state:'target_changed'};
     // ChatGPT's supported Add files menu may mount its native file input
     // lazily on a new chat. Open only the verified local composer menu, never
     // the file-picker action, history, a connector or a private upload API.
@@ -600,10 +659,10 @@ return await (async () => {
      if(menus.length===1&&menus[0].getAttribute('aria-expanded')!=='true'){menus[0].click();openedMenu=true;}
     }
     await new Promise(r=>setTimeout(r,100));
-    if(!bindExactComposer())return {state:'draft',reason:'EXACT_DRAFT_NOT_CONFIRMED_NO_MESSAGE_SENT'};
+    if(!inBoundDialog()&&!bindExactComposer())return {state:'draft',reason:'EXACT_DRAFT_NOT_CONFIRMED_NO_MESSAGE_SENT'};
     inputs=uploadInputs();
    }
-   if(inputs.length!==1)return {state:'unsupported',reason:'EXACT_FILE_UPLOAD_CONTROL_UNAVAILABLE · eligible='+inputs.length+' · total='+scope.querySelectorAll('input[type=file]').length+' · UPLOAD_CONTROL_SHAPE '+JSON.stringify(uploadShape())};
+   if(inputs.length!==1&&!useDrop())return {state:'unsupported',reason:'EXACT_FILE_UPLOAD_CONTROL_UNAVAILABLE · eligible='+inputs.length+' · total='+scope.querySelectorAll('input[type=file]').length+' · UPLOAD_CONTROL_SHAPE '+JSON.stringify(uploadShape())};
    const transfer=new DataTransfer();
    for(const f of files){
     const bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0));
@@ -611,10 +670,18 @@ return await (async () => {
     if(bytes.length!==f.size||hash!==f.hash)return {state:'unsupported',reason:'ATTACHMENT_BYTES_CHANGED'};
     transfer.items.add(new File([bytes],f.name,{type:f.mime}));
    }
-   if(!targetCurrent() && !(await waitForTeamPicker()))return {state:'target_changed'};
-   if(!bindExactComposer()||!inputs[0].isConnected||uploadInputs().length!==1||uploadInputs()[0]!==inputs[0])return {state:'draft',reason:'UPLOAD_CONTROL_CHANGED_NO_MESSAGE_SENT'};
-   inputs[0].files=transfer.files;inputs[0].dispatchEvent(new Event('change',{bubbles:true}));
+   if(!inBoundDialog()&&!targetCurrent()&&!(await waitForTeamPicker()))return {state:'target_changed'};
+   if(!(uploadDialog?draftUnchanged():bindExactComposer()))return {state:'draft',reason:'UPLOAD_CONTROL_CHANGED_NO_MESSAGE_SENT'};
+   if(inputs.length===1&&inputs[0].isConnected&&uploadInputs().length===1&&uploadInputs()[0]===inputs[0]){
+    inputs[0].files=transfer.files;inputs[0].dispatchEvent(new Event('change',{bubbles:true}));
+   }else if(!inputs.length&&useDrop()){
+    dropArea.dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true}));
+   }else{return {state:'draft',reason:'UPLOAD_CONTROL_CHANGED_NO_MESSAGE_SENT'};}
    window.twosUploadReceipts.set(request.id,manifest);
+   const closeDeadline=performance.now()+3500;
+   while(uploadDialog?.isConnected&&visible(uploadDialog)&&draftUnchanged()&&performance.now()<closeDeadline)
+    await new Promise(r=>setTimeout(r,100));
+   if(uploadDialog?.isConnected&&visible(uploadDialog))return {state:'draft',reason:'UPLOAD_NOT_CONFIRMED_NO_MESSAGE_SENT'};
   }
   let uploaded=false;
   const uploadDeadline=performance.now()+20000;

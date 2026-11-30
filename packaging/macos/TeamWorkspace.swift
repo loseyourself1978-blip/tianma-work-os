@@ -1881,7 +1881,7 @@ extension TeamWorkspace {
   private var inspectableAttempt: TeamAttempt? {
     guard let r = run, r.state == "paused", r.stopRequested != true,
       let a = r.pending, let w = a.web,
-      (w.state == "draft" && w.mayHaveSent == false) || w.mayHaveSent == true,
+      w.hasRetainedDraft || w.mayHaveSent == true,
       w.message == a.id, w.binding == r.id, w.source == "team:" + r.id,
       let m = a.memberSnapshot, m.service == w.provider,
       r.members.contains(where: { $0.role == m.role && $0.service == m.service }),
@@ -1889,7 +1889,7 @@ extension TeamWorkspace {
     return a
   }
   private var retainedAttempt: TeamAttempt? {
-    guard let a = inspectableAttempt, a.web?.state == "draft", a.web?.mayHaveSent == false else { return nil }
+    guard let a = inspectableAttempt, a.web?.hasRetainedDraft == true else { return nil }
     return a
   }
 
@@ -2008,12 +2008,13 @@ extension TeamWorkspace {
       else if w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" { state = "webAccountChanged" }
       else if w.dispatchReason == "PROVISIONAL_USER_ECHO" { state = "provisionalEcho" }
       else if uncertain { state = "unconfirmed" }
+      else if w.needsAttachmentControl { state = "attachmentControlUnavailable" }
       else if w.dispatchReason == "EXACT_SEND_CONTROL_NOT_READY_NO_MESSAGE_SENT" { state = "sendControlUnavailable" }
       else { state = w.dispatchReason == "DRAFT_CHECK_TIMED_OUT_NO_MESSAGE_SENT" ? "draftPreparationDelayed" : "retainedDraft" }
       return ["confirmedSent":sent, "step":a.id, "member":a.role, "provider":w.provider, "retained":!uncertain,
               "sendControl":w.sendControlStatus ?? "",
               "checked":recoveryStep == a.id ? recoveryChecked : 0,
-              "uncertain":uncertain, "nextInstruction":nextInstructionAfterUnknown?.id ?? "", "state":state]
+              "requiresUpload":w.needsAttachmentControl, "uncertain":uncertain, "nextInstruction":nextInstructionAfterUnknown?.id ?? "", "state":state]
     }
     guard let t = recoveryTarget else { return [:] }
     let current = recoveryStep == t.step.id && checkedMember == t.member

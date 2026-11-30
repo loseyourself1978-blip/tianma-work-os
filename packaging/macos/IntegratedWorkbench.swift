@@ -1289,6 +1289,12 @@ struct WebHandoffReceipt: Codable {
     var prefersInstructionFile: Bool {
         ["Claude", "ChatGPT"].contains(provider) && text.utf8.count > 8192 && (files ?? []).isEmpty
     }
+    var needsAttachmentControl: Bool {
+        state == "unsupported" && mayHaveSent == false && dispatchReason == "EXACT_FILE_UPLOAD_CONTROL_UNAVAILABLE"
+    }
+    var hasRetainedDraft: Bool {
+        mayHaveSent == false && (state == "draft" || needsAttachmentControl)
+    }
     var instructionFile: WebTransferFile? {
         guard teamWireVersion == 2, prefersInstructionFile else { return nil }
         return WebTransferFile(id: id, name: "TWOS-instruction-" + id + ".txt",

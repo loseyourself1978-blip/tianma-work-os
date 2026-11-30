@@ -282,6 +282,8 @@ function recoveryNotice(target,recovery){
       preserveMemberWindow:connectionCopy.preserveMemberWindow,
       checkingConnection:['Checking the original conversation…','正在核对原会话…'],
       draftPreparationDelayed:['TWOS is waiting for the member page to confirm the draft and its attachments. Check the original conversation to continue.','成员网页尚未确认草稿及附件。点「核对原会话」查看原草稿并继续。'],
+      attachmentControlUnavailable:['The member page could not attach the file. Check the original draft to retry the upload.','成员网页还未附上文件。请核对原草稿，再重试上传。'],
+      uploadOriginal:['The original text matches. Retry the attachment here. TWOS will send once the website confirms the file.','原草稿已核对。请在这里重试上传，网页确认附件后会发送一次。'],
       retainedExact:['The original draft matches. Send it once here, or send it in the member window and return to check.','已核对原草稿。可在这里发送一次，也可在成员窗口发送后返回核对。'],
       sendControlUnavailable:['Your draft is saved. Open the member window and TWOS will send it once when the website’s Send button is ready.','原草稿已保留。点「打开成员窗口并继续发送」，网页的发送按钮就绪后，TWOS 会发送这条草稿一次。'],
       retainedEmpty:['The original composer is empty. Check the member window. If you have never sent this draft there, you can restore its text.','原输入框已空。请检查成员窗口。如确认从未手动发送，可以恢复原草稿。'],
@@ -310,7 +312,7 @@ function recoveryNotice(target,recovery){
     const confirmedCopy = recovery.state === 'checkingConnection' ? copy.checkingConnection :
       ['The member received this message. Check the original conversation for its reply.','成员已收到消息。可在原会话中核对对应回复。'];
     const sessionStatus=['webLogin','webVerification','webBusy','preserveMemberWindow'].includes(recovery.state);
-    const message=sessionStatus?connectionCopy[recovery.state]:recovery.confirmedSent?confirmedCopy:recovery.uncertain?(uncertainCopy[recovery.state]||uncertainCopy.unconfirmed):(copy[recovery.state]||copy.retainedDraft);
+    const message=sessionStatus?connectionCopy[recovery.state]:recovery.confirmedSent?confirmedCopy:recovery.uncertain?(uncertainCopy[recovery.state]||uncertainCopy.unconfirmed):(recovery.requiresUpload&&recovery.state==='retainedExact'?copy.uploadOriginal:(copy[recovery.state]||copy.retainedDraft));
     target.append(el('strong',name+' · '+recovery.provider),el('span',tr(...message)));
     if(recovery.state==='sendControlUnavailable'){
       const explanation={
@@ -325,7 +327,7 @@ function recoveryNotice(target,recovery){
     if(recovery.retained && recovery.state==='sendControlUnavailable')
       actions.append(btn(tr('Open member window and continue sending','打开成员窗口并继续发送'),()=>post('continueInMemberWindow',{step:recovery.step}),'primary'));
     if((recovery.retained && recovery.state==='retainedExact') || recovery.state==='rejectedDraftReady')
-      actions.append(btn(tr('Send verified draft','发送已核对的草稿'),()=>post('sendRetained',{step:recovery.step}),'primary'));
+      actions.append(btn(recovery.requiresUpload?tr('Retry attachment and send','重试上传并发送'):tr('Send verified draft','发送已核对的草稿'),()=>post('sendRetained',{step:recovery.step}),'primary'));
     if(recovery.retained && recovery.state==='retainedEmpty')
       actions.append(btn(tr('I have not sent it · restore draft','确认未发送，恢复草稿'),()=>post('restoreDraft',{step:recovery.step}),'primary'));
     if(recovery.nextInstruction){
