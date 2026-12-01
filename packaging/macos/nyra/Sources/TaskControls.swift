@@ -254,6 +254,7 @@ final class CompanionTaskCard:NSObject {
 
 final class CompanionTaskEditor:NSObject,NSTextViewDelegate,NSWindowDelegate {
     let task:[String:Any],target:String,zh:Bool
+    let controlGeneration:Int
     let panel=CompanionInputPanel(contentRect:NSRect(x:0,y:0,width:360,height:190),styleMask:[.borderless],backing:.buffered,defer:false)
     let text=NSTextView(),mode=NSPopUpButton(frame:.zero,pullsDown:false),pending=NSPopUpButton(frame:.zero,pullsDown:false)
     let status=NSTextField(labelWithString:"")
@@ -265,7 +266,12 @@ final class CompanionTaskEditor:NSObject,NSTextViewDelegate,NSWindowDelegate {
     var recovery:CompanionDraftRecovery?,recoveryID:String?,restoredRecovery=false
     let useSaved=CompanionActionButton(title:"",target:nil,action:nil)
     var busy=false,loading=false,dirty=false,operation:String?,saveTimer:Timer?,closed:((CompanionTaskEditor)->Void)?
-    init(task:[String:Any],zh:Bool){
+    var canLeaveTask:Bool {
+        !dirty && !busy && !loading && !text.hasMarkedText() && pendingSubmit==nil &&
+        unconfirmedReceipt==nil && recoveryID==nil && !restoredRecovery
+    }
+    init(task:[String:Any],zh:Bool,controlGeneration:Int){
+        self.controlGeneration=controlGeneration
         self.task=task;target=task["target"] as? String ?? "";self.zh=zh;super.init()
         panel.isReleasedWhenClosed=false;panel.level = NSWindow.Level(rawValue:NSWindow.Level.floating.rawValue+2);panel.hidesOnDeactivate=false;panel.delegate=self;panel.collectionBehavior=[.canJoinAllSpaces,.fullScreenAuxiliary]
         panel.title=(task["provider"] as? String ?? "")+" · "+(task["title"] as? String ?? "")
@@ -516,17 +522,29 @@ extension Companion {
         taskControl.inspect(selection:selection){[weak self] in self?.refreshTaskLabels()}
     }
     func showTaskEditor(_ task:[String:Any]){
+        guard let target=task["target"] as? String,!target.isEmpty else{return}
         if let editor=taskEditor {
-            editor.dismissed=false
-            editor.panel.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true);editor.panel.makeFirstResponder(editor.text);writePlaybackState("task_editor_reopened");return
+            let sameTask=editor.target==target && editor.controlGeneration==taskControl.generation
+            if sameTask || !editor.canLeaveTask {
+                if !sameTask {
+                    editor.status.stringValue=editor.zh ? "此窗口仍是上一个任务。请先处理其中的草稿，再打开所选任务。":"This window belongs to the previous task. Resolve its draft, then open the selected task."
+                }
+                editor.dismissed=false
+                editor.panel.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps:true)
+                editor.panel.makeFirstResponder(editor.text)
+                writePlaybackState(sameTask ? "task_editor_reopened":"previous_task_editor_retained")
+                return
+            }
+            editor.cancel()
         }
-        let editor=CompanionTaskEditor(task:task,zh:taskControl.language=="zh");taskEditor=editor
+        let editor=CompanionTaskEditor(task:task,zh:taskControl.language=="zh",controlGeneration:taskControl.generation);taskEditor=editor
         editor.recovery=CompanionDraftRecovery(root:stateDirectory)
         let selectedHost=live.selection, generation=taskControl.generation
         editor.request={[weak self] method,values,done in guard let self=self else{done(["error":"HOST_NOT_CONNECTED"]);return};guard self.taskControl.generation==generation else{done(["error":"HOST_CONNECTION_CHANGED_DRAFT_RETAINED"]);return};self.taskControl.request(method,selection:selectedHost,values:values,completion:done)}
         editor.closed={[weak self] editor in
             // Unsaved text stays in this exact editor if the host changed or failed.
-            if !editor.dirty && !editor.busy {self?.taskEditor=nil}
+            if self?.taskEditor === editor && !editor.dirty && !editor.busy {self?.taskEditor=nil}
         }
         let safe=(taskCard.panel.screen ?? NSScreen.main)?.visibleFrame ?? panel.frame
         let size=editor.panel.frame.size

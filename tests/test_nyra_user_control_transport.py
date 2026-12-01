@@ -137,3 +137,71 @@ def test_host_focus_is_independent_and_cannot_mutate_or_select_tasks(control_bin
         process.terminate()
         process.wait(timeout=5)
         shutil.rmtree(root)
+
+
+def test_open_task_editor_follows_selected_turn_and_preserves_pending_text(tmp_path):
+    """Exercise the actual AppKit editor selection against two successive task identities."""
+    component = ROOT / 'packaging/macos/nyra'
+    sources = component / 'Sources'
+    entry, marker, _ = (sources / 'main.swift').read_text().partition(
+        'if CommandLine.arguments.contains("--self-test") {'
+    )
+    assert marker
+    fixture = tmp_path / 'state'
+    fixture.mkdir(mode=0o700)
+    harness = r'''
+_ = NSApplication.shared
+let companion = Companion()
+let assets = URL(fileURLWithPath:CommandLine.arguments[1])
+companion.wardrobe = try JSONDecoder().decode(Wardrobe.self,from:Data(contentsOf:assets.appendingPathComponent("assets/outfits.json")))
+companion.library = try JSONDecoder().decode(R4Library.self,from:Data(contentsOf:assets.appendingPathComponent("runtime/r4.json")))
+companion.panel = PetPanel(contentRect:.zero,styleMask:[.borderless],backing:.buffered,defer:true)
+companion.panelView = PanelView(frame:.zero)
+func task(_ character:Character) -> [String:Any] {
+    ["target":String(repeating:character,count:64),"provider":"Codex","title":"Current task","canSteer":true]
+}
+func waitForLoad(_ editor:CompanionTaskEditor) {
+    let deadline=Date().addingTimeInterval(3)
+    while editor.loading && Date()<deadline { RunLoop.main.run(until:Date().addingTimeInterval(0.02)) }
+    precondition(!editor.loading && !editor.busy)
+}
+let a=task("a"), b=task("b")
+companion.showTaskEditor(a)
+let first=companion.taskEditor!
+waitForLoad(first)
+companion.showTaskEditor(a)
+precondition(companion.taskEditor === first)
+first.text.string="draft for first turn"
+first.dirty=true
+companion.showTaskEditor(b)
+precondition(companion.taskEditor === first && first.text.string=="draft for first turn")
+first.dirty=false // original draft has been acknowledged by its host
+companion.showTaskEditor(b)
+let second=companion.taskEditor!
+precondition(first !== second && !first.panel.isVisible && second.target==b["target"] as? String)
+waitForLoad(second)
+precondition(second.text.string.isEmpty)
+first.closed?(first) // a late old acknowledgment cannot release the new editor
+precondition(companion.taskEditor === second)
+second.unconfirmedReceipt="pending"
+companion.showTaskEditor(a)
+precondition(companion.taskEditor === second)
+second.unconfirmedReceipt=nil
+companion.taskControl.reset()
+companion.showTaskEditor(b)
+precondition(companion.taskEditor !== second && companion.taskEditor!.controlGeneration==companion.taskControl.generation)
+print("PASS task and host selection, retained draft and late callback")
+'''
+    main = tmp_path / 'main.swift'
+    main.write_text(entry + harness)
+    binary = tmp_path / 'test-editor'
+    siblings = sorted(str(path) for path in sources.glob('*.swift') if path.name != 'main.swift')
+    subprocess.run(
+        ['xcrun', 'swiftc', '-swift-version', '5', '-module-cache-path', str(tmp_path/'cache'),
+         '-framework', 'AppKit', '-framework', 'AVFoundation', *siblings, str(main), '-o', str(binary)],
+        check=True, timeout=120,
+    )
+    run = subprocess.run([str(binary), str(component/'Resources'), '--diagnostic-root', str(fixture)],
+                         capture_output=True, text=True, timeout=20)
+    assert run.returncode == 0, run.stderr
+    assert 'PASS task and host selection' in run.stdout
