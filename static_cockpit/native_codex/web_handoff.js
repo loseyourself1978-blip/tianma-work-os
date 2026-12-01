@@ -562,6 +562,13 @@ return await (async () => {
  }
  if(stableDraft<2)return {state:'draft',reason:'EXACT_DRAFT_NOT_CONFIRMED_NO_MESSAGE_SENT'};
  if(!targetCurrent() && !(await waitForTeamPicker()))return {state:"target_changed"};
+ // An instruction document has a short, hashed marker in the editor. Staging
+ // that marker must not depend on opening a file picker in a background tab.
+ // The subsequent verified send still uploads and checks the frozen bytes.
+ if(documentWire && request.draftOnly && request.prepareInstructionMarker===true){
+  if(attachmentChips().length)return {state:'draft_conflict',reason:'EXISTING_WEBSITE_ATTACHMENTS_PRESERVED'};
+  return {state:'draft',reason:'EXACT_DRAFT_CONFIRMED_NO_MESSAGE_SENT'};
+ }
  // Exact native-selected bytes only. File objects use the website's standard
  // file input or labelled drop area. The visible attachment is verified below.
  if(request.files?.length){

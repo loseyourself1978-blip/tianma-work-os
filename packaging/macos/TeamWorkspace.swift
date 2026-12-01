@@ -1435,12 +1435,15 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     }
     if checkDraft {
       req["inspectRetainedDraft"] = true
-      req["checkSendControl"] = w.mayHaveSent == false && w.state == "draft"
+      // A document composer can enable Send only after attachment. The final
+      // dispatch still requires an exact uploaded file and an enabled button.
+      req["checkSendControl"] = w.mayHaveSent == false && w.state == "draft" && w.instructionFile == nil
     }
     if managed, ["ACCOUNT_SWITCH_REJECTED","RESUBMIT_REJECTED_DRAFT"].contains(w.dispatchReason ?? "") {
       req["repairRejectedDraft"] = true
     }
     let preparing = !inspect && !restoreDraft && w.dispatchReason == "PREPARING_DRAFT_NO_MESSAGE_SENT"
+    if preparing, w.instructionFile != nil { req["prepareInstructionMarker"] = true }
     if preparing || restoreDraft { req["draftOnly"] = true; req["resumeDraft"] = false }
     // Freeze the verified choice for this send, independently of future rounds.
     let expected = managed && member.followsWebsite ? (attempt.observedWebSelection ?? "") : member.model
@@ -1961,6 +1964,17 @@ extension TeamWorkspace {
     let rejectedDraft = recoveryState == "rejectedDraftReady" && w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" &&
       w.resolvedURL == nil && (w.files ?? []).isEmpty && w.instructionFile == nil
     guard rejectedDraft || (retainedAttempt?.id == id && recoveryState == "retainedExact") else { throw TeamError.wrongVersion }
+    if w.instructionFile != nil || !(w.files ?? []).isEmpty {
+      guard let member = a.memberSnapshot, member.service == w.provider else { throw TeamError.wrongVersion }
+      guard let pane = channels[channelKey(a.role, w.provider)],
+            let destination = receiptDestination(w, home: pane.serviceHome),
+            NativeWorkbench.restorableURL(pane.web.url, service: pane.serviceHome) == destination
+      else {
+        try checkRoomConnection(step: id)
+        return
+      }
+      showMemberWindow(pane, member: member)
+    }
     try submitVerifiedDraft(id, w)
   }
 
@@ -2325,10 +2339,14 @@ extension TeamWorkspace {
       codexWindow?.title="AI Team · Codex";codexWindow?.makeKeyAndOrderFront(nil)
     } else {
       prepareChannel(id,m.service)
-      let w=channel(id,m.service);w.window?.title="TWOS · "+(m.displayName ?? id)+" · "+m.service
-      attachRoomReturn(to: w.window, member: id)
-      w.showWindow(nil);w.window?.makeKeyAndOrderFront(nil)
+      showMemberWindow(channel(id,m.service), member: m)
     }
+  }
+  private func showMemberWindow(_ pane: NativeWorkbench, member: TeamMember) {
+    pane.window?.title = "TWOS · " + (member.displayName ?? member.role) + " · " + member.service
+    attachRoomReturn(to: pane.window, member: member.role)
+    pane.showWindow(nil)
+    pane.window?.makeKeyAndOrderFront(nil)
   }
   func startRoomTimer() {
     guard managed,timer==nil,storageOK else{return}

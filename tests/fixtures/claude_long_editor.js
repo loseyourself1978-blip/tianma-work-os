@@ -66,7 +66,14 @@ upload.onchange=async()=>{
  const f=upload.files[0];captured=new Uint8Array(await f.arrayBuffer());
  const button=document.createElement('button');button.setAttribute('aria-label',f.name);editor.parentElement.append(button);
 };
-const result=await transfer(other);
+// In a restored background conversation the upload picker may not exist
+// while TWOS stages its marker. Preparation must not upload or send.
+upload.remove();
+const staged=await transfer({...other,prepareInstructionMarker:true});
+requireState(staged.reason==='EXACT_DRAFT_CONFIRMED_NO_MESSAGE_SENT' && captured===null &&
+ editor.innerText.endsWith(hash) && !clicks,'Stage exact marker without a picker');
+editor.parentElement.append(upload);
+const result=await transfer({...other,resumeDraft:true});
 requireState(result.reason==='EXACT_DRAFT_CONFIRMED_NO_MESSAGE_SENT' && captured?.length===bytes.length && editor.innerText.endsWith(hash),'ChatGPT document draft '+JSON.stringify(result));
 const posted=document.createElement('article'), text=document.createElement('div'), card=document.createElement('button');
 text.dataset.userMessageBubble='';text.textContent=editor.innerText;card.setAttribute('aria-label',other.files[0].name);

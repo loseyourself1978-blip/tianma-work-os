@@ -435,6 +435,36 @@ precondition(changed.conversation!.queue.map(\.member)==["Tester"] && changed.co
 try deliver(&changed,["text":"Received by Tester only"])
 precondition(changed.attempts.map(\.role)==["Tester"])
 var broken=room();try submit(&broken,"Prepare the same outline");try deliver(&broken,plan)
+// An impossible computed criterion belongs to the planner. The original
+// review and bytes survive its correction, and the new plan needs a review.
+var conflictRoom=room()
+let exactLine="name=react major=18\n", guessedCount="The output must have 19 bytes"
+precondition(exactLine.utf8.count==20)
+try submit(&conflictRoom,"Write name=react major=18 followed by one newline")
+var badPlan=plan;badPlan["requirements"]=["Write the exact line and final LF",guessedCount]
+try deliver(&conflictRoom,badPlan)
+try deliver(&conflictRoom,["text":"Wrote the requested line.","files":["follow-up.txt":exactLine]])
+let conflictRevision=conflictRoom.conversation!.revisions.last!
+let conflictFinding=["requirement":guessedCount,"location":"Plan","evidence":"The specified text with LF has 20 UTF-8 bytes.","fix":"Check against the requested bytes."]
+let returnToPlanner:[String:Any]=["text":"The plan supplied the inconsistent byte count.","verdict":"revise","digest":conflictRevision.digest,"blocking":[conflictFinding],"planConflict":guessedCount]
+var invalidConflict=conflictRoom, unbound=returnToPlanner;unbound["planConflict"]="Never requested"
+precondition((try? deliver(&invalidConflict,unbound)) == nil)
+try deliver(&conflictRoom,returnToPlanner)
+precondition(conflictRoom.conversation!.queue.map(\.kind)==["strategy"] && conflictRoom.next=="Planner")
+var unresolved=conflictRoom
+badPlan["text"]="Try validating the same 19-byte criterion using the original requested line."
+try deliver(&unresolved,badPlan)
+try deliver(&unresolved,["text":"Checked the same exact requested bytes again.","files":["follow-up.txt":exactLine]])
+var repeatedReview=returnToPlanner
+repeatedReview["digest"]=unresolved.conversation!.revisions.last!.digest
+repeatedReview["text"]="Another check found the count and the requested text incompatible."
+try deliver(&unresolved,repeatedReview)
+precondition(unresolved.conversation!.queue.isEmpty && unresolved.conversation!.issue != nil && unresolved.conversation!.revisions.last!.verdict=="revise")
+var corrected=plan;corrected["text"]="Verify the exact requested bytes including LF.";corrected["requirements"]=["Match the exact Owner-specified line and LF"]
+try deliver(&conflictRoom,corrected)
+precondition(conflictRoom.conversation!.revisions.last!.id==conflictRevision.id && conflictRoom.conversation!.revisions.last!.verdict=="revise")
+try deliver(&conflictRoom,["text":"Verified the original bytes.","files":["follow-up.txt":exactLine]])
+precondition(conflictRoom.conversation!.revisions.last!.digest != conflictRevision.digest && conflictRoom.conversation!.queue.map(\.kind)==["review"])
 let finding=["requirement":"All four sections","location":"brief.md","evidence":"Section four missing","fix":"Add section four"]
 func unchanged(_ r:inout TeamRun)throws{
     try deliver(&r,["text":"Three sections","files":["brief.md":"one two three"]])
