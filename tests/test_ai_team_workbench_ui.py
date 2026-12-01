@@ -63,6 +63,7 @@ def test_team_toolbar_roster_and_language_preserve_draft(tmp_path):
     }
 """ + insert)
         swift += "\n" + body
+    swift += "\n" + (ROOT / "tests/fixtures/team_text_only_verification.swift").read_text()
     swift += r'''
 let app=NSApplication.shared
 let root=URL(fileURLWithPath:CommandLine.arguments[1]), resources=URL(fileURLWithPath:CommandLine.arguments[2])
@@ -122,6 +123,7 @@ if importing {
 let fileChecks = CommandLine.arguments.contains("--r2-files")
 var productURL:URL?, oldJournal:URL?, oldBytes:Data?
 if fileChecks {
+    try checkTextOnlyVerification(root: root, resources: resources)
     let output=root.appendingPathComponent("existing-output")
     try NativeWorkbench.safeDirectory(output)
     let folder=try NativeCodex.inspectDirectory(output.path,isolated:true)

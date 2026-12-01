@@ -234,6 +234,13 @@ struct TeamConversation: Codable {
     revisions.last { $0.id == publishedRevision && $0.deliveryManifest?.folder == output && !$0.files.isEmpty }
   }
 
+  func filesForVerification(_ step: TeamAssignment) -> TeamFileRevision? {
+    guard let submission = revisions.last, submission.round == step.round, submission.digest == step.frozen,
+          let delivered = publishedFiles, revisions.last(where: { !$0.files.isEmpty })?.id == delivered.id,
+          submission.id == delivered.id || submission.files.isEmpty else { return nil }
+    return delivered
+  }
+
   func localVerificationJob(members: [TeamMember], attempts: [TeamAttempt], includeIdentityPending: Bool = false) -> TeamAssignment? {
     guard !stoppedByUser, queue.isEmpty, held.isEmpty,
           let revision = revisions.last, (revision.verdict == "needs_evidence" || (includeIdentityPending && revision.verdict == "identityPending" && issue == "identity")), revision.round == round,
@@ -338,7 +345,7 @@ struct TeamConversation: Codable {
       ? "An assigned Codex Builder can run local commands on this room’s staged delivery files. Internet access starts disabled. If dependencies are required, the builder can ask the owner for turn-scoped internet permission. Other members can request those checks through the plan or a needs_evidence review. Use actual tool receipts for conclusions."
       : "Local command execution is currently off for this room. The owner can enable it in Files for an assigned Codex Builder."
     if step.kind == "review", let revision, revision.digest == step.frozen,
-       let manifest = revision.deliveryManifest ?? (revision.files.isEmpty ? publishedFiles?.deliveryManifest : nil) {
+       let manifest = revision.files.isEmpty ? filesForVerification(step)?.deliveryManifest : revision.deliveryManifest {
       // Send only relative paths and measurements. The directory and its identity stay local.
       evidence["verifiedDeliveryFiles"] = manifest.files.mapValues {
         ["sha256": $0.sha256, "bytes": $0.bytes, "contentRevision": $0.contentRevision] as [String: Any]

@@ -1079,13 +1079,12 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     }
   }
   private func prepareLocalCopy(_ c: TeamConversation, for step: TeamAssignment, in scope: CodexDirectory) throws {
-    guard let v = c.publishedFiles, let manifest = v.deliveryManifest,
+    let delivery = step.kind == "verify" ? c.filesForVerification(step) : c.publishedFiles
+    guard let v = delivery, let manifest = v.deliveryManifest,
           let output = c.output, manifest.folder == output else {
       if step.kind == "verify" { throw TeamError.wrongVersion }
       return
     }
-    guard step.kind != "verify" || (c.revisions.last?.digest == step.frozen &&
-      (v.digest == step.frozen || c.revisions.last?.files.isEmpty == true)) else { throw TeamError.wrongVersion }
     try checkVisibleRevision(v)
     for (name, entry) in manifest.files {
       guard let owner = c.ownedFiles[name], owner.hash == entry.sha256 else { throw TeamError.fileConflict }
@@ -1715,11 +1714,12 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   ) {
     guard var r = run, r.pending?.id == a.id else { return }
     do {
-      if a.assignment?.kind == "verify", r.stopRequested != true, r.state != "stopping",
+      if let step = a.assignment, step.kind == "verify", r.stopRequested != true, r.state != "stopping",
          let index = r.attempts.indices.last {
-        guard let v = r.conversation?.revisions.last, let manifest = v.deliveryManifest,
-              v.digest == a.assignment?.frozen, let scope = codex.ledger.bindings[thread]?.directory,
+        guard let delivery = r.conversation?.filesForVerification(step), let manifest = delivery.deliveryManifest,
+              let scope = codex.ledger.bindings[thread]?.directory,
               codex.ledger.bindings[thread]?.permission == "twos-integrated" else { throw TeamError.wrongVersion }
+        try checkVisibleRevision(delivery)
         // A command may write logs or caches. Verification of the delivery
         // applies only when every staged deliverable still has its frozen bytes.
         if (try? TeamArtifacts.matches(manifest, in: scope)) != true {
@@ -2609,7 +2609,8 @@ extension TeamWorkspace {
       guard let a = r.reviewNeedingFileEvidence, a.id == review, let previousStep = a.assignment,
             var c = r.conversation, let last = c.revisions.indices.last else { throw TeamError.wrongVersion }
       let v = c.revisions[last]
-      let manifest = try measuredDelivery(c, revision: v, extending: c.revisions.dropLast().last)
+      let prior = v.files.isEmpty ? c.publishedFiles : c.revisions.dropLast().last
+      let manifest = try measuredDelivery(c, revision: v, extending: prior)
       c.revisions[last].deliveryManifest = manifest
       let step = TeamAssignment(message: previousStep.message, member: previousStep.member, kind: "review",
         instruction: "Recheck the outstanding findings using the TWOS verifiedDeliveryFiles manifest. Inspect the frozen submission, prior assessment and delivered file hashes.", round: previousStep.round, frozen: v.digest)
