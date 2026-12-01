@@ -1,6 +1,37 @@
 import Foundation
 
 extension TeamWorkspace {
+    fileprivate func checkColdReconcile(_ record: TeamRun, outcome: String) throws {
+        var interrupted = record
+        interrupted.state = "paused"
+        interrupted.reason = "restart"
+        let thread = UUID().uuidString
+        interrupted.attempts[0].thread = thread
+        run = interrupted
+        let original = interrupted.pending!.id
+        // A connecting client must keep this one reconcile action until the handshake finishes.
+        codex.connecting = true
+        try resumeRoom()
+        try resumeRoom()
+        tick()
+        precondition(reconnectingLocalAttempt == original && notice == "reconnectingLocal")
+        if outcome == "stop" { stopRoom() }
+        codex.connecting = false
+        codex.connected = outcome != "unavailable"
+        tick()
+        precondition(reconnectingLocalAttempt == nil && run?.attempts.count == 1)
+        switch outcome {
+        case "connected":
+            let reads = codex.requestMethods.filter { $0.value == "thread/read" }
+            precondition(run?.state == "running" && run?.reason == "" && reads.count == 1)
+            precondition(codex.requestArguments[reads.first!.key]?["threadId"] as? String == thread)
+        case "unavailable":
+            precondition(run?.state == "paused" && notice == "codexUnavailable" && timer == nil)
+        default:
+            precondition(run?.stopRequested == true && run?.state != "running")
+        }
+    }
+
     fileprivate func finishFixture(_ record: TeamRun, scope: CodexDirectory) {
         run = record
         let attempt = record.pending!
@@ -56,6 +87,13 @@ func checkTextOnlyVerification(root: URL, resources: URL) throws {
         r.attempts[0].activity = [TeamActivity(key: "fixture-1", kind: "commandExecution", status: "completed", text: "basil=41", exitCode: 0)]
         let session = TeamWorkspace(root: resources, preferences: work.appendingPathComponent("room"), translate: { $0 }, managed: true)
         defer { session.shutdown() }
+        if edit == "none" {
+            for outcome in ["connected", "unavailable", "stop"] {
+                let cold = TeamWorkspace(root: resources, preferences: work.appendingPathComponent(outcome), translate: { $0 }, managed: true)
+                defer { cold.shutdown() }
+                try cold.checkColdReconcile(r, outcome: outcome)
+            }
+        }
         session.finishFixture(r, scope: scope)
         let current = session.run!, conversation = current.conversation!
         precondition(current.attempts.count == 1 && current.attempts[0].id == attempt.id)

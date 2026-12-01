@@ -80,6 +80,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   private var draftPreparationID: UUID?
   private static let draftPreparationGrace: TimeInterval = 45
   private var observingWeb: String?
+  private var reconnectingLocalAttempt: String?
   private var incompleteReply: (attempt: String, text: String, lastChange: Date)?
   private var lastPayload: Data?
   private var observationDeadline: Date?, terminationObserver: NSObjectProtocol?
@@ -170,6 +171,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     if !managed { web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent()) }
   }
   func shutdown() {
+    reconnectingLocalAttempt = nil
     draftSave?.cancel()
     draftPreparationID = nil
     if !managed && storageOK && lock >= 0 { writeSetupDraft() }
@@ -892,6 +894,22 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   }
   private func tick() {
     pollCount += 1
+    if let id = reconnectingLocalAttempt {
+      if run?.pending?.id != id {
+        reconnectingLocalAttempt = nil
+        if notice == "reconnectingLocal" { notice = "" }
+      } else {
+        if codex.connecting || codex.connectAfterClosing { return }
+        reconnectingLocalAttempt = nil
+        guard codex.connected else {
+          if !["running", "stopping"].contains(run?.state ?? "") { timer?.invalidate(); timer = nil }
+          notice = "codexUnavailable"; publish(); return
+        }
+        do { try resumeRoom() }
+        catch { notice = (error as? TeamError)?.rawValue ?? "storage"; publish() }
+        return
+      }
+    }
     if managed {
       refreshSupplements()
       if run?.pending==nil, !["running","stopping"].contains(run?.state ?? ""), !codex.connecting,
@@ -2355,6 +2373,7 @@ extension TeamWorkspace {
   }
   func stopRoom() {
     guard var r=run else{return}
+    reconnectingLocalAttempt = nil
     recoveryProbe = nil; recoveryState = ""; recoveryStep = ""; awaitingSelection = nil; notice = ""
     if r.pending != nil || ["running","paused"].contains(r.state) {stop();publish();return}
     r.conversation?.queue=[];r.conversation?.stoppedByUser=true;r.state="stopped";r.stopRequested=true;r.reason="stopped"
@@ -2464,9 +2483,16 @@ extension TeamWorkspace {
     if let a=r.pending {
       if let w=a.web {restoreReviewer(w,role:a.role);observingWeb=a.id;r.state="paused"}
       else {
-        if !codex.connected {if !codex.connecting {codex.connect()};throw TeamError.unavailable}
+        if !codex.connected || codex.connecting {
+          reconnectingLocalAttempt = a.id
+          notice = "reconnectingLocal"
+          codex.connectSelectedPane()
+          startRoomTimer(); publish(); return
+        }
+        reconnectingLocalAttempt = nil
         if let thread=a.thread {if thread != codex.threadID {codex.selectThread(thread)} else if codex.uncertain {codex.reconcileDelivery()}}
         r.state=r.stopRequested==true ? "stopping":"running"
+        if r.state == "running" { r.reason = "" }
       }
       observationDeadline=Date().addingTimeInterval(15);notice="reconciling"
     } else {

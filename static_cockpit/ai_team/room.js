@@ -377,6 +377,11 @@ function notice(){
   const target=$('notice');target.replaceChildren();
   const recovery=room?.recovery;
   target.classList.toggle('recovery',!!recovery?.step);
+  if(room?.channelNotice==='reconnectingLocal'){
+    target.hidden=false;
+    target.append(el('span',tr('Connecting to local Codex to check the original task…','正在连接本机 Codex，连接后会自动核对原任务。')));
+    return;
+  }
   if(recovery?.step){
     recoveryNotice(target,recovery);
     if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
