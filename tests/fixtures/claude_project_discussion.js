@@ -87,6 +87,21 @@ const solo=thread.querySelector('textarea');
 solo.setAttribute('aria-label','撰写您给 Claude 的回复');
 solo.setAttribute('placeholder','引导此讨论串…');
 assert(api.composerSelection().element===solo,'standalone discussion with its own transcript');
+// Widening the same thread reintroduces the independent project and changes
+// the outermost panel. Neither its visible draft nor the destination changes.
+const layout=document.querySelector('main'),wide=document.createElement('section');
+layout.prepend(project);thread.before(wide);wide.append(thread);
+assert(api.composerSelection().element===solo && api.conversationScope()===wide,'lost original discussion after resize');
+assert(project.querySelector('textarea').value==='Project draft','layout switch changed project draft');
+history.replaceState(null,'','/code/project/other?thread=t1');
+assert(!api.composerSelection().element,'same thread label in different project accepted');
+history.replaceState(null,'','/code/project/demo?thread=t1');
+const differentLog=log.cloneNode(true),changedPanel=document.createElement('section');
+log.replaceWith(differentLog);wide.before(changedPanel);changedPanel.append(wide);
+assert(!api.composerSelection().element,'different transcript accepted after panel replacement');
+differentLog.replaceWith(log);changedPanel.before(wide);changedPanel.remove();
+wide.before(thread);wide.remove();project.remove();
+assert(api.composerSelection().element===solo,'original discussion not restored after narrowing');
 history.replaceState(null,'','?thread=t2');
 assert(!api.composerSelection().element,'old standalone editor during thread navigation');
 history.replaceState(null,'','?thread=t1');

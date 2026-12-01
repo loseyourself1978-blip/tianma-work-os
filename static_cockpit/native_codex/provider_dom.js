@@ -16,15 +16,18 @@
  }
  const discussionBindings=window.twosDiscussionBindings ||= new WeakMap();
  const editorSelector='textarea,#prompt-textarea,[contenteditable=true][role=textbox],.tiptap[contenteditable=true]';
+ const threadTranscripts=scope=>[...scope.querySelectorAll('[aria-label="讨论串消息"],[aria-label="Thread messages" i],[aria-label="Discussion messages" i]')]
+  .filter(e=>visible(e)&&!e.closest(history+',nav,[role=dialog],[data-twos-native-card]'));
  function conversationScope(){
   if(!isProject(location)||!new URL(location.href).searchParams.has('thread'))return document;
-  if(!conversationURL(location.href))return null;
+  const route=conversationURL(location.href);
+  if(!route)return null;
   const editors=[...document.querySelectorAll(editorSelector)].filter(e=>visible(e)&&!e.closest(history+',nav,[role=menu],[role=dialog],[data-twos-native-card]'));
   const roots=editors.filter(e=>!editors.some(parent=>parent!==e&&parent.contains(e)));
   const threadID=new URL(location.href).searchParams.get('thread');
   const label=e=>(e.getAttribute('aria-label')||'').trim();
   const projectPrompts=roots.filter(e=>/^(?:输入您发送给 Claude 的提示词|(?:write|enter) your prompt to Claude)$/i.test(label(e)));
-  const standalone=roots.length===1 && window.twosLoadedDiscussion===conversationURL(location.href);
+  const standalone=roots.length===1 && window.twosLoadedDiscussion===route;
   const replyLabel=e=>/^(?:撰写您给 Claude 的回复|(?:compose|write) your reply to Claude)$/i.test(label(e));
   const targets=roots.filter(e=>{
    const bound=e.closest('[data-thread-id]');
@@ -36,7 +39,7 @@
    if(replyLabel(e) && (standalone || (projectPrompts.length===1 && projectPrompts[0]!==e)))return true;
    const remembered=discussionBindings.get(e);
    const filled=e instanceof HTMLTextAreaElement?e.value:e.textContent;
-   return Boolean(filled?.trim() && remembered?.id===threadID &&
+   return Boolean(filled?.trim() && remembered?.route===route &&
      remembered.panel.contains(e) && roots.every(other=>other===e||!remembered.panel.contains(other)));
   });
   if(targets.length!==1)return null;
@@ -47,8 +50,7 @@
    if(!standalone || !replyLabel(editor))return null;
    // In the narrow layout the official discussion transcript and reply field
    // share a panel; the independent project composer is absent.
-   const logs=[...document.querySelectorAll('[aria-label="讨论串消息"],[aria-label="Thread messages" i],[aria-label="Discussion messages" i]')]
-    .filter(e=>visible(e)&&!e.closest(history+',nav,[role=dialog],[data-twos-native-card]'));
+   const logs=threadTranscripts(document);
    if(logs.length!==1 || logs[0].contains(editor))return null;
    while(root && !root.contains(logs[0]))root=root.parentElement;
    if(!root||root===document.body||root===document.documentElement)return null;
@@ -59,8 +61,16 @@
   // A website may change the URL before replacing the discussion editor.
   // Without a DOM thread id, a reused editor cannot prove the new destination.
   const previous=discussionBindings.get(editor);
-  if(previous && (previous.id!==threadID || previous.panel!==root))return null;
-  discussionBindings.set(editor,{id:threadID,panel:root});return root;
+  if(previous && previous.route!==route)return null;
+  if(previous?.panel===root && previous.transcript && root.contains(previous.transcript))return root;
+  const logs=threadTranscripts(root);
+  const transcript=logs.length===1 && !logs[0].contains(editor)?logs[0]:null;
+  // Responsive layouts can wrap the same reply field and transcript in a
+  // different panel. Keep their binding only while both DOM nodes survive.
+  if(previous && previous.panel!==root &&
+     (!replyLabel(editor) || !transcript || transcript!==previous.transcript ||
+      (!standalone && projectPrompts.length!==1)))return null;
+  discussionBindings.set(editor,{route,panel:root,transcript});return root;
  }
  const exclusions=scope=>scope===document?excluded:'nav,[role=menu],[data-twos-native-card]';
  const all=s=>{
