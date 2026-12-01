@@ -197,7 +197,8 @@ try Data(roomID.utf8).write(to: dir.appendingPathComponent("current"))
 try Data(roomID.utf8).write(to: library.appendingPathComponent("selected"))
 var originalWire = ""
 let originalJournal = library.appendingPathComponent(simultaneousRoomID).appendingPathComponent(simultaneousRoomID + ".json")
-if ["simultaneousRooms", "otherRoomDraft"].contains(scenario) {
+let staleCompletedDraft = scenario == "completedRoomDraft"
+if ["simultaneousRooms", "otherRoomDraft", "completedRoomDraft"].contains(scenario) {
   let secondDirectory = library.appendingPathComponent(simultaneousRoomID)
   try NativeWorkbench.safeDirectory(secondDirectory)
   var secondMember = member
@@ -208,7 +209,7 @@ if ["simultaneousRooms", "otherRoomDraft"].contains(scenario) {
   draft.text = "Inspect the second group's separate request."
   try chat.submit(draft, members: second.members, language: "en")
   second.conversation = chat; second.state = "paused"; second.reason = "reviewerUnavailable"; second.next = "Planner"
-  if scenario == "otherRoomDraft" {
+  if scenario == "otherRoomDraft" || staleCompletedDraft {
     second.state = "running"
     let prompt = try second.prompt(), attempt = try second.begin(prompt)
     var receipt = WebHandoffReceipt(source:"team:" + second.id, message:attempt.id, text:prompt, hash:attempt.inputHash,
@@ -217,6 +218,18 @@ if ["simultaneousRooms", "otherRoomDraft"].contains(scenario) {
     second.attempts[0].web = receipt; second.attempts[0].state = "unknown"
     second.state = "paused"; second.reason = "unconfirmed"
     originalWire = second.attempts[0].savedHomeDraft(in:second.id)!
+    if staleCompletedDraft {
+      let response = "The original engineering request was received."
+      let target = TeamMember.homes["ChatGPT"]! + "c/completed-engineering"
+      receipt.resolvedURL = target; receipt.state = "sent"; receipt.result = response
+      second.attempts[0].web = receipt; second.attempts[0].state = "completed"
+      second.attempts[0].thread = target; second.attempts[0].turn = "original-turn"
+      second.attempts[0].replyText = response; second.attempts[0].finished = 10
+      second.attempts[0].resultHash = NativeCodex.digest(Data(response.utf8))
+      second.conversation?.answers.append(TeamChatAnswer(assignment: attempt.assignment!, member: secondMember,
+        text: response, time: 10, attemptID: attempt.id, actualModel: nil))
+      second.reason = "decision"
+    }
   }
   try TeamFiles.bytes(second).write(to: originalJournal)
   try Data(simultaneousRoomID.utf8).write(to: secondDirectory.appendingPathComponent("current"))
@@ -364,8 +377,15 @@ Task { @MainActor in
       team.shutdown();exit(0)
     }
     _ = try await provider.evaluateJavaScript("document.querySelector('[data-testid=login-button]').click();true")
-    if scenario == "otherRoomDraft" {
+    if scenario == "otherRoomDraft" || staleCompletedDraft {
       let archived = try Data(contentsOf:originalJournal)
+      if staleCompletedDraft {
+        _ = try await provider.callAsyncJavaScript("document.querySelector('textarea').value=wire+' edited';return true",
+          arguments:["wire":originalWire], in:nil, contentWorld:.page)
+        try await press("Refresh connection")
+        try await waitUntil(team.web, "room.recovery.state==='webDraft' && ![...document.querySelectorAll('button')].some(b=>b.textContent==='Keep original and continue this chat')")
+        try await waitUntil(provider, "deliveries===0 && document.querySelector('textarea').value.endsWith(' edited')")
+      }
       _ = try await provider.callAsyncJavaScript("document.querySelector('textarea').value=wire;return true",
         arguments:["wire":originalWire], in:nil, contentWorld:.page)
       try await press("Refresh connection")

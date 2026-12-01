@@ -8,7 +8,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   let managed: Bool
   var roomChanged: (() -> Void)?
   var showRoom: (() -> Void)?
-  var otherPausedRoomDraft: ((String) -> String?)?
+  var otherRoomHomeDraftHash: ((String) -> String?)?
   private var savedDraftMarker: String?
   private var releasingSavedDraft = false
   let web: WKWebView
@@ -1397,7 +1397,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       invokeWeb(a.id, w, inspect: false)
     } catch { fail((error as? TeamError)?.rawValue ?? "storage") }
   }
-  private static func conversation(_ url: URL, service: String) -> Bool {
+  static func conversation(_ url: URL, service: String) -> Bool {
     let prefixes = ["Claude": "/chat/", "ChatGPT": "/c/", "DeepSeek": "/a/chat/s/"]
     guard let prefix = prefixes[service], url.path.hasPrefix(prefix) else { return false }
     let id = String(url.path.dropFirst(prefix.count))
@@ -2096,7 +2096,7 @@ extension TeamWorkspace {
       if status == "webDraft", member.service == "ChatGPT", url == home,
          self.isRoomWebTarget(url, member: member, home: home), !self.legacyChannel(member.role, member.service),
          let marker = observation["handoff"] as? String, UUID(uuidString: marker) != nil,
-         let hash = self.otherPausedRoomDraft?(marker) {
+         let hash = self.otherRoomHomeDraftHash?(marker) {
         pane.web.callAsyncJavaScript("return await window.twosProviderDOM?.savedHomeDraftMatches(id,hash)",
           arguments:["id":marker,"hash":hash], in:nil, in:NativeWorkbench.handoffWorld) { result in
           guard self.channels[key] === pane, pane.web.url == url,
@@ -2218,7 +2218,7 @@ extension TeamWorkspace {
     guard !releasingSavedDraft, let t = recoveryTarget, t.step.id == step,
       roomRecovery["state"] as? String == "otherRoomDraft", let marker = savedDraftMarker,
       t.member.service == "ChatGPT", !legacyChannel(t.member.role,t.member.service),
-      let hash = otherPausedRoomDraft?(marker) else { throw TeamError.wrongVersion }
+      let hash = otherRoomHomeDraftHash?(marker) else { throw TeamError.wrongVersion }
     let pane = channel(t.member.role,t.member.service)
     guard pane.web.url == pane.serviceHome,
       isRoomWebTarget(pane.web.url, member:t.member, home:pane.serviceHome) else { throw TeamError.wrongVersion }

@@ -191,13 +191,28 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       do { try self.select(id) } catch { self.error = "storage"; self.publish() }
       self.web.window?.makeKeyAndOrderFront(nil)
     }
-    s.otherPausedRoomDraft = { [weak self] marker in
+    s.otherRoomHomeDraftHash = { [weak self] marker in
       guard let self else { return nil }
-      let matches = self.records.values.filter { $0.id != id && $0.state == "paused" && $0.pending?.web?.id == marker }
+      let matches = self.records.values.filter { room in
+        room.id != id && room.attempts.contains { $0.web?.id == marker }
+      }
       guard matches.count == 1, let source = matches.first,
-        let stored = try? TeamWorkspace.readRecord(source.id, from:self.directory.appendingPathComponent(source.id)),
-        stored.state == "paused", let attempt = stored.pending, attempt.web?.id == marker,
-        let wire = attempt.savedHomeDraft(in:stored.id) else { return nil }
+        let stored = try? TeamWorkspace.readRecord(source.id, from: self.directory.appendingPathComponent(source.id))
+      else { return nil }
+      let attempts = stored.attempts.filter { $0.web?.id == marker }
+      guard attempts.count == 1, let attempt = attempts.first, let web = attempt.web else { return nil }
+      if web.resolvedURL == nil {
+        guard stored.state == "paused", stored.pending?.id == attempt.id else { return nil }
+      } else {
+        guard let raw = web.resolvedURL, let url = URL(string: raw),
+          let home = URL(string: web.targetURL), NativeWorkbench.restorableURL(url, service: home) == url,
+          TeamWorkspace.conversation(url, service: web.provider), attempt.finished != nil,
+          attempt.turn?.isEmpty == false, let reply = attempt.replyText, !reply.isEmpty,
+          web.result == reply, NativeCodex.digest(Data(reply.utf8)) == attempt.resultHash,
+          stored.conversation?.answers.contains(where: { $0.attemptID == attempt.id }) == true
+        else { return nil }
+      }
+      guard let wire = attempt.savedHomeDraft(in: stored.id) else { return nil }
       return NativeCodex.digest(Data(wire.utf8))
     }
     s.roomChanged = { [weak self, weak s] in

@@ -271,7 +271,7 @@ const connectionCopy={
   webReady:['Connection ready. Continue the queued message without typing it again.','连接已就绪，可直接继续这条待发消息。'],
   webBusy:['The provider is still replying. Check again after it finishes.','提供方正在回复，结束后请重新检查。'],
   webDraft:['The member’s window has a draft. Save or clear it, then check again.','成员窗口中有草稿，请先保留或清空，再重新检查。'],
-  otherRoomDraft:['The website has an exact copy of an instruction saved in another paused chat. You can view it there under Activity. Continuing clears only this copy from the input and sends this chat’s queued message.','网页输入框里是另一暂停群已保存的完整指令，可在原群的「执行过程」查看。继续会清空输入框里这份副本，发送本群的待办。'],
+  otherRoomDraft:['The website has an exact copy of an instruction saved in another team chat. Continuing clears that copy and resumes this chat’s queued message. The original instruction and its delivery record remain available under Activity in the other chat.','网页输入框里是另一群已保存的完整指令。点继续可移除这份副本，接着处理本群待办。原指令和发送记录仍可在原群的「执行过程」查看。'],
   webLimit:['The provider reported a usage or capacity limit. Check its window before continuing.','提供方提示用量或服务容量受限，请查看成员窗口后再继续。'],
   codexUnavailable:['Open local Codex and check the connection and chosen model.','请打开本机 Codex，核对连接和所选模型。']
 };

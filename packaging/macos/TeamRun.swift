@@ -102,7 +102,8 @@ struct TeamAttempt: Codable {
     guard let w = web, let member = memberSnapshot else { return false }
     return member.role == role && member.service == "ChatGPT" && w.provider == member.service &&
       w.sharedBrowserProfile == true && w.teamWireVersion == 1 && (w.files ?? []).isEmpty &&
-      w.instructionFile == nil && w.resolvedURL == nil && w.targetURL == TeamMember.homes[member.service] &&
+      w.instructionFile == nil && w.targetURL == TeamMember.homes[member.service] &&
+      (w.resolvedURL == nil || (state == "completed" && w.state == "sent" && thread == w.resolvedURL)) &&
       w.source == "team:" + room && w.binding == room && w.message == id &&
       UUID(uuidString: w.id) != nil && w.hash == inputHash
   }
