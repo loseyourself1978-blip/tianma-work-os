@@ -1,0 +1,12 @@
+{
+  "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a",
+  "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
+  "verified_at": "2026-12-02T07:12:11.470017+08:00",
+  "outfits": {
+    "runtime-gala": "e390c578f481cd42caae6af08835c4c2a44e28afc4125aaa1ecb588fa749fce4",
+    "runtime-gala_red": "f4fab3c295c0716ed489ff9b12a0d66879e924d9db71e54c80df28d1eb088ca3",
+    "runtime-office": "e12414521cba25dc01077aeea97ed935d79035d80d6b23e4e0a516740b6d94d4",
+    "runtime-default": "7780d8d9319a6578ba492e37dd122d7bfe2f559adfac5d053c62d73fa26ecd69",
+    "runtime-office_white": "a824beab71303827b8c45dc7f3804a6922b518c619b9407d7d9da29c87dd0556"
+  }
+}
