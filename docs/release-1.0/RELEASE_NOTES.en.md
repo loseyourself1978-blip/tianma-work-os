@@ -1,4 +1,10 @@
-# TWOS 1.0.19 / 101.67 · Release candidate
+# TWOS 1.0.19 / 101.67 · Choose an existing folder and finish checks in the team chat
+
+The Codex builder can request internet access for a single turn. The independent reviewer receives the command records, including failed checks, and can send missing evidence back to the builder. Restarting TWOS preserves the conversation and the output folder.
+
+On the GitHub-installed candidate, the team wrote a two-line file containing react and 18.3.1. The reviewer requested post-freeze checks. Kai completed them and Ren approved the result. After reopening the same chat, the builder requested network access again. With access declined, it used the original file to write react 18 and obtained a new review.
+
+The first sign-in and the decisions about network access required a human. When Claude’s attachment control was unavailable, the reviewer window had to be opened and the original attachment retried. One resumed group also required a page refresh. The website did not attest the exact model on every turn.
 
 Open an existing output folder and choose **Use current folder**. Team chats retain the last delivered files across text-only turns. For an outstanding local check, a Codex builder can request internet access for its turn, and its reviewer receives the recorded command result. A runtime requirement stays open while its evidence is missing.
 

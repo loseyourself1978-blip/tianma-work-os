@@ -1,0 +1,154 @@
+{
+  "source_commit": "dc6b9ad1f7311d80dd28da1c46996d3ee3395cf9",
+  "artifact": "Tianma-Work-OS-1.0.18.dmg",
+  "sha256": "c7f110993d092f1d6e8189081c7f2ddc9adc653742acff57c2a898647a4eb85b",
+  "signing_identity": "Developer ID Application: Jing Huang (BZJWQJ352K)",
+  "app_notarization_id": "79a7cf8b-1dc5-4db0-99af-e6fa9490fde3",
+  "dmg_notarization_id": "a2101b67-bc1a-4ce3-ba50-3b367bd13460",
+  "gatekeeper": "PASS",
+  "owner_acceptance": "NOT_RECORDED",
+  "product": "TWOS",
+  "version": "1.0.18",
+  "build": "101.66",
+  "bytes": 267028696,
+  "platform": "macOS",
+  "architecture": "arm64",
+  "declared_minimum_macos": "13.0",
+  "tested_macos": "27.0.1",
+  "runtime_input_sha256": "ad933b92866388f7a4b20b96e322e53013a0e452f2dc5b48ed6a08b98636335f",
+  "status": "SIGNED_NOTARIZED_VALIDATED",
+  "at": "2026-11-29T16:48:03+08:00",
+  "github_release": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18",
+  "verification_document": "AI_TEAM_VERIFICATION.en.md",
+  "embedded_nyra_version": "1.0.8",
+  "embedded_nyra_build": "108",
+  "embedded_nyra_source_commit": "bb60b2000b8d5a25c7234c7e1741b111d66d346c",
+  "embedded_nyra_source_snapshot": "06c21a1078a4842c07487ace736e541d43c3039b5ee6ea1f0c48454f16de3912",
+  "embedded_nyra_resource_manifest_sha256": "59c5d233a93c9a46042651e282e4a3ef02ee594658d734b1ed6e75202a2b45fe",
+  "store_submission": "NOT_SUBMITTED",
+  "main_gate": {
+    "tests": 1917,
+    "passed": 1916,
+    "skipped": 1,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 5908.81,
+    "junit_sha256": "a5852f8437a0ea39f6e84bd337c744a30b70a62edc6e34fedcb2a1738ccde981",
+    "validation_commit": "448316e1418365e204949a21ead1c8c80b3a83b3",
+    "safari_samples": 38,
+    "skipped_cases": [
+      "tests/test_vol20_commit_identity_artifact_upgrade.py::test_frozen_same_path_upgrade_backup_restart_and_rollback"
+    ]
+  },
+  "signed_installer_gate": {
+    "tests": 180,
+    "passed": 179,
+    "skipped": 1,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 735.72,
+    "junit_sha256": "7c3dab45aaa788852e215f90d8bed78e81fe630c6e94ff08c8e31f3a65aad2f0",
+    "validation_commit": "448316e1418365e204949a21ead1c8c80b3a83b3",
+    "safari_samples": 0,
+    "skipped_cases": [
+      "tests/test_vol20_commit_identity_artifact_upgrade.py::test_frozen_same_path_upgrade_backup_restart_and_rollback"
+    ]
+  },
+  "installed_workflows": {
+    "passed": 18,
+    "installer_sha256": "c7f110993d092f1d6e8189081c7f2ddc9adc653742acff57c2a898647a4eb85b",
+    "installed_manifest_files": 410,
+    "model_identity": "UNKNOWN when the provider did not attest the turn",
+    "human_interventions": [
+      "First provider sign-in",
+      "Verified queued-message and matching draft continuation",
+      "Retry and manual send after provider account switch",
+      "Return from signed-in reviewer window"
+    ]
+  },
+  "media_correction": "The earlier scripted case videos were withdrawn on November 26, 2026.",
+  "demo": {
+    "kind": "LOCALIZED_CASE_FILMS",
+    "version": "1.0.18",
+    "build": "101.66",
+    "source_commit": "dc6b9ad1f7311d80dd28da1c46996d3ee3395cf9",
+    "installer_sha256": "c7f110993d092f1d6e8189081c7f2ddc9adc653742acff57c2a898647a4eb85b",
+    "poster": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN.jpg",
+    "poster_sha256": "5c22e4d8a287ee6f8f0952df0b69125f55560da78a3543096bf02643c9a70a99",
+    "audio": true,
+    "versions": [
+      {
+        "narration": "en-US",
+        "interface_language": "en-US",
+        "case_input_and_output_language": "en-US",
+        "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN.mp4",
+        "sha256": "67335ae612aa61f15af47aeb02be4eee558f22581a75a1b79513bf8296e46dc3",
+        "bytes": 2932884,
+        "url_suffix": "?film=67335ae612aa",
+        "poster": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN.jpg",
+        "poster_sha256": "5c22e4d8a287ee6f8f0952df0b69125f55560da78a3543096bf02643c9a70a99",
+        "captions": [
+          "en",
+          "zh-CN"
+        ],
+        "caption_files": [
+          {
+            "language": "en",
+            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN-en.vtt",
+            "sha256": "9a9a5fc15d39cd359e5a1fb50bd6efb10416431149d4a7124955198cdc791cbe"
+          },
+          {
+            "language": "zh-CN",
+            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN-zh-CN.vtt",
+            "sha256": "260fd88892c8ea26f5ffb2cec55efed55aa925b52028062ea0742dc37a635029"
+          }
+        ],
+        "download_as": "TWOS-1.0.18-Workflow-EN.mp4",
+        "chapters": [
+          "Product and model choice",
+          "AI Team",
+          "Paired workspace"
+        ],
+        "provenance": "Recorded from the English GitHub installation. The inventory group, file preview and paired exchange show actual engineering sessions. Edits shorten waits. The separate web-to-Codex check is a labeled receipt summary."
+      },
+      {
+        "narration": "zh-CN",
+        "interface_language": "zh-CN",
+        "case_input_and_output_language": "zh-CN",
+        "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH.mp4",
+        "sha256": "8fa6db7ef637807071a5b18d23995de04c7926f3f1af915586c10d3c14844523",
+        "bytes": 3432212,
+        "url_suffix": "?film=8fa6db7ef637",
+        "poster": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH.jpg",
+        "poster_sha256": "a53ace77eee4774fd9461856e71fe0ab8faf13f397da2644b10ad18e888ffb87",
+        "captions": [
+          "en",
+          "zh-CN"
+        ],
+        "caption_files": [
+          {
+            "language": "en",
+            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH-en.vtt",
+            "sha256": "5ac6da5b61df9dd8cce0d116c19c71e64384a5e31574b86e31a2e9d922a49f57"
+          },
+          {
+            "language": "zh-CN",
+            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH-zh-CN.vtt",
+            "sha256": "6087dc83d8a0c3e88f9e3b86ba39410ff85473b07885d7b83359aa87a433184a"
+          }
+        ],
+        "download_as": "TWOS-1.0.18-Workflow-ZH.mp4",
+        "chapters": [
+          "Product and model choice",
+          "AI Team",
+          "Paired workspace"
+        ],
+        "provenance": "Recorded by reopening original Chinese engineering group histories and paired handoff receipts in the installed product. The first-login and web-to-Codex checks appear as labeled receipt summaries."
+      }
+    ],
+    "model_comparison": {
+      "source": "https://docs.x.ai/grok-bot/faq",
+      "checked": "2026-11-29"
+    }
+  }
+}

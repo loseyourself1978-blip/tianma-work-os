@@ -27,7 +27,7 @@ Ada 可以接着第一轮继续对话。使用网页当前选择的成员会跟�
 > **当前控制版：** [单击返回、紧凑任务控制及左右共用 Codex 导航](MINIMAL_STATUS_AND_FOCUS.zh-CN.md)。状态通道保持只读；独立认证控制通道只传递用户主动选定的草稿或动作。旧独立版只读授权不会自动获得控制权。历史版本中仅只读的描述不适用于这个新增控制通道。
 
 
-TWOS 1.0.18 / 101.66 · [本次增量](AI_TEAM_R2.zh-CN.md)
+TWOS 1.0.19 / 101.67 · [本次增量](AI_TEAM_R2.zh-CN.md)
 
 
 按当前场景选择一条路径，不把三种场景串成必做流程。
@@ -78,4 +78,4 @@ Nyra 只读最小状态。空闲、运行、排队/等待、partial/失败/取�
 
 [英文动作语音：tiny-voca F2](ENGLISH_VOICE.zh-CN.md)
 
-[1.0.18 AI Team 使用指南](AI_TEAM_R2.zh-CN.md)
+[1.0.19 AI Team 使用指南](AI_TEAM_R2.zh-CN.md)

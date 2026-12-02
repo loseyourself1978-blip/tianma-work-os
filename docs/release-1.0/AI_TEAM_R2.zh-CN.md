@@ -1,5 +1,7 @@
 # TWOS 1.0.19 AI Team 使用指南
 
+如果审核者发现规划者新增的条件与原任务矛盾，可以把该条件交回规划者修正。你可以在群聊中打开上一份审核意见。修正计划后，成果会再次提交独立审核。若新计划仍包含同一个矛盾条件，群里会说明原因，请你决定调整哪项要求或做法。
+
 在同一 TWOS 配置中，新群可以沿用双栏工作台里同一服务的网页登录。每个群的成员仍有自己的会话。首次使用某服务时，在官方页面登录，点「返回群聊并检查连接」，看到「继续排队的消息」后点一次即可。
 
 在「成果文件」点「更改成果目录…」可以绑定已有项目。可以选中目录，也可以先进入目录，再点「使用当前目录」。TWOS 会在更换目录前检查是否有文件冲突。「在访达中查看目录」用于打开已绑定的目录。
@@ -64,4 +66,4 @@ Claude 项目同时打开讨论串时，双栏自动发送只使用已识别的�
 
 ## 安装与回退
 
-从 [GitHub v1.0.18](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18) 下载安装包，打开前核对 SHA256SUMS。升级前请先结束正在执行的任务并正常退出 TWOS。要回退，请正常退出 1.0.18，从 [v1.0.17](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.17) 获取上一版；保留原群聊配置和成果目录。
+从 [GitHub v1.0.19](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19) 下载安装包，打开前核对 SHA256SUMS。升级前请先结束正在执行的任务并正常退出 TWOS。要回退，请正常退出 1.0.19，从 [v1.0.18](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18) 获取上一版；保留原群聊配置和成果目录。

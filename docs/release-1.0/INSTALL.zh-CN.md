@@ -1,15 +1,15 @@
-# 安装 Tianma Work OS 1.0.18
+# 安装 Tianma Work OS 1.0.19
 
-从 [GitHub v1.0.18](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18) 下载安装包，打开前核对 SHA256SUMS。升级前请先结束正在执行的任务并正常退出 TWOS。要回退，请正常退出 1.0.18，从 [v1.0.17](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.17) 获取上一版；保留原群聊配置和成果目录。
+从 [GitHub v1.0.19](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19) 下载安装包，打开前核对 SHA256SUMS。升级前请先结束正在执行的任务并正常退出 TWOS。要回退，请正常退出 1.0.19，从 [v1.0.18](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18) 获取上一版；保留原群聊配置和成果目录。
 
 [AI Team 群聊、交付文件与验收](AI_TEAM_R2.zh-CN.md)
 
 > **当前控制版：** [单击返回、紧凑任务控制及左右共用 Codex 导航](MINIMAL_STATUS_AND_FOCUS.zh-CN.md)。状态通道保持只读；独立认证控制通道只传递用户主动选定的草稿或动作。旧独立版只读授权不会自动获得控制权。历史版本中仅只读的描述不适用于这个新增控制通道。
 
-TWOS 1.0.18 / 101.66 · [本次增量](AI_TEAM_R2.zh-CN.md)
+TWOS 1.0.19 / 101.67 · [本次增量](AI_TEAM_R2.zh-CN.md)
 
 
-适用 TWOS 1.0.18 / build 101.66；公开下载以对应 GitHub Release 为准，源码、签名、公证及系统覆盖见配套发行回执。
+适用 TWOS 1.0.19 / build 101.67；公开下载以对应 GitHub Release 为准，源码、签名、公证及系统覆盖见配套发行回执。
 
 当前仅支持 macOS。Windows 版本开发中，尚无可下载版本。当前 TWOS 包为 Apple Silicon，工程实测为 macOS 27.0.1 / Safari 27.0.1。编译下限不代表所有旧系统都已测试，其他系统请先核对发行支持表。
 
@@ -30,7 +30,7 @@ TWOS 1.0.18 / 101.66 · [本次增量](AI_TEAM_R2.zh-CN.md)
 
 “原 TWOS 项目”保留原本机账号和项目服务，不是配对工作台的前置条件。首次使用该模式，按启动器给出的 Owner 初始化入口，授权独立工作区并创建本机账号。环境已配置发信时，点击注册，用自己的邮箱收取验证邮件，完成验证后登录；旧 Owner 可绑定邮箱而保留项目。如果发信未配置，应由环境维护者配置获准的发送服务，不假称已发邮件。供应商网站登录与该本机邮箱账号不同，安装包不包含开发者的发信密码。[原项目指南](../LEGACY_OWNER_GUIDE.md)仅适用于此模式。
 
-如需单独校验安装包，在下载目录运行 `shasum -a 256 Tianma-Work-OS-1.0.18.dmg`，将结果与 `SHA256SUMS` 中该文件名对应的一行逐字比对。
+如需单独校验安装包，在下载目录运行 `shasum -a 256 Tianma-Work-OS-1.0.19.dmg`，将结果与 `SHA256SUMS` 中该文件名对应的一行逐字比对。
 
 [English / 简体中文](INSTALL.en.md)
 

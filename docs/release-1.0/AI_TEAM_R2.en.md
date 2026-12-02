@@ -1,5 +1,7 @@
 # AI Team in TWOS 1.0.19 · user guide
 
+If the reviewer finds a contradiction in requirements added by the planner, the planner can correct the plan. You can open the earlier review in the chat. The revised work goes back to independent review. If a revised plan still contains the same conflicting criterion, the group shows the finding and asks which requirement or approach to change.
+
 New team chats reuse the website sign-in from the paired workspace in the same TWOS profile. Each member keeps an independent conversation for that chat. On first use, sign in on the official page, choose **Back to chat · Check connection**, then **Continue queued message** when offered.
 
 In **Files**, use **Change output folder…** to bind an existing project. Select the folder, or enter it and click **Use current folder**. TWOS checks for conflicting files before changing the destination. **Show folder in Finder** opens the bound directory.
@@ -64,4 +66,4 @@ After 30 minutes of local production, TWOS checks recent activity on that exact 
 
 ## Installation and rollback
 
-Download the installer from [GitHub v1.0.18](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18) and check SHA256SUMS before opening it. Finish active tasks and quit TWOS before upgrading. To roll back, quit 1.0.18 and use the [v1.0.17 installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.17). Keep the existing chat profile and output folders.
+Download the installer from [GitHub v1.0.19](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19) and check SHA256SUMS before opening it. Finish active tasks and quit TWOS before upgrading. To roll back, quit 1.0.19 and use the [v1.0.18 installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18). Keep the existing chat profile and output folders.

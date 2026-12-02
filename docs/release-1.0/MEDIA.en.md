@@ -1,6 +1,8 @@
-# Release screenshots and media correction · 1.0.18 / 101.66
+# Release screenshots and media correction · 1.0.19 / 101.67
 
-[User guide](AI_TEAM_R2.en.md) · [Media correction](https://shangfuhongtai.top/tianma-work-os/#ada-kai-demo) · [GitHub installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18)
+The six paired layouts and two AI Team images on the product page come from this installed version. All five Nyra outfits were compared with the embedded assets. The bilingual films show real workflows recorded on 1.0.18.
+
+[User guide](AI_TEAM_R2.en.md) · [Media correction](https://shangfuhongtai.top/tianma-work-os/#ada-kai-demo) · [GitHub installer](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19)
 
 On November 26, 2026, we withdrew both case videos. Their team conversations were scripted and rendered offline. The original engineering tests included human assistance.
 

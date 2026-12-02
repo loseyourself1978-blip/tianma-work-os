@@ -1,6 +1,8 @@
-# 发行截图与视频更正 · 1.0.18 / 101.66
+# 发行截图与视频更正 · 1.0.19 / 101.67
 
-[操作指南](AI_TEAM_R2.zh-CN.md) · [视频更正说明](https://shangfuhongtai.top/tianma-work-os/#ada-kai-demo) · [GitHub 安装包](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18)
+官网六种双栏截图、两张 AI Team 截图取自本版安装件。五套夜璃造型已逐一比对。双语演示视频摄自 1.0.18 的真实工作流。
+
+[操作指南](AI_TEAM_R2.zh-CN.md) · [视频更正说明](https://shangfuhongtai.top/tianma-work-os/#ada-kai-demo) · [GitHub 安装包](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19)
 
 2026 年 11 月 26 日，我们撤下两部案例视频。中英文群聊台词均由制作者编写，再用产品界面离线渲染。实际工程测试有人工参与。
 

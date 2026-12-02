@@ -53,3 +53,5 @@ copies and test/compiler caches, recording exact paths and actual free bytes.
 Do not treat browser profiles, credentials, business data, the standard builder,
 or unidentified directories as cache. This supersedes the previous requirement
 to keep one older local rollback DMG when its rebuild materials are verified.
+
+TWOS 1.0.19 / 101.67 was captured from the verified GitHub installation built from b302adf80144e00ce3c9b0bfbbbe31925b870049. Eight isolated interface images and five embedded Nyra outfits were verified. The two films retain their original 1.0.18 provenance.

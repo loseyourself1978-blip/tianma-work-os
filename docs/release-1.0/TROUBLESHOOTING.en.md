@@ -1,5 +1,9 @@
 # Troubleshooting
 
+When a member has an unsent document in its original conversation, open the recovery action in the group. TWOS checks the conversation, the draft and the expected attachment. The member window may come to the front to finish uploading. A different conversation or an edited draft requires another check. If ChatGPT restores an exact copy of an instruction from another group, choose **Keep original and continue this chat**. The original group keeps the instruction and its receipt, including completed replies. When the text differs or the editor contains an attachment, open the member window to handle that draft. To recover a finished local check after restarting TWOS, click Reconcile once. TWOS connects to local Codex and retrieves the original result. If the latest group update contained only text, it checks the previously delivered files and identifies any that have changed.
+
+If Claude shows your draft but its attachment and Send buttons are missing, open the original member window. Save any text you wrote before refreshing the page. Once the attachment button appears, return to the group and check the original conversation. If TWOS confirms the operation was unsent and the composer is empty, restore the draft, then retry the attachment. Wait for its receipt before taking another action.
+
 If ChatGPT reports an account switch, open the original member window and use the website’s **Retry** action. Return to TWOS to check the restored draft. Send it once when TWOS identifies the original unsent instruction. If a reply was already sent, use the original conversation to recover its receipt. An older chat with an outstanding operation may need its original website session.
 
 After signing in, use **Back to chat · Check connection** in the member window. TWOS checks the conversation assigned to that group. If a file draft is still being prepared, TWOS keeps the original available for checking. Once it is ready, continue the queued message. Opening another chat to check your login keeps that chat separate from the team task.
@@ -26,7 +30,7 @@ After a restart, open the original chat and choose Reconcile. The first click ca
 > **Current control-enabled version:** [Focus, compact task controls and shared Codex navigation](MINIMAL_STATUS_AND_FOCUS.en.md). The status channel remains read-only; a separate authenticated channel carries only user-selected drafts/actions. Existing standalone status grants do not gain control permission automatically. Historical read-only-only descriptions do not describe this new control channel.
 
 
-TWOS 1.0.18 / 101.66 · [This update](AI_TEAM_R2.en.md)
+TWOS 1.0.19 / 101.67 · [This update](AI_TEAM_R2.en.md)
 
 
 - **macOS blocks installation:** verify the exact release and hash/signature receipt. Do not disable Gatekeeper or remove quarantine. An unnotarized engineering candidate is not the default public installation path.
