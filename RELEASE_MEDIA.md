@@ -54,4 +54,6 @@ Do not treat browser profiles, credentials, business data, the standard builder,
 or unidentified directories as cache. This supersedes the previous requirement
 to keep one older local rollback DMG when its rebuild materials are verified.
 
-TWOS 1.0.19 / 101.67 was captured from the verified GitHub installation built from b302adf80144e00ce3c9b0bfbbbe31925b870049. Eight isolated interface images and five embedded Nyra outfits were verified. The two films retain their original 1.0.18 provenance.
+TWOS 1.0.19 / 101.67 was captured from the verified GitHub installation built from b302adf80144e00ce3c9b0bfbbbe31925b870049. Eight isolated interface images and five embedded Nyra outfits were verified. The films originally published with that release were recorded on 1.0.18.
+
+On December 3, 2026 the homepage films were replaced with recordings from the verified 1.0.19 installation. The English edition follows the FIR-74 package lookup, local checks, offline continuation, independent review and the ORCHARD-72 round trip. The Mandarin edition follows a new 24-seat coffee workshop case, its three original replies and a separate Chinese two-pane handoff. The operator submitted the original Claude review draft once. Both editions include their own English and Chinese caption tracks, localized narration and original music. The saved-group image shows the second review in FIR-74. File and capture digests are recorded in the media manifest.

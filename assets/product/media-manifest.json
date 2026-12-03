@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-02T07:12:11.470017+08:00",
+  "updated_at": "2026-12-03T11:18:57+08:00",
   "public_download_version": "1.0.19",
   "public_download_build": "101.67",
   "public_download_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19",
@@ -211,117 +211,124 @@
     },
     {
       "id": "team-group",
-      "path": "assets/product/group-chat-detail-1.0.19-101.67.png",
+      "path": "assets/product/reviewed-team-1.0.19-101.67.png",
       "version": "1.0.19",
       "build": "101.67",
       "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
-      "width": 2880,
-      "height": 1782,
-      "bytes": 713018,
-      "sha256": "132357058dc1879d463fb6bcb1d668d2374120bb7ba291f86a21283bd7f1d4cf",
-      "captured_at": "2026-12-02T07:11:34.214772+08:00",
-      "captured_date": "2026-12-02",
-      "locale": "English TWOS window; unaltered provider UI.",
+      "width": 2320,
+      "height": 1334,
+      "bytes": 454491,
+      "sha256": "ff500c433484af8613eff9678c86245ca685753b7e043fc6c5cd10c62a4eb356",
+      "captured_at": "2026-12-03T10:36:41.875189+08:00",
+      "captured_date": "2026-12-03",
+      "locale": "English installed TWOS window and engineering replies.",
       "kind": "REAL_MACOS_WINDOW_DETAIL",
-      "privacy_review": "English saved engineering group, its real queued revision and member list. The group is paused for the reviewer to sign in.",
+      "privacy_review": "Cropped to the FIR-74 team, its frozen engineering files, independent review and model identity notice. No account history or user paths.",
       "state": "READONLY_SYNTHETIC_HISTORY",
       "crop_pixels": [
-        525,
-        154,
-        2181,
-        1744
+        545,
+        162,
+        2865,
+        1496
       ],
       "source_window_dimensions": [
         2880,
-        1774
+        1778
       ],
-      "source_window_sha256": "02e80dcded57d55cfdb9f8517661304171a49c549b48e0826484ed94ac1103ec",
+      "source_window_sha256": "08d3bda0fe1d0968d267c623dbdf783a8d6c0e583aaba601fb141f2707db6f6b",
       "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a"
     }
   ],
   "demo": {
     "kind": "LOCALIZED_CASE_FILMS",
-    "version": "1.0.18",
-    "build": "101.66",
-    "source_commit": "dc6b9ad1f7311d80dd28da1c46996d3ee3395cf9",
-    "installer_sha256": "c7f110993d092f1d6e8189081c7f2ddc9adc653742acff57c2a898647a4eb85b",
-    "poster": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN.jpg",
-    "poster_sha256": "5c22e4d8a287ee6f8f0952df0b69125f55560da78a3543096bf02643c9a70a99",
+    "version": "1.0.19",
+    "build": "101.67",
+    "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
+    "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a",
+    "poster": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-EN.jpg",
+    "poster_sha256": "7f2f55b3c824c1585f16b6a833499744879950ce360213d44568ef07b65cacb8",
     "audio": true,
     "versions": [
       {
         "narration": "en-US",
         "interface_language": "en-US",
         "case_input_and_output_language": "en-US",
-        "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN.mp4",
-        "sha256": "67335ae612aa61f15af47aeb02be4eee558f22581a75a1b79513bf8296e46dc3",
-        "bytes": 2932884,
-        "url_suffix": "?film=67335ae612aa",
-        "poster": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN.jpg",
-        "poster_sha256": "5c22e4d8a287ee6f8f0952df0b69125f55560da78a3543096bf02643c9a70a99",
+        "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-EN.mp4",
+        "sha256": "bb41505f9fd24fd453a262cd764c89d43be196ce887b93f1e7a607b0b9f05678",
+        "bytes": 2713413,
+        "url_suffix": "?film=bb41505f9fd2",
+        "poster": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-EN.jpg",
+        "poster_sha256": "7f2f55b3c824c1585f16b6a833499744879950ce360213d44568ef07b65cacb8",
         "captions": [
           "en",
           "zh-CN"
         ],
+        "default_caption": "en",
         "caption_files": [
           {
             "language": "en",
-            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN-en.vtt",
-            "sha256": "9a9a5fc15d39cd359e5a1fb50bd6efb10416431149d4a7124955198cdc791cbe"
+            "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-EN-en.vtt",
+            "sha256": "43474313b158df154c4e72a49bea5e5c25f2d7f1c6dc5078fdbf15eccb3bbbee"
           },
           {
             "language": "zh-CN",
-            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN-zh-CN.vtt",
-            "sha256": "260fd88892c8ea26f5ffb2cec55efed55aa925b52028062ea0742dc37a635029"
+            "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-EN-zh-CN.vtt",
+            "sha256": "37fe08774cbe2d68651e793be147edb67d963e041b54fcc5b4755fe5a2b5f9b9"
           }
         ],
-        "download_as": "TWOS-1.0.18-Workflow-EN.mp4",
+        "download_as": "TWOS-1.0.19-AI-Team-EN.mp4",
         "chapters": [
           "Product and model choice",
           "AI Team",
           "Paired workspace"
         ],
-        "provenance": "Recorded from the English GitHub installation. The inventory group, file preview and paired exchange show actual engineering sessions. Edits shorten waits. The separate web-to-Codex check is a labeled receipt summary."
+        "provenance": "Window recordings of the original FIR-74 engineering history, member settings, file preview and ORCHARD-72 paired receipts, reopened in the verified GitHub installation. Edits shorten waits. Some provider model IDs were unavailable."
       },
       {
         "narration": "zh-CN",
         "interface_language": "zh-CN",
         "case_input_and_output_language": "zh-CN",
-        "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH.mp4",
-        "sha256": "8fa6db7ef637807071a5b18d23995de04c7926f3f1af915586c10d3c14844523",
-        "bytes": 3432212,
-        "url_suffix": "?film=8fa6db7ef637",
-        "poster": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH.jpg",
-        "poster_sha256": "a53ace77eee4774fd9461856e71fe0ab8faf13f397da2644b10ad18e888ffb87",
+        "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-ZH.mp4",
+        "sha256": "4d3028e3cda2d2c5fd1e8c2b1a907f08d25c5ec20a5812c0b47ba43b5ef1e9c2",
+        "bytes": 2469851,
+        "url_suffix": "?film=4d3028e3cda2",
+        "poster": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-ZH.jpg",
+        "poster_sha256": "a3bdecf39359350b7e5b3b278f96a919a76f0d587eddad2f2bcf198e81218c47",
         "captions": [
           "en",
           "zh-CN"
         ],
+        "default_caption": "zh-CN",
         "caption_files": [
           {
             "language": "en",
-            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH-en.vtt",
-            "sha256": "5ac6da5b61df9dd8cce0d116c19c71e64384a5e31574b86e31a2e9d922a49f57"
+            "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-ZH-en.vtt",
+            "sha256": "6fe0cfacf82463ec997086b3623d2c5073ec7b3cf4edcaaffd5862ca528b3c10"
           },
           {
             "language": "zh-CN",
-            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH-zh-CN.vtt",
-            "sha256": "6087dc83d8a0c3e88f9e3b86ba39410ff85473b07885d7b83359aa87a433184a"
+            "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-ZH-zh-CN.vtt",
+            "sha256": "92fdd4bd8e9b441aae213cb4494538474fea727df6b906c1eb853ae51733fb7a"
           }
         ],
-        "download_as": "TWOS-1.0.18-Workflow-ZH.mp4",
+        "download_as": "TWOS-1.0.19-AI-Team-ZH.mp4",
         "chapters": [
           "Product and model choice",
           "AI Team",
           "Paired workspace"
         ],
-        "provenance": "Recorded by reopening original Chinese engineering group histories and paired handoff receipts in the installed product. The first-login and web-to-Codex checks appear as labeled receipt summaries."
+        "provenance": "Native Chinese TWOS screens from a three-member coffee workshop test and a separate paired verification in Chinese. The operator addressed each member and submitted the original review draft once in Claude. The answer returned to the originating ChatGPT chat. Edits shorten waits."
       }
     ],
     "model_comparison": {
-      "source": "https://docs.x.ai/grok-bot/faq",
-      "checked": "2026-11-29"
+      "source": "https://docs.grok.com/grok-bot/faq",
+      "checked": "2026-12-03"
     },
-    "recording_release": "docs/release-1.0/history/TWOS-1.0.18-release.json"
+    "production": {
+      "captions": "Two selectable languages; default follows the film narration.",
+      "music": "Original synthesized electronic score",
+      "narration": "Localized Kokoro-82M synthetic voices",
+      "voice_model": "https://huggingface.co/hexgrad/Kokoro-82M"
+    }
   }
 }
