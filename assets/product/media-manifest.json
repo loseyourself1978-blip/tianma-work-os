@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-03T11:18:57+08:00",
+  "updated_at": "2026-12-03T17:34:29.142590+08:00",
   "public_download_version": "1.0.19",
   "public_download_build": "101.67",
   "public_download_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19",
@@ -245,20 +245,20 @@
     "build": "101.67",
     "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
     "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a",
-    "poster": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-EN.jpg",
-    "poster_sha256": "7f2f55b3c824c1585f16b6a833499744879950ce360213d44568ef07b65cacb8",
+    "poster": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN.jpg",
+    "poster_sha256": "766492a098107612d5f543b0eb10a5abaf09c3a965c5d4ae10ea3125e5ef69b2",
     "audio": true,
     "versions": [
       {
         "narration": "en-US",
         "interface_language": "en-US",
         "case_input_and_output_language": "en-US",
-        "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-EN.mp4",
-        "sha256": "bb41505f9fd24fd453a262cd764c89d43be196ce887b93f1e7a607b0b9f05678",
-        "bytes": 2713413,
-        "url_suffix": "?film=bb41505f9fd2",
-        "poster": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-EN.jpg",
-        "poster_sha256": "7f2f55b3c824c1585f16b6a833499744879950ce360213d44568ef07b65cacb8",
+        "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN.mp4",
+        "sha256": "65d28579e204f67061f3d9f6ca817328efce05fb5f7ca8e41088c94b5097e317",
+        "bytes": 3386293,
+        "url_suffix": "?film=65d28579e204",
+        "poster": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN.jpg",
+        "poster_sha256": "766492a098107612d5f543b0eb10a5abaf09c3a965c5d4ae10ea3125e5ef69b2",
         "captions": [
           "en",
           "zh-CN"
@@ -267,12 +267,12 @@
         "caption_files": [
           {
             "language": "en",
-            "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-EN-en.vtt",
+            "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN-en.vtt",
             "sha256": "43474313b158df154c4e72a49bea5e5c25f2d7f1c6dc5078fdbf15eccb3bbbee"
           },
           {
             "language": "zh-CN",
-            "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-EN-zh-CN.vtt",
+            "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN-zh-CN.vtt",
             "sha256": "37fe08774cbe2d68651e793be147edb67d963e041b54fcc5b4755fe5a2b5f9b9"
           }
         ],
@@ -282,18 +282,23 @@
           "AI Team",
           "Paired workspace"
         ],
-        "provenance": "Window recordings of the original FIR-74 engineering history, member settings, file preview and ORCHARD-72 paired receipts, reopened in the verified GitHub installation. Edits shorten waits. Some provider model IDs were unavailable."
+        "provenance": "Window recordings of the original FIR-74 engineering history, member settings, file preview and ORCHARD-72 paired receipts, reopened in the verified GitHub installation. Edits shorten waits. Some provider model IDs were unavailable.",
+        "caption_presentation": "Open captions in the native language, burned into the video pixels. Optional translated captions appear below the web player when opened.",
+        "translation_srt": {
+          "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN-zh-CN.srt",
+          "sha256": "0d9e8f1b4152c08ffd866cb01aa39d2784340bd6201f9a42fcef25b390e4d3e2"
+        }
       },
       {
         "narration": "zh-CN",
         "interface_language": "zh-CN",
         "case_input_and_output_language": "zh-CN",
-        "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-ZH.mp4",
-        "sha256": "4d3028e3cda2d2c5fd1e8c2b1a907f08d25c5ec20a5812c0b47ba43b5ef1e9c2",
-        "bytes": 2469851,
-        "url_suffix": "?film=4d3028e3cda2",
-        "poster": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-ZH.jpg",
-        "poster_sha256": "a3bdecf39359350b7e5b3b278f96a919a76f0d587eddad2f2bcf198e81218c47",
+        "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-ZH.mp4",
+        "sha256": "2a98b000d6d1fbc3f513ee55f52688c660bb658a59a1e4a31ae9afe62a8aa416",
+        "bytes": 2845409,
+        "url_suffix": "?film=2a98b000d6d1",
+        "poster": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-ZH.jpg",
+        "poster_sha256": "4b9b9d18492363fac244aae00e577217f0fd48b219ae51e27b7a337a6a01a0b1",
         "captions": [
           "en",
           "zh-CN"
@@ -302,13 +307,13 @@
         "caption_files": [
           {
             "language": "en",
-            "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-ZH-en.vtt",
-            "sha256": "6fe0cfacf82463ec997086b3623d2c5073ec7b3cf4edcaaffd5862ca528b3c10"
+            "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-ZH-en.vtt",
+            "sha256": "8cd6433e1782a71d2e4d46f8629427b75b2d71d2e32e2596419dc82a059cfbe2"
           },
           {
             "language": "zh-CN",
-            "path": "assets/product/workflows-10167/TWOS-1.0.19-AI-Team-ZH-zh-CN.vtt",
-            "sha256": "92fdd4bd8e9b441aae213cb4494538474fea727df6b906c1eb853ae51733fb7a"
+            "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-ZH-zh-CN.vtt",
+            "sha256": "8faeb57f670a46693038172d6423e142d275ed2f1ba7815dc62b9f6441618db5"
           }
         ],
         "download_as": "TWOS-1.0.19-AI-Team-ZH.mp4",
@@ -317,7 +322,12 @@
           "AI Team",
           "Paired workspace"
         ],
-        "provenance": "Native Chinese TWOS screens from a three-member coffee workshop test and a separate paired verification in Chinese. The operator addressed each member and submitted the original review draft once in Claude. The answer returned to the originating ChatGPT chat. Edits shorten waits."
+        "provenance": "Native Chinese TWOS screens from a three-member coffee workshop test and a separate paired verification in Chinese. The operator addressed each member and submitted the original review draft once in Claude. The answer returned to the originating ChatGPT chat. Edits shorten waits.",
+        "caption_presentation": "Open captions in the native language, burned into the video pixels. Optional translated captions appear below the web player when opened.",
+        "translation_srt": {
+          "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-ZH-en.srt",
+          "sha256": "fcee775d398af85cce9bea4bc826af7aad987546d34df7cbf2b950b4e4cb5134"
+        }
       }
     ],
     "model_comparison": {
@@ -325,10 +335,11 @@
       "checked": "2026-12-03"
     },
     "production": {
-      "captions": "Two selectable languages; default follows the film narration.",
+      "captions": "Language-matched permanent captions, with second-language web translations on request and downloadable SRT files.",
       "music": "Original synthesized electronic score",
-      "narration": "Localized Kokoro-82M synthetic voices",
-      "voice_model": "https://huggingface.co/hexgrad/Kokoro-82M"
+      "narration": "Original English narration; new Mandarin narration synthesized locally using Qwen3-TTS CustomVoice, Chinese, Serena, no dialect override.",
+      "mandarin_model": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+      "english_voice_model": "https://huggingface.co/hexgrad/Kokoro-82M"
     }
   }
 }

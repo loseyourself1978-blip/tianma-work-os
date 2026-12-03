@@ -11,3 +11,7 @@ figure{margin:0}.workspace-shot{background:var(--paper);border:1px solid var(--l
 .demo-player figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1rem; }
 .demo-transcript { margin-top: 1rem; color: var(--muted); }
 .demo-transcript summary { cursor: pointer; }
+
+.film-translation { margin: 0 1rem 1rem; font-size: .9rem; }
+.film-translation summary { cursor: pointer; }
+.film-translation .translated-line { min-height: 1.5em; white-space: pre-line; }
