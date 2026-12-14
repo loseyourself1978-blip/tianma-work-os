@@ -15,3 +15,48 @@ figure{margin:0}.workspace-shot{background:var(--paper);border:1px solid var(--l
 .film-translation { margin: 0 1rem 1rem; font-size: .9rem; }
 .film-translation summary { cursor: pointer; }
 .film-translation .translated-line { min-height: 1.5em; white-space: pre-line; }
+
+/* Three recorded cases. Native video and download links also work without scripting. */
+#workflow-films {scroll-margin-top:1rem}
+#workflow-films h2{margin:.65rem 0 1.2rem; font-size:clamp(1.85rem,4.1vw,2.7rem);text-wrap:balance}
+#workflow-films :is(h2,h3) span{color:var(--muted);font-size:.75em;display:inline-block;letter-spacing:0;font-weight:550;margin-inline-start:.3em}
+#workflow-films>p{margin:6px 0;max-width:54em}
+.case-links{display:flex;gap:.55rem;margin:1.3rem 0}
+.case-links a{padding:.42rem .88rem;border:1px solid var(--line);border-radius:2rem;background:var(--paper);font-weight:650}
+.case-links a:hover,.case-links a:focus-visible{border-color:var(--accent)}
+.film-disclosure,.method{font-size:.92rem;line-height:1.6;border-inline-start:3px solid var(--accent);padding:.45rem 1.1rem}
+.film-disclosure p,.case-context p{margin:.18rem 0;color:var(--muted)}
+.case-row{padding-top:2.25rem;scroll-margin-top:1.2rem}
+.case-row+.case-row{border-top:1px solid var(--line);margin-top:2.3rem}
+.case-row h3{font-size:clamp(1.35rem,2.8vw,1.85rem);margin:.35rem 0 1.15rem;text-wrap:balance}
+.case-row .pair-grid{margin:0 0 .85rem;align-items:start}
+.case-row .demo-player{margin:0;box-shadow:0 6px 18px rgba(42,34,95,.045)}
+.case-row video{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:contain;background:#102b24}
+.case-row .demo-player figcaption{display:block;padding:1rem 1.3rem .8rem;line-height:1.5}
+.case-row .demo-player .film-meta{font-size:.86rem;font-weight:650;letter-spacing:.035em;color:var(--accent);margin-bottom:.37rem}
+.case-row .demo-player strong{font-size:1.17rem;display:block;text-wrap:balance;color:var(--ink)}
+.case-row .demo-player p{font-size:1rem;color:var(--muted);margin:.48rem 0 .85rem}
+.jump-links:not([hidden]){display:flex;flex-wrap:wrap;gap:.45rem;margin:.45rem 0 1rem}
+.jump-links button{font:inherit;color:var(--ink);padding:.38rem .54rem;background:var(--bg);border-radius:8px;border:1px solid var(--line);font-size:.85rem;cursor:pointer}
+.case-row .jump-links button span{color:var(--accent);display:inline;font-variant-numeric:tabular-nums;font-size:inherit}
+.jump-links button:hover,.jump-links button:focus-visible{outline:2px solid var(--accent)}
+.case-row .film-download{display:inline-block;font-size:.93rem;font-weight:650;text-underline-offset:.26em}
+.case-row details{margin:0 1.3rem 1rem}
+.case-row details summary,.method summary{cursor:pointer;font-weight:550;color:var(--muted)}
+.case-context{font-size:.92rem;max-width:62rem}
+.method{margin-top:2.2rem}
+@media (max-width:740px){.case-row .pair-grid{grid-template-columns:minmax(0,1fr)}#workflow-films :is(h2,h3) span{display:block;margin:.4rem 0 0}.case-links a{font-size:.87rem}.case-row .demo-player figcaption{padding:.95rem}.case-row details{margin:0 .95rem 1rem}}
+.jump-links button[aria-current="step"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.stills + .method{margin-top:.65rem}
+.stills figcaption{line-height:1.55}
+
+.hero h1.strategy{font-size:clamp(30px,5.05vw,61px);line-height:1.13;text-wrap:balance;letter-spacing:-.036em}
+.hero h1.strategy span{color:var(--accent)}
+@media(max-width:620px){.hero h1.strategy{font-size:clamp(23px,6.45vw,36px);line-height:1.23}}
+.film-frame{position:relative;isolation:isolate;background:#061820}
+.film-start{display:block;position:absolute;inset:0;z-index:1;cursor:pointer;width:100%;height:100%;border:none;padding:0;margin:0;background-size:cover;background-position:center;background-color:transparent}
+.film-start:focus-visible{outline:4px solid #b4f4ee;outline-offset:-5px}
+.film-start:before,.film-start:after{content:"";display:block;position:absolute;left:78%;top:43%;transform:translate(-50%,-50%)}
+.film-start:before{width:13%;aspect-ratio:1;border-radius:50%;background:#fbfffc;box-shadow:0 3px 23px #00171999}
+.film-start:after{width:4.6%;aspect-ratio:.88;clip-path:polygon(10% 0,100% 50%,10% 100%);background:#092a31}
+.film-start:hover:before,.film-start:focus-visible:before{background:#b7f6df}

@@ -89,7 +89,33 @@ def main():
     if 'demo' in m:
         demo = m['demo']
         versions = demo['versions']
-        assert [v['narration'] for v in versions] == ['en-US', 'zh-CN']
+        series = demo.get('kind') == 'ENGINEERING_CASE_SERIES'
+        if series:
+            assert demo['status'] == 'ENGINEERING_PREVIEW' and 'Engineering preview' in html
+            assert [v['case'] for v in versions] == ['report']*2 + ['website']*2 + ['debate']*2
+            assert [v['narration'] for v in versions] == ['en-US', 'zh-CN'] * 3
+            assert len({v['poster_sha256'] for v in versions}) == 6
+            assert [i['film_id'] for i in demo['review_stills']] == ['website-en', 'report-zh']
+            for still in demo['review_stills']:
+                f = (root / still['path']).resolve()
+                assert f.is_relative_to(root) and hashlib.sha256(f.read_bytes()).hexdigest() == still['sha256']
+                tag = images[still['path']]
+                assert tag['alt'] and still['privacy_review']
+                assert (int(tag['width']), int(tag['height'])) == (still['width'], still['height'])
+
+            assert not demo.get('recording_release') and 'installer_sha256' not in demo
+            assert all(demo['base_' + k] == interface[k] for k in ('version', 'build', 'source_commit'))
+            evidence_path = (root / demo['evidence']).resolve()
+            assert evidence_path.is_relative_to(root)
+            evidence_bytes = evidence_path.read_bytes()
+            assert hashlib.sha256(evidence_bytes).hexdigest() == demo['evidence_sha256']
+            assert './' + demo['evidence'] + '?film=' + demo['evidence_sha256'][:12] in html
+            record = json.loads(evidence_bytes)
+            assert record['status'] == demo['status']
+            assert [(v['id'], v['sha256']) for v in record['films']] == [(v['id'], v['sha256']) for v in versions]
+            assert all(v['sources'] and v['segments'] and v['recorded_frames'] > 0 for v in record['films'])
+        else:
+            assert [v['narration'] for v in versions] == ['en-US', 'zh-CN']
         assert len(document.videos) == len(document.sources) == len(versions)
         assert len({v['sha256'] for v in versions}) == len(versions)
         if demo.get('recording_release'):
@@ -102,7 +128,7 @@ def main():
             archived = {v['narration']: v['sha256'] for v in record['demo']['versions']}
             assert archived == {v['narration']: v['sha256'] for v in versions}
             assert 'Recorded with TWOS ' + demo['version'] in html
-        else:
+        elif not series:
             assert all(demo[key] == interface[key] for key in ('version', 'build', 'source_commit'))
         poster = (root / demo['poster']).resolve()
         assert poster.is_relative_to(root) and hashlib.sha256(poster.read_bytes()).hexdigest() == demo['poster_sha256']
@@ -113,7 +139,16 @@ def main():
             version_poster = (root / poster_path).resolve()
             assert version_poster.is_relative_to(root) and hashlib.sha256(version_poster.read_bytes()).hexdigest() == poster_hash
             assert video['poster'] == './' + poster_path + '?film=' + poster_hash[:12]
-            if demo.get('kind') == 'LOCALIZED_CASE_FILMS':
+            if series:
+                assert [tr['language'] for tr in version['caption_files']] == ['en', 'zh-CN']
+                assert version['default_caption'] == ('en' if version['narration'] == 'en-US' else 'zh-CN')
+                assert version['chapters'] and all(0 <= c['at'] < version['seconds'] for c in version['chapters'])
+                for tr in [*version['caption_files'], version['translation_srt']]:
+                    sub = (root / tr['path']).resolve()
+                    assert sub.is_relative_to(root) and hashlib.sha256(sub.read_bytes()).hexdigest() == tr['sha256']
+                    if tr.get('language') != version['default_caption']:
+                        assert './' + tr['path'] + '?film=' + tr['sha256'][:12] in html
+            if series or demo.get('kind') == 'LOCALIZED_CASE_FILMS':
                 assert version['narration'] == version['interface_language'] == version['case_input_and_output_language']
             assert version['url_suffix'] == '?film=' + version['sha256'][:12]
             assert source == {'src': './' + version['path'] + version['url_suffix'], 'type': 'video/mp4'}

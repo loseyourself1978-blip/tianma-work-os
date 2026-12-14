@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-03T17:34:29.142590+08:00",
+  "updated_at": "2026-12-14T14:16:42.602070+08:00",
   "public_download_version": "1.0.19",
   "public_download_build": "101.67",
   "public_download_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19",
@@ -240,25 +240,28 @@
     }
   ],
   "demo": {
-    "kind": "LOCALIZED_CASE_FILMS",
-    "version": "1.0.19",
-    "build": "101.67",
-    "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
-    "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a",
-    "poster": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN.jpg",
-    "poster_sha256": "766492a098107612d5f543b0eb10a5abaf09c3a965c5d4ae10ea3125e5ef69b2",
-    "audio": true,
+    "kind": "ENGINEERING_CASE_SERIES",
+    "status": "ENGINEERING_PREVIEW",
+    "base_version": "1.0.19",
+    "base_build": "101.67",
+    "base_source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
+    "poster": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN.jpg",
+    "poster_sha256": "958c38c6808a366c9223b10ca29f47410a7ed1ec2dd7ee2441033f2115b37757",
+    "audio": "Synthetic Mandarin and US English narration with original music",
     "versions": [
       {
+        "id": "report-en",
+        "case": "report",
         "narration": "en-US",
         "interface_language": "en-US",
         "case_input_and_output_language": "en-US",
-        "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN.mp4",
-        "sha256": "65d28579e204f67061f3d9f6ca817328efce05fb5f7ca8e41088c94b5097e317",
-        "bytes": 3386293,
-        "url_suffix": "?film=65d28579e204",
-        "poster": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN.jpg",
-        "poster_sha256": "766492a098107612d5f543b0eb10a5abaf09c3a965c5d4ae10ea3125e5ef69b2",
+        "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN.mp4",
+        "sha256": "3c263061f28044b25ca81b61fbc4c1a71047b198522c5b0c83bbecdf15fe3269",
+        "bytes": 9410381,
+        "url_suffix": "?film=3c263061f280",
+        "poster": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN.jpg",
+        "poster_sha256": "958c38c6808a366c9223b10ca29f47410a7ed1ec2dd7ee2441033f2115b37757",
+        "poster_seconds": 0,
         "captions": [
           "en",
           "zh-CN"
@@ -267,38 +270,55 @@
         "caption_files": [
           {
             "language": "en",
-            "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN-en.vtt",
-            "sha256": "43474313b158df154c4e72a49bea5e5c25f2d7f1c6dc5078fdbf15eccb3bbbee"
+            "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN-en.vtt",
+            "sha256": "09f549f42f7c63d66ac26d93a1aaa6c7169bd96493e66935b6ed262363815058"
           },
           {
             "language": "zh-CN",
-            "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN-zh-CN.vtt",
-            "sha256": "37fe08774cbe2d68651e793be147edb67d963e041b54fcc5b4755fe5a2b5f9b9"
+            "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN-zh-CN.vtt",
+            "sha256": "360d54e0c7e4f096daeab7dfcbedc79c46b0fbce80edb26a199a25b4f7e6f65f"
           }
         ],
-        "download_as": "TWOS-1.0.19-AI-Team-EN.mp4",
+        "download_as": "TWOS-AI-2026-2027-EN.mp4",
         "chapters": [
-          "Product and model choice",
-          "AI Team",
-          "Paired workspace"
+          {
+            "at": 7,
+            "title": "Brief"
+          },
+          {
+            "at": 58,
+            "title": "Calculator"
+          },
+          {
+            "at": 70,
+            "title": "Revision"
+          },
+          {
+            "at": 90,
+            "title": "Sources"
+          }
         ],
-        "provenance": "Window recordings of the original FIR-74 engineering history, member settings, file preview and ORCHARD-72 paired receipts, reopened in the verified GitHub installation. Edits shorten waits. Some provider model IDs were unavailable.",
-        "caption_presentation": "Open captions in the native language, burned into the video pixels. Optional translated captions appear below the web player when opened.",
+        "seconds": 115.0,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
         "translation_srt": {
-          "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-EN-zh-CN.srt",
-          "sha256": "0d9e8f1b4152c08ffd866cb01aa39d2784340bd6201f9a42fcef25b390e4d3e2"
+          "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN-zh-CN.srt",
+          "sha256": "235bdaf2fded5287a6d4d84a32833967b1903bb0f47fc3c5ad98d8cf13b84082"
         }
       },
       {
+        "id": "report-zh",
+        "case": "report",
         "narration": "zh-CN",
         "interface_language": "zh-CN",
         "case_input_and_output_language": "zh-CN",
-        "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-ZH.mp4",
-        "sha256": "2a98b000d6d1fbc3f513ee55f52688c660bb658a59a1e4a31ae9afe62a8aa416",
-        "bytes": 2845409,
-        "url_suffix": "?film=2a98b000d6d1",
-        "poster": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-ZH.jpg",
-        "poster_sha256": "4b9b9d18492363fac244aae00e577217f0fd48b219ae51e27b7a337a6a01a0b1",
+        "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-ZH.mp4",
+        "sha256": "82a457b55e17eaa2e5210d7f56519c270744772b70fa09fe31eada2b348b723e",
+        "bytes": 6487611,
+        "url_suffix": "?film=82a457b55e17",
+        "poster": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-ZH.jpg",
+        "poster_sha256": "49073cc3dca5866a7b113aa17e63d22c35db9d7d203aecd6e2c172135dffabbe",
+        "poster_seconds": 0,
         "captions": [
           "en",
           "zh-CN"
@@ -307,39 +327,295 @@
         "caption_files": [
           {
             "language": "en",
-            "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-ZH-en.vtt",
-            "sha256": "8cd6433e1782a71d2e4d46f8629427b75b2d71d2e32e2596419dc82a059cfbe2"
+            "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-ZH-en.vtt",
+            "sha256": "4f96aef2d4e12e9bc3258d7961b395124b053b17e12f58505fa519c68cd0a281"
           },
           {
             "language": "zh-CN",
-            "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-ZH-zh-CN.vtt",
-            "sha256": "8faeb57f670a46693038172d6423e142d275ed2f1ba7815dc62b9f6441618db5"
+            "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-ZH-zh-CN.vtt",
+            "sha256": "198cbcdfe7098444738274580377507f16bc661ecd2488e63a2a156fa24e0361"
           }
         ],
-        "download_as": "TWOS-1.0.19-AI-Team-ZH.mp4",
+        "download_as": "TWOS-AI-2026-2027-ZH.mp4",
         "chapters": [
-          "Product and model choice",
-          "AI Team",
-          "Paired workspace"
+          {
+            "at": 7,
+            "title": "发题"
+          },
+          {
+            "at": 48,
+            "title": "读报告"
+          },
+          {
+            "at": 64,
+            "title": "改假设"
+          },
+          {
+            "at": 75,
+            "title": "看审核"
+          }
         ],
-        "provenance": "Native Chinese TWOS screens from a three-member coffee workshop test and a separate paired verification in Chinese. The operator addressed each member and submitted the original review draft once in Claude. The answer returned to the originating ChatGPT chat. Edits shorten waits.",
-        "caption_presentation": "Open captions in the native language, burned into the video pixels. Optional translated captions appear below the web player when opened.",
+        "seconds": 88.0,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
         "translation_srt": {
-          "path": "assets/product/workflows-10167-r2/TWOS-1.0.19-AI-Team-ZH-en.srt",
-          "sha256": "fcee775d398af85cce9bea4bc826af7aad987546d34df7cbf2b950b4e4cb5134"
+          "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-ZH-en.srt",
+          "sha256": "3e51526c5c0fcd7e2b43617d516b9df76583f3eaae3b9418723af4640b1a1b9a"
+        }
+      },
+      {
+        "id": "website-en",
+        "case": "website",
+        "narration": "en-US",
+        "interface_language": "en-US",
+        "case_input_and_output_language": "en-US",
+        "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-EN.mp4",
+        "sha256": "6bc8fe8fc03c34bddf2f43323789cb89583d265cfda59185f86120badcf64856",
+        "bytes": 12448759,
+        "url_suffix": "?film=6bc8fe8fc03c",
+        "poster": "assets/product/field-notes-20261214/TWOS-Photo-Trails-EN.jpg",
+        "poster_sha256": "a49c618ef1113b408bdfac3238caefff4734443254e979cdf7dc0f8fcd837b81",
+        "poster_seconds": 0,
+        "captions": [
+          "en",
+          "zh-CN"
+        ],
+        "default_caption": "en",
+        "caption_files": [
+          {
+            "language": "en",
+            "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-EN-en.vtt",
+            "sha256": "34fb4f643531b7831a717a5b20f859a8770b13fe0c65b95a65d02f748b08a090"
+          },
+          {
+            "language": "zh-CN",
+            "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-EN-zh-CN.vtt",
+            "sha256": "6c9677db855c3474dc84979f2c20291972a1fc32fd122b3fb19dfda3cd1aaf67"
+          }
+        ],
+        "download_as": "TWOS-Photo-Trails-EN.mp4",
+        "chapters": [
+          {
+            "at": 7,
+            "title": "Brief"
+          },
+          {
+            "at": 42,
+            "title": "Launch"
+          },
+          {
+            "at": 54,
+            "title": "Globe"
+          },
+          {
+            "at": 90,
+            "title": "Reopen"
+          }
+        ],
+        "seconds": 118.125,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
+        "translation_srt": {
+          "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-EN-zh-CN.srt",
+          "sha256": "beed69737fb1009bc5fbe5b22fade7ada721c7ae58a9227c044f77713bb2269c"
+        }
+      },
+      {
+        "id": "website-zh",
+        "case": "website",
+        "narration": "zh-CN",
+        "interface_language": "zh-CN",
+        "case_input_and_output_language": "zh-CN",
+        "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-ZH.mp4",
+        "sha256": "7e889afabdde197c7bee5cf2cdbc8249f6464354135528af9204e24fcee8d310",
+        "bytes": 9111460,
+        "url_suffix": "?film=7e889afabdde",
+        "poster": "assets/product/field-notes-20261214/TWOS-Photo-Trails-ZH.jpg",
+        "poster_sha256": "0fc1bbd40d3dfdabd41e190bf9376df6f7033362fa8457b91ab356e1d4efe0dc",
+        "poster_seconds": 0,
+        "captions": [
+          "en",
+          "zh-CN"
+        ],
+        "default_caption": "zh-CN",
+        "caption_files": [
+          {
+            "language": "en",
+            "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-ZH-en.vtt",
+            "sha256": "233670d6ac04f8f50d1f0ba83f2e2f1e9c946ad64aec7444c3d22f573be627c0"
+          },
+          {
+            "language": "zh-CN",
+            "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-ZH-zh-CN.vtt",
+            "sha256": "5be04d4d38271366cb898cf9fff0137cddc96d2ef6c5a072d5acc628998c0f82"
+          }
+        ],
+        "download_as": "TWOS-Photo-Trails-ZH.mp4",
+        "chapters": [
+          {
+            "at": 7,
+            "title": "发题"
+          },
+          {
+            "at": 45,
+            "title": "启动"
+          },
+          {
+            "at": 60,
+            "title": "地球"
+          },
+          {
+            "at": 79,
+            "title": "重开"
+          }
+        ],
+        "seconds": 94.5,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
+        "translation_srt": {
+          "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-ZH-en.srt",
+          "sha256": "b3ea5479149b590df44fa02823cf39c685aa9795dac13bc13b4b2787d5a72e41"
+        }
+      },
+      {
+        "id": "debate-en",
+        "case": "debate",
+        "narration": "en-US",
+        "interface_language": "en-US",
+        "case_input_and_output_language": "en-US",
+        "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-EN.mp4",
+        "sha256": "a6dc07764143889edcc727d54b40d0b4e87a083315ae007697f0907345741f17",
+        "bytes": 4260820,
+        "url_suffix": "?film=a6dc07764143",
+        "poster": "assets/product/field-notes-20261214/TWOS-Library-Debate-EN.jpg",
+        "poster_sha256": "881d1673340528d3231c86d7762c2b761d065e57f095a7b4bfddbbcb537f99c3",
+        "poster_seconds": 0,
+        "captions": [
+          "en",
+          "zh-CN"
+        ],
+        "default_caption": "en",
+        "caption_files": [
+          {
+            "language": "en",
+            "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-EN-en.vtt",
+            "sha256": "7b9046b673eab28fd1b1a82cb4c6d80cf4bcacf366919108e5af0f171f830ee0"
+          },
+          {
+            "language": "zh-CN",
+            "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-EN-zh-CN.vtt",
+            "sha256": "9e70e6952f14f436fe74596cbd6dae66ea603b2c4a87a8356591e2670db860a2"
+          }
+        ],
+        "download_as": "TWOS-Library-Debate-EN.mp4",
+        "chapters": [
+          {
+            "at": 9,
+            "title": "Question"
+          },
+          {
+            "at": 24,
+            "title": "Handoff"
+          },
+          {
+            "at": 35,
+            "title": "Challenge"
+          },
+          {
+            "at": 55,
+            "title": "Trial"
+          }
+        ],
+        "seconds": 66.5,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
+        "translation_srt": {
+          "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-EN-zh-CN.srt",
+          "sha256": "6002b7e085d2d6b33498ae92cc52a869f36e426e67d0ac005c2941a80499187c"
+        }
+      },
+      {
+        "id": "debate-zh",
+        "case": "debate",
+        "narration": "zh-CN",
+        "interface_language": "zh-CN",
+        "case_input_and_output_language": "zh-CN",
+        "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-ZH.mp4",
+        "sha256": "11dcd32b66e4ac1dae48e20729bccd2fc074eafc941c2b60f2ec0d851f061707",
+        "bytes": 3933604,
+        "url_suffix": "?film=11dcd32b66e4",
+        "poster": "assets/product/field-notes-20261214/TWOS-Library-Debate-ZH.jpg",
+        "poster_sha256": "c35eec56d33f0580f3de04574af7c5dbdb178c2bf8a5818ee51614f5354594ce",
+        "poster_seconds": 0,
+        "captions": [
+          "en",
+          "zh-CN"
+        ],
+        "default_caption": "zh-CN",
+        "caption_files": [
+          {
+            "language": "en",
+            "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-ZH-en.vtt",
+            "sha256": "d8254bd092bd2e6a79f89151b3ef03883af4bae15f3711f8bec1d03900c35255"
+          },
+          {
+            "language": "zh-CN",
+            "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-ZH-zh-CN.vtt",
+            "sha256": "1ad017da03ec77dd96e3a4380b65c79b64aef7edd4d56b6af311a2693108e1c7"
+          }
+        ],
+        "download_as": "TWOS-Library-Debate-ZH.mp4",
+        "chapters": [
+          {
+            "at": 9,
+            "title": "辩题"
+          },
+          {
+            "at": 26,
+            "title": "交接"
+          },
+          {
+            "at": 37,
+            "title": "反驳"
+          },
+          {
+            "at": 56,
+            "title": "试点"
+          }
+        ],
+        "seconds": 67.5,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
+        "translation_srt": {
+          "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-ZH-en.srt",
+          "sha256": "8c771f1d208701771baf2bfc2d4ab7f5202079a2371d6b6c87e77ad7ad58e040"
         }
       }
     ],
-    "model_comparison": {
-      "source": "https://docs.grok.com/grok-bot/faq",
-      "checked": "2026-12-03"
-    },
-    "production": {
-      "captions": "Language-matched permanent captions, with second-language web translations on request and downloadable SRT files.",
-      "music": "Original synthesized electronic score",
-      "narration": "Original English narration; new Mandarin narration synthesized locally using Qwen3-TTS CustomVoice, Chinese, Serena, no dialect override.",
-      "mandarin_model": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-      "english_voice_model": "https://huggingface.co/hexgrad/Kokoro-82M"
-    }
+    "evidence": "assets/product/field-notes-20261214/evidence.json",
+    "evidence_sha256": "8d572ad6a05fa117cc3f5071956e65be2c3b4baabee3e54513bd8912d2dc97a4",
+    "production": "Real recorded demonstrations with accelerated waits, operator actions, matching captions and redactions. Not the public installer.",
+    "review_stills": [
+      {
+        "path": "assets/product/field-notes-20261214/review-website-en.jpg",
+        "sha256": "945d428d62759fce6ef37c3e49df84e7e2e55e59adb2dbd2c68a142af2d5e2ff",
+        "width": 1100,
+        "height": 714,
+        "kind": "REAL_ENGINEERING_RECORDING_FRAME",
+        "film_id": "website-en",
+        "original_capture_seconds": 2662,
+        "privacy_review": "Isolated sample team and its synthetic demonstration history. No personal account, home folder or unrelated page."
+      },
+      {
+        "path": "assets/product/field-notes-20261214/review-report-zh.jpg",
+        "sha256": "a27369feb86eb77a13b1248b06ddf45422352876a09811b38d27935a3d19e26b",
+        "width": 1100,
+        "height": 714,
+        "kind": "REAL_ENGINEERING_RECORDING_FRAME",
+        "film_id": "report-zh",
+        "original_capture_seconds": 1693,
+        "privacy_review": "Isolated sample team and its synthetic demonstration history. No personal account, home folder or unrelated page."
+      }
+    ]
   }
 }

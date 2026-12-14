@@ -1,0 +1,1513 @@
+{
+  "status": "ENGINEERING_PREVIEW",
+  "recording_dates": "2026-12-13 and 2026-12-14 (UTC+8)",
+  "method": [
+    "Isolated macOS TWOS engineering windows. Four separate AI Team rooms and two new paired exchanges. Related Safari and local launch recordings are intercut at the corresponding file delivery. Source times refer to encoded movie seconds.",
+    "New illustrated title cards, synthetic commentary, and original instrumental music. Pixel mosaics with privacy labels protect file paths, personal suggestions, and handoff identifiers. No reenacted replies. Waits are compressed and private details obscured. Local source films are not distributed.",
+    "The operator granted per-turn network access, tried native slider controls after the first input did not change the report, started the local websites, demonstrated them with sample files, then submitted observations. Site demonstrations use fresh sample libraries. Earlier failed takes are not counted as passes.",
+    "Both debates required one operator click to submit the transferred draft in Claude. The ChatGPT return was received. The 90-day trials are proposals, not completed experiments. The web services did not confirm every model ID."
+  ],
+  "films": [
+    {
+      "id": "report-en",
+      "file": "TWOS-AI-2026-2027-EN.mp4",
+      "sha256": "3c263061f28044b25ca81b61fbc4c1a71047b198522c5b0c83bbecdf15fe3269",
+      "intro_seconds": 7,
+      "recorded_frames": 8496,
+      "sample_rate": 4,
+      "largest_actual_frame_interval_s": 0.553,
+      "launcher_sha256": "89f49e34397f7570ab83af4c04b77015c5a84ed2009286ae7d51fcefa42553ec",
+      "paired_script_sha256": "0d38a6e9e1e38cc4c6fc395a517785576b831685f2eb5cbb3c9aac81bdbd603a",
+      "sources": [
+        {
+          "id": 1,
+          "sha256": "d20b2c49f0e99e2baab59b27969a5ea9bd3ecf3f096b3dc04a4604c87d46889f",
+          "surface": "TWOS"
+        },
+        {
+          "id": 2,
+          "sha256": "f8c45b6f7d21399afa900ac7d0345d62b7fbab6896cc6dcccafc2588371740f7",
+          "surface": "Safari"
+        },
+        {
+          "id": 3,
+          "sha256": "13d62a9d8ea2a6971daa0f767b285e1e7686a0cb1c832511a6bbed4ab3e92068",
+          "surface": "Safari"
+        },
+        {
+          "id": 4,
+          "sha256": "c0a80ba28be8c5a40131c97700ba457435d1d5411db35454fe092c983089ceab",
+          "surface": "Safari"
+        }
+      ],
+      "segments": [
+        {
+          "source": 1,
+          "start": 0,
+          "end": 5,
+          "film_at": 7,
+          "play_s": 3,
+          "step": "new"
+        },
+        {
+          "source": 1,
+          "start": 5,
+          "end": 21.75,
+          "film_at": 10,
+          "play_s": 3.5,
+          "step": "picker"
+        },
+        {
+          "source": 1,
+          "start": 21.75,
+          "end": 27.5,
+          "film_at": 13.5,
+          "play_s": 4,
+          "step": "permissions"
+        },
+        {
+          "source": 1,
+          "start": 27.5,
+          "end": 33,
+          "film_at": 17.5,
+          "play_s": 4.5,
+          "step": "brief"
+        },
+        {
+          "source": 1,
+          "start": 33,
+          "end": 55,
+          "film_at": 22.0,
+          "play_s": 2,
+          "step": "send"
+        },
+        {
+          "source": 1,
+          "start": 55,
+          "end": 63,
+          "film_at": 24.0,
+          "play_s": 6.8,
+          "step": "plan"
+        },
+        {
+          "source": 1,
+          "start": 63,
+          "end": 194,
+          "film_at": 30.8,
+          "play_s": 1.2,
+          "step": "service recovers"
+        },
+        {
+          "source": 1,
+          "start": 194,
+          "end": 219,
+          "film_at": 32.0,
+          "play_s": 4,
+          "step": "turn permission"
+        },
+        {
+          "source": 1,
+          "start": 219,
+          "end": 1219,
+          "film_at": 36.0,
+          "play_s": 2,
+          "step": "research"
+        },
+        {
+          "source": 1,
+          "start": 1219,
+          "end": 1235,
+          "film_at": 38.0,
+          "play_s": 4,
+          "step": "delivery"
+        },
+        {
+          "source": 1,
+          "start": 1235,
+          "end": 1276,
+          "film_at": 42.0,
+          "play_s": 2,
+          "step": "review intake"
+        },
+        {
+          "source": 1,
+          "start": 1276,
+          "end": 1314.75,
+          "film_at": 44.0,
+          "play_s": 2,
+          "step": "review"
+        },
+        {
+          "source": 2,
+          "start": 0,
+          "end": 18,
+          "film_at": 46.0,
+          "play_s": 8.5,
+          "step": "first read"
+        },
+        {
+          "source": 2,
+          "start": 18,
+          "end": 24.0,
+          "film_at": 54.5,
+          "play_s": 2,
+          "step": "first AX input did not take effect"
+        },
+        {
+          "source": 1,
+          "start": 1314.75,
+          "end": 1381.5,
+          "film_at": 56.5,
+          "play_s": 1.5,
+          "step": "review during reading"
+        },
+        {
+          "source": 3,
+          "start": 0,
+          "end": 13.75,
+          "film_at": 58.0,
+          "play_s": 8,
+          "step": "change and reset"
+        },
+        {
+          "source": 1,
+          "start": 1381.5,
+          "end": 1444,
+          "film_at": 66.0,
+          "play_s": 1.5,
+          "step": "wait for verdict"
+        },
+        {
+          "source": 1,
+          "start": 1444,
+          "end": 1456,
+          "film_at": 67.5,
+          "play_s": 4.5,
+          "step": "reviewer identifies three gaps"
+        },
+        {
+          "source": 1,
+          "start": 1456,
+          "end": 1568,
+          "film_at": 72.0,
+          "play_s": 2,
+          "step": "automatic rework"
+        },
+        {
+          "source": 1,
+          "start": 1568,
+          "end": 1593,
+          "film_at": 74.0,
+          "play_s": 4,
+          "step": "research approved"
+        },
+        {
+          "source": 1,
+          "start": 1593,
+          "end": 1992,
+          "film_at": 78.0,
+          "play_s": 3,
+          "step": "research revisited"
+        },
+        {
+          "source": 1,
+          "start": 1992,
+          "end": 1998,
+          "film_at": 81.0,
+          "play_s": 3.5,
+          "step": "revised file returned"
+        },
+        {
+          "source": 1,
+          "start": 1998,
+          "end": 2035,
+          "film_at": 84.5,
+          "play_s": 2,
+          "step": "review again"
+        },
+        {
+          "source": 1,
+          "start": 2035,
+          "end": 2060.75,
+          "film_at": 86.5,
+          "play_s": 3.5,
+          "step": "verdict"
+        },
+        {
+          "source": 4,
+          "start": 0,
+          "end": 19,
+          "film_at": 90.0,
+          "play_s": 6.5,
+          "step": "updated source list and chapters"
+        },
+        {
+          "source": 4,
+          "start": 19,
+          "end": 27.75,
+          "film_at": 96.5,
+          "play_s": 4.5,
+          "step": "test the revised calculator"
+        },
+        {
+          "source": 1,
+          "start": 2060.75,
+          "end": 2100,
+          "film_at": 101.0,
+          "play_s": 1,
+          "step": "return"
+        },
+        {
+          "source": 1,
+          "start": 2100,
+          "end": 2110,
+          "film_at": 102.0,
+          "play_s": 7.5,
+          "step": "expand review"
+        },
+        {
+          "source": 1,
+          "start": 2110,
+          "end": 2116,
+          "film_at": 109.5,
+          "play_s": 3.5,
+          "step": "open files"
+        },
+        {
+          "source": 1,
+          "start": 2116,
+          "end": 2124.0,
+          "film_at": 113.0,
+          "play_s": 2,
+          "step": "members"
+        }
+      ],
+      "cover_sha256": "958c38c6808a366c9223b10ca29f47410a7ed1ec2dd7ee2441033f2115b37757",
+      "score_pcm_sha256": "51ccaa83890d9be1bdfea0ceb19ee2a979eaf051e93ed770c62aebcc418cd0ed",
+      "music_bpm": 108,
+      "redaction": "Labelled mosaic on private areas only"
+    },
+    {
+      "id": "report-zh",
+      "file": "TWOS-AI-2026-2027-ZH.mp4",
+      "sha256": "82a457b55e17eaa2e5210d7f56519c270744772b70fa09fe31eada2b348b723e",
+      "intro_seconds": 7,
+      "recorded_frames": 6910,
+      "sample_rate": 4,
+      "largest_actual_frame_interval_s": 0.799,
+      "launcher_sha256": "78bde24ca38eb38f88fce693187e1fce06712b40f29e378b2d1e4ebca9719855",
+      "paired_script_sha256": "0d38a6e9e1e38cc4c6fc395a517785576b831685f2eb5cbb3c9aac81bdbd603a",
+      "sources": [
+        {
+          "id": 1,
+          "sha256": "ff07c29fe8b3ab10ba43b613ef62384c18cafe4e4aa4221ae438dd0623dcc53f",
+          "surface": "TWOS"
+        },
+        {
+          "id": 2,
+          "sha256": "69a37974d08669500131f2c1ee494d0375d5b7ec0d4539f4b103ed5f3de18e12",
+          "surface": "Safari"
+        },
+        {
+          "id": 3,
+          "sha256": "ec048dca4db2375c4070a81b5d59631a8ac9ab5aa3ee5c8be6172a4b97f84963",
+          "surface": "Safari"
+        }
+      ],
+      "segments": [
+        {
+          "source": 1,
+          "start": 0,
+          "end": 4.5,
+          "film_at": 7,
+          "play_s": 3,
+          "step": "new"
+        },
+        {
+          "source": 1,
+          "start": 4.5,
+          "end": 21,
+          "film_at": 10,
+          "play_s": 3.5,
+          "step": "picker"
+        },
+        {
+          "source": 1,
+          "start": 21,
+          "end": 27,
+          "film_at": 13.5,
+          "play_s": 4,
+          "step": "permissions"
+        },
+        {
+          "source": 1,
+          "start": 27,
+          "end": 33,
+          "film_at": 17.5,
+          "play_s": 4.5,
+          "step": "input"
+        },
+        {
+          "source": 1,
+          "start": 33,
+          "end": 63,
+          "film_at": 22.0,
+          "play_s": 2,
+          "step": "send"
+        },
+        {
+          "source": 1,
+          "start": 63,
+          "end": 74,
+          "film_at": 24.0,
+          "play_s": 6,
+          "step": "plan"
+        },
+        {
+          "source": 1,
+          "start": 74,
+          "end": 195,
+          "film_at": 30.0,
+          "play_s": 1.4,
+          "step": "builder"
+        },
+        {
+          "source": 1,
+          "start": 195,
+          "end": 338,
+          "film_at": 31.4,
+          "play_s": 4.6,
+          "step": "approval"
+        },
+        {
+          "source": 1,
+          "start": 338,
+          "end": 1494,
+          "film_at": 36.0,
+          "play_s": 2.6,
+          "step": "research"
+        },
+        {
+          "source": 1,
+          "start": 1494,
+          "end": 1509,
+          "film_at": 38.6,
+          "play_s": 4.4,
+          "step": "delivered"
+        },
+        {
+          "source": 1,
+          "start": 1509,
+          "end": 1552,
+          "film_at": 43.0,
+          "play_s": 2.7,
+          "step": "review received"
+        },
+        {
+          "source": 1,
+          "start": 1552,
+          "end": 1598.75,
+          "film_at": 45.7,
+          "play_s": 2.3,
+          "step": "review in progress"
+        },
+        {
+          "source": 2,
+          "start": 0,
+          "end": 18.5,
+          "film_at": 48.0,
+          "play_s": 10,
+          "step": "nine sections"
+        },
+        {
+          "source": 2,
+          "start": 18.5,
+          "end": 25,
+          "film_at": 58.0,
+          "play_s": 2.5,
+          "step": "first slider input did not take effect"
+        },
+        {
+          "source": 2,
+          "start": 25,
+          "end": 28.25,
+          "film_at": 60.5,
+          "play_s": 2.5,
+          "step": "sources"
+        },
+        {
+          "source": 1,
+          "start": 1598.75,
+          "end": 1658,
+          "film_at": 63.0,
+          "play_s": 1,
+          "step": "review continues"
+        },
+        {
+          "source": 3,
+          "start": 0,
+          "end": 15.0,
+          "film_at": 64.0,
+          "play_s": 9,
+          "step": "interactive scenario"
+        },
+        {
+          "source": 1,
+          "start": 1658,
+          "end": 1686,
+          "film_at": 73.0,
+          "play_s": 1.2,
+          "step": "return to group"
+        },
+        {
+          "source": 1,
+          "start": 1686,
+          "end": 1706,
+          "film_at": 74.2,
+          "play_s": 3.8,
+          "step": "verdict"
+        },
+        {
+          "source": 1,
+          "start": 1706,
+          "end": 1714,
+          "film_at": 78.0,
+          "play_s": 4.5,
+          "step": "read full review"
+        },
+        {
+          "source": 1,
+          "start": 1714,
+          "end": 1720,
+          "film_at": 82.5,
+          "play_s": 3,
+          "step": "view files"
+        },
+        {
+          "source": 1,
+          "start": 1720,
+          "end": 1727.5,
+          "film_at": 85.5,
+          "play_s": 2.5,
+          "step": "members"
+        }
+      ],
+      "cover_sha256": "49073cc3dca5866a7b113aa17e63d22c35db9d7d203aecd6e2c172135dffabbe",
+      "score_pcm_sha256": "a6d2022409afecccd2ee5db12a9945808ed3b4978fb4d3085063bee5d3b147cb",
+      "music_bpm": 108,
+      "redaction": "Labelled mosaic on private areas only"
+    },
+    {
+      "id": "website-en",
+      "file": "TWOS-Photo-Trails-EN.mp4",
+      "sha256": "6bc8fe8fc03c34bddf2f43323789cb89583d265cfda59185f86120badcf64856",
+      "intro_seconds": 7,
+      "recorded_frames": 10814,
+      "sample_rate": 4,
+      "largest_actual_frame_interval_s": 0.696,
+      "launcher_sha256": "89f49e34397f7570ab83af4c04b77015c5a84ed2009286ae7d51fcefa42553ec",
+      "paired_script_sha256": "0d38a6e9e1e38cc4c6fc395a517785576b831685f2eb5cbb3c9aac81bdbd603a",
+      "sources": [
+        {
+          "id": 1,
+          "sha256": "d0d87daa1fa9310d6fb934774930954c5d466303361c6e436df46d5cb6b70a1a",
+          "surface": "TWOS"
+        },
+        {
+          "id": 2,
+          "sha256": "e0b93202c962b74e6540753d0d8ffb87eef61056930aaa440df8070a21620795",
+          "surface": "Terminal"
+        },
+        {
+          "id": 3,
+          "sha256": "ca87a2afb80defbf05319edf429081f41db8e6d54d9becedbcf21d013fe868c4",
+          "surface": "Safari"
+        },
+        {
+          "id": 4,
+          "sha256": "bdca15986f7c816dbb8fac6054b3d11788c43b18806d21e87ebc712b5c76523a",
+          "surface": "Terminal"
+        }
+      ],
+      "segments": [
+        {
+          "source": 1,
+          "start": 0,
+          "end": 4.8,
+          "film_at": 7,
+          "play_s": 2.7,
+          "step": "new task"
+        },
+        {
+          "source": 1,
+          "start": 4.8,
+          "end": 22.0,
+          "film_at": 9.7,
+          "play_s": 2.88,
+          "step": "private picker"
+        },
+        {
+          "source": 1,
+          "start": 22.0,
+          "end": 27.75,
+          "film_at": 12.58,
+          "play_s": 4.14,
+          "step": "local work"
+        },
+        {
+          "source": 1,
+          "start": 27.75,
+          "end": 33.5,
+          "film_at": 16.72,
+          "play_s": 3.6,
+          "step": "brief"
+        },
+        {
+          "source": 1,
+          "start": 33.5,
+          "end": 54.75,
+          "film_at": 20.32,
+          "play_s": 1.17,
+          "step": "provider"
+        },
+        {
+          "source": 1,
+          "start": 54.75,
+          "end": 66,
+          "film_at": 21.49,
+          "play_s": 4.59,
+          "step": "plan"
+        },
+        {
+          "source": 1,
+          "start": 66,
+          "end": 204,
+          "film_at": 26.08,
+          "play_s": 1.08,
+          "step": "service"
+        },
+        {
+          "source": 1,
+          "start": 204,
+          "end": 231,
+          "film_at": 27.16,
+          "play_s": 4.32,
+          "step": "network"
+        },
+        {
+          "source": 1,
+          "start": 231,
+          "end": 1629,
+          "film_at": 31.48,
+          "play_s": 1.62,
+          "step": "build"
+        },
+        {
+          "source": 1,
+          "start": 1629,
+          "end": 1648,
+          "film_at": 33.1,
+          "play_s": 3.6,
+          "step": "files"
+        },
+        {
+          "source": 1,
+          "start": 1648,
+          "end": 1786,
+          "film_at": 36.7,
+          "play_s": 1.8,
+          "step": "review"
+        },
+        {
+          "source": 1,
+          "start": 1786,
+          "end": 1868,
+          "film_at": 38.5,
+          "play_s": 3.6,
+          "step": "evidence"
+        },
+        {
+          "source": 2,
+          "start": 0,
+          "end": 4.75,
+          "film_at": 42.1,
+          "play_s": 2.992,
+          "step": "local server"
+        },
+        {
+          "source": 3,
+          "start": 0,
+          "end": 18,
+          "film_at": 45.092,
+          "play_s": 0.868,
+          "step": "library"
+        },
+        {
+          "source": 3,
+          "start": 18,
+          "end": 29,
+          "film_at": 45.96,
+          "play_s": 1.612,
+          "step": "EXIF"
+        },
+        {
+          "source": 3,
+          "start": 29,
+          "end": 58,
+          "film_at": 47.572,
+          "play_s": 0.806,
+          "step": "time"
+        },
+        {
+          "source": 3,
+          "start": 58,
+          "end": 68,
+          "film_at": 48.378,
+          "play_s": 0.682,
+          "step": "year"
+        },
+        {
+          "source": 3,
+          "start": 68,
+          "end": 73,
+          "film_at": 49.06,
+          "play_s": 3.038,
+          "step": "Kyoto Maya"
+        },
+        {
+          "source": 3,
+          "start": 73,
+          "end": 75.75,
+          "film_at": 52.098,
+          "play_s": 1.705,
+          "step": "search"
+        },
+        {
+          "source": 3,
+          "start": 75.75,
+          "end": 96,
+          "film_at": 53.803,
+          "play_s": 0.713,
+          "step": "globe"
+        },
+        {
+          "source": 3,
+          "start": 96,
+          "end": 102,
+          "film_at": 54.516,
+          "play_s": 2.604,
+          "step": "rotate zoom center"
+        },
+        {
+          "source": 3,
+          "start": 102,
+          "end": 110,
+          "film_at": 57.12,
+          "play_s": 0.62,
+          "step": "pin"
+        },
+        {
+          "source": 3,
+          "start": 110,
+          "end": 118,
+          "film_at": 57.74,
+          "play_s": 3.72,
+          "step": "two previews and unknown location"
+        },
+        {
+          "source": 3,
+          "start": 118,
+          "end": 125,
+          "film_at": 61.46,
+          "play_s": 0.62,
+          "step": "movie"
+        },
+        {
+          "source": 3,
+          "start": 125,
+          "end": 131,
+          "film_at": 62.08,
+          "play_s": 2.542,
+          "step": "native play and seek"
+        },
+        {
+          "source": 3,
+          "start": 131,
+          "end": 140.75,
+          "film_at": 64.622,
+          "play_s": 0.62,
+          "step": "import"
+        },
+        {
+          "source": 3,
+          "start": 140.75,
+          "end": 143,
+          "film_at": 65.242,
+          "play_s": 1.395,
+          "step": "sample rows"
+        },
+        {
+          "source": 3,
+          "start": 143,
+          "end": 153,
+          "film_at": 66.637,
+          "play_s": 1.24,
+          "step": "result"
+        },
+        {
+          "source": 3,
+          "start": 153,
+          "end": 156.5,
+          "film_at": 67.877,
+          "play_s": 1.86,
+          "step": "collection"
+        },
+        {
+          "source": 3,
+          "start": 156.5,
+          "end": 169,
+          "film_at": 69.737,
+          "play_s": 1.116,
+          "step": "my imports"
+        },
+        {
+          "source": 3,
+          "start": 169,
+          "end": 215,
+          "film_at": 70.853,
+          "play_s": 0.806,
+          "step": "video control"
+        },
+        {
+          "source": 3,
+          "start": 215,
+          "end": 220,
+          "film_at": 71.659,
+          "play_s": 2.418,
+          "step": "playing import"
+        },
+        {
+          "source": 3,
+          "start": 220,
+          "end": 225,
+          "film_at": 74.077,
+          "play_s": 0.62,
+          "step": "controls"
+        },
+        {
+          "source": 3,
+          "start": 225,
+          "end": 229,
+          "film_at": 74.697,
+          "play_s": 1.86,
+          "step": "seek and next photo"
+        },
+        {
+          "source": 3,
+          "start": 229,
+          "end": 242,
+          "film_at": 76.557,
+          "play_s": 0.62,
+          "step": "file fallback"
+        },
+        {
+          "source": 3,
+          "start": 242,
+          "end": 277,
+          "film_at": 77.177,
+          "play_s": 1.426,
+          "step": "edit date"
+        },
+        {
+          "source": 3,
+          "start": 277,
+          "end": 285,
+          "film_at": 78.603,
+          "play_s": 2.914,
+          "step": "people and location"
+        },
+        {
+          "source": 3,
+          "start": 285,
+          "end": 321,
+          "film_at": 81.517,
+          "play_s": 1.488,
+          "step": "first save"
+        },
+        {
+          "source": 3,
+          "start": 321,
+          "end": 330,
+          "film_at": 83.005,
+          "play_s": 0.62,
+          "step": "edit"
+        },
+        {
+          "source": 3,
+          "start": 330,
+          "end": 336,
+          "film_at": 83.625,
+          "play_s": 2.852,
+          "step": "save and search"
+        },
+        {
+          "source": 3,
+          "start": 336,
+          "end": 345.5,
+          "film_at": 86.477,
+          "play_s": 0.62,
+          "step": "stop server"
+        },
+        {
+          "source": 4,
+          "start": 0,
+          "end": 4.75,
+          "film_at": 87.097,
+          "play_s": 2.511,
+          "step": "restart"
+        },
+        {
+          "source": 3,
+          "start": 345.5,
+          "end": 359,
+          "film_at": 89.608,
+          "play_s": 0.63,
+          "step": "reload"
+        },
+        {
+          "source": 3,
+          "start": 359,
+          "end": 365,
+          "film_at": 90.238,
+          "play_s": 2.583,
+          "step": "saved details"
+        },
+        {
+          "source": 3,
+          "start": 365,
+          "end": 374,
+          "film_at": 92.821,
+          "play_s": 0.63,
+          "step": "search"
+        },
+        {
+          "source": 3,
+          "start": 374,
+          "end": 383,
+          "film_at": 93.451,
+          "play_s": 3.843,
+          "step": "people timeline globe"
+        },
+        {
+          "source": 3,
+          "start": 383,
+          "end": 394,
+          "film_at": 97.294,
+          "play_s": 0.693,
+          "step": "location"
+        },
+        {
+          "source": 3,
+          "start": 394,
+          "end": 401,
+          "film_at": 97.987,
+          "play_s": 2.079,
+          "step": "scroll zoom and imports"
+        },
+        {
+          "source": 3,
+          "start": 401,
+          "end": 411,
+          "film_at": 100.066,
+          "play_s": 0.63,
+          "step": "play"
+        },
+        {
+          "source": 3,
+          "start": 411,
+          "end": 421.25,
+          "film_at": 100.696,
+          "play_s": 1.701,
+          "step": "playback"
+        },
+        {
+          "source": 1,
+          "start": 1868,
+          "end": 2607,
+          "film_at": 102.397,
+          "play_s": 1.001,
+          "step": "return to room"
+        },
+        {
+          "source": 1,
+          "start": 2607,
+          "end": 2616,
+          "film_at": 103.398,
+          "play_s": 3.619,
+          "step": "submit note"
+        },
+        {
+          "source": 1,
+          "start": 2616,
+          "end": 2624.5,
+          "film_at": 107.017,
+          "play_s": 2.31,
+          "step": "handoff"
+        },
+        {
+          "source": 1,
+          "start": 2624.5,
+          "end": 2657,
+          "film_at": 109.327,
+          "play_s": 0.77,
+          "step": "review"
+        },
+        {
+          "source": 1,
+          "start": 2657,
+          "end": 2679,
+          "film_at": 110.097,
+          "play_s": 1.54,
+          "step": "verdict"
+        },
+        {
+          "source": 1,
+          "start": 2679,
+          "end": 2688,
+          "film_at": 111.637,
+          "play_s": 3.388,
+          "step": "reviewer conclusion"
+        },
+        {
+          "source": 1,
+          "start": 2688,
+          "end": 2694,
+          "film_at": 115.025,
+          "play_s": 2.31,
+          "step": "files"
+        },
+        {
+          "source": 1,
+          "start": 2694,
+          "end": 2703.5,
+          "film_at": 117.335,
+          "play_s": 0.77,
+          "step": "return to members"
+        }
+      ],
+      "cover_sha256": "a49c618ef1113b408bdfac3238caefff4734443254e979cdf7dc0f8fcd837b81",
+      "score_pcm_sha256": "3b92255ec95e062603539262ac1ba24ba255eecc38d77d724d4fff3265d6fc13",
+      "music_bpm": 98,
+      "redaction": "Labelled mosaic on private areas only"
+    },
+    {
+      "id": "website-zh",
+      "file": "TWOS-Photo-Trails-ZH.mp4",
+      "sha256": "7e889afabdde197c7bee5cf2cdbc8249f6464354135528af9204e24fcee8d310",
+      "intro_seconds": 7,
+      "recorded_frames": 11828,
+      "sample_rate": 4,
+      "largest_actual_frame_interval_s": 0.487,
+      "launcher_sha256": "78bde24ca38eb38f88fce693187e1fce06712b40f29e378b2d1e4ebca9719855",
+      "paired_script_sha256": "0d38a6e9e1e38cc4c6fc395a517785576b831685f2eb5cbb3c9aac81bdbd603a",
+      "sources": [
+        {
+          "id": 1,
+          "sha256": "cc413f7aaf254b3023db6b081b9c83141e4287b84d144eb39c76e618b0b58c03",
+          "surface": "TWOS"
+        },
+        {
+          "id": 2,
+          "sha256": "7be9958a28f8df1db58d7028959af1ea34fa912d31a55817de23d18aa42d04e3",
+          "surface": "Terminal"
+        },
+        {
+          "id": 3,
+          "sha256": "3d6f274cf15d52852670377f1688553f4561b29b8a232f3f1c99065c1efad4c8",
+          "surface": "Safari"
+        },
+        {
+          "id": 4,
+          "sha256": "ffafd4458ed5e51012ded810cd5ebf2e1cb7c6a99bf6297b88a59882aea1d8f5",
+          "surface": "Terminal"
+        }
+      ],
+      "segments": [
+        {
+          "source": 1,
+          "start": 0,
+          "end": 5,
+          "film_at": 7,
+          "play_s": 3,
+          "step": "new"
+        },
+        {
+          "source": 1,
+          "start": 5,
+          "end": 22.75,
+          "film_at": 10,
+          "play_s": 3.5,
+          "step": "picker"
+        },
+        {
+          "source": 1,
+          "start": 22.75,
+          "end": 27.5,
+          "film_at": 13.5,
+          "play_s": 3.5,
+          "step": "permissions"
+        },
+        {
+          "source": 1,
+          "start": 27.5,
+          "end": 33,
+          "film_at": 17.0,
+          "play_s": 4.5,
+          "step": "brief"
+        },
+        {
+          "source": 1,
+          "start": 33,
+          "end": 62,
+          "film_at": 21.5,
+          "play_s": 2,
+          "step": "waiting for plan"
+        },
+        {
+          "source": 1,
+          "start": 62,
+          "end": 73,
+          "film_at": 23.5,
+          "play_s": 4,
+          "step": "plan"
+        },
+        {
+          "source": 1,
+          "start": 73,
+          "end": 223,
+          "film_at": 27.5,
+          "play_s": 1,
+          "step": "handoff"
+        },
+        {
+          "source": 1,
+          "start": 223,
+          "end": 254,
+          "film_at": 28.5,
+          "play_s": 4,
+          "step": "internet grant"
+        },
+        {
+          "source": 1,
+          "start": 254,
+          "end": 1451,
+          "film_at": 32.5,
+          "play_s": 2,
+          "step": "local work"
+        },
+        {
+          "source": 1,
+          "start": 1451,
+          "end": 1508,
+          "film_at": 34.5,
+          "play_s": 3,
+          "step": "files"
+        },
+        {
+          "source": 1,
+          "start": 1508,
+          "end": 1635,
+          "film_at": 37.5,
+          "play_s": 2,
+          "step": "review"
+        },
+        {
+          "source": 1,
+          "start": 1635,
+          "end": 2416,
+          "film_at": 39.5,
+          "play_s": 5,
+          "step": "evidence requested"
+        },
+        {
+          "source": 2,
+          "start": 0,
+          "end": 4.5,
+          "film_at": 44.5,
+          "play_s": 3,
+          "step": "local server"
+        },
+        {
+          "source": 3,
+          "start": 0,
+          "end": 17,
+          "film_at": 47.5,
+          "play_s": 2,
+          "step": "home"
+        },
+        {
+          "source": 3,
+          "start": 17,
+          "end": 21,
+          "film_at": 49.5,
+          "play_s": 2,
+          "step": "import"
+        },
+        {
+          "source": 3,
+          "start": 21,
+          "end": 34,
+          "film_at": 51.5,
+          "play_s": 5.8,
+          "step": "photo and video"
+        },
+        {
+          "source": 3,
+          "start": 34,
+          "end": 40,
+          "film_at": 57.3,
+          "play_s": 2.8,
+          "step": "filters"
+        },
+        {
+          "source": 3,
+          "start": 40,
+          "end": 60,
+          "film_at": 60.1,
+          "play_s": 5.4,
+          "step": "3D globe"
+        },
+        {
+          "source": 3,
+          "start": 60,
+          "end": 68,
+          "film_at": 65.5,
+          "play_s": 2,
+          "step": "video"
+        },
+        {
+          "source": 3,
+          "start": 68,
+          "end": 82,
+          "film_at": 67.5,
+          "play_s": 3,
+          "step": "metadata"
+        },
+        {
+          "source": 3,
+          "start": 82,
+          "end": 104,
+          "film_at": 70.5,
+          "play_s": 3.3,
+          "step": "duplicate"
+        },
+        {
+          "source": 3,
+          "start": 104,
+          "end": 277,
+          "film_at": 73.8,
+          "play_s": 2,
+          "step": "persistence"
+        },
+        {
+          "source": 4,
+          "start": 0,
+          "end": 4.75,
+          "film_at": 75.8,
+          "play_s": 2.7,
+          "step": "restart"
+        },
+        {
+          "source": 3,
+          "start": 277,
+          "end": 304.0,
+          "film_at": 78.5,
+          "play_s": 5,
+          "step": "read after restart"
+        },
+        {
+          "source": 1,
+          "start": 2416,
+          "end": 2858,
+          "film_at": 83.5,
+          "play_s": 1,
+          "step": "return to room"
+        },
+        {
+          "source": 1,
+          "start": 2858,
+          "end": 2872,
+          "film_at": 84.5,
+          "play_s": 3,
+          "step": "submit evidence"
+        },
+        {
+          "source": 1,
+          "start": 2872,
+          "end": 2915,
+          "film_at": 87.5,
+          "play_s": 2,
+          "step": "review again"
+        },
+        {
+          "source": 1,
+          "start": 2915,
+          "end": 2957.0,
+          "film_at": 89.5,
+          "play_s": 5,
+          "step": "review result and files"
+        }
+      ],
+      "cover_sha256": "0fc1bbd40d3dfdabd41e190bf9376df6f7033362fa8457b91ab356e1d4efe0dc",
+      "score_pcm_sha256": "9f50d9bf04cdb8e01fc6150690a0bb0d8e41bdd9867346812f0cc171842362dd",
+      "music_bpm": 98,
+      "redaction": "Labelled mosaic on private areas only"
+    },
+    {
+      "id": "debate-en",
+      "file": "TWOS-Library-Debate-EN.mp4",
+      "sha256": "a6dc07764143889edcc727d54b40d0b4e87a083315ae007697f0907345741f17",
+      "intro_seconds": 7,
+      "recorded_frames": 2415,
+      "sample_rate": 4,
+      "largest_actual_frame_interval_s": 2.091,
+      "launcher_sha256": "89f49e34397f7570ab83af4c04b77015c5a84ed2009286ae7d51fcefa42553ec",
+      "paired_script_sha256": "0d38a6e9e1e38cc4c6fc395a517785576b831685f2eb5cbb3c9aac81bdbd603a",
+      "sources": [
+        {
+          "id": 1,
+          "sha256": "d4218f912928d948ef615ec459f3746645b346a4cad4b5818c1eb6aec017da36",
+          "surface": "TWOS"
+        }
+      ],
+      "segments": [
+        {
+          "source": 1,
+          "start": 0,
+          "end": 73,
+          "film_at": 7,
+          "play_s": 2,
+          "step": "blank pair"
+        },
+        {
+          "source": 1,
+          "start": 73,
+          "end": 92.75,
+          "film_at": 9,
+          "play_s": 5,
+          "step": "enter brief"
+        },
+        {
+          "source": 1,
+          "start": 92.75,
+          "end": 110,
+          "film_at": 14,
+          "play_s": 3,
+          "step": "submit to ChatGPT"
+        },
+        {
+          "source": 1,
+          "start": 110,
+          "end": 140.5,
+          "film_at": 17,
+          "play_s": 7,
+          "step": "first argument"
+        },
+        {
+          "source": 1,
+          "start": 140.5,
+          "end": 146,
+          "film_at": 24,
+          "play_s": 3,
+          "step": "send to Claude"
+        },
+        {
+          "source": 1,
+          "start": 146,
+          "end": 268,
+          "film_at": 27,
+          "play_s": 4,
+          "step": "draft in the right pane"
+        },
+        {
+          "source": 1,
+          "start": 268,
+          "end": 305,
+          "film_at": 31,
+          "play_s": 4,
+          "step": "confirm on right, Claude replies"
+        },
+        {
+          "source": 1,
+          "start": 305,
+          "end": 395,
+          "film_at": 35,
+          "play_s": 3,
+          "step": "read counterargument"
+        },
+        {
+          "source": 1,
+          "start": 395,
+          "end": 419,
+          "film_at": 38,
+          "play_s": 6,
+          "step": "inspect challenges"
+        },
+        {
+          "source": 1,
+          "start": 419,
+          "end": 457,
+          "film_at": 44,
+          "play_s": 4,
+          "step": "budget compromise"
+        },
+        {
+          "source": 1,
+          "start": 457,
+          "end": 465,
+          "film_at": 48,
+          "play_s": 3,
+          "step": "send back to ChatGPT"
+        },
+        {
+          "source": 1,
+          "start": 465,
+          "end": 568.25,
+          "film_at": 51,
+          "play_s": 4,
+          "step": "receive revised position"
+        },
+        {
+          "source": 1,
+          "start": 568.25,
+          "end": 603.75,
+          "film_at": 55,
+          "play_s": 11.5,
+          "step": "final trial"
+        }
+      ],
+      "operator_submissions_in_claude": 1,
+      "return_observed_in_chatgpt": true,
+      "split_tutor_hours": "40/60",
+      "cover_sha256": "881d1673340528d3231c86d7762c2b761d065e57f095a7b4bfddbbcb537f99c3",
+      "score_pcm_sha256": "26b6dfbbc5a9b1e8a04369d57ac0316e696849918a30d2916f2b1e0ec81fc6f7",
+      "music_bpm": 114,
+      "redaction": "Labelled mosaic on private areas only"
+    },
+    {
+      "id": "debate-zh",
+      "file": "TWOS-Library-Debate-ZH.mp4",
+      "sha256": "11dcd32b66e4ac1dae48e20729bccd2fc074eafc941c2b60f2ec0d851f061707",
+      "intro_seconds": 7,
+      "recorded_frames": 552,
+      "sample_rate": 4,
+      "largest_actual_frame_interval_s": 0.305,
+      "launcher_sha256": "89f49e34397f7570ab83af4c04b77015c5a84ed2009286ae7d51fcefa42553ec",
+      "paired_script_sha256": "0d38a6e9e1e38cc4c6fc395a517785576b831685f2eb5cbb3c9aac81bdbd603a",
+      "sources": [
+        {
+          "id": 1,
+          "sha256": "9a4b3d16baeca203442fdd9ca2da74596198c8c7056c29849605309c32a681c6",
+          "surface": "TWOS"
+        }
+      ],
+      "segments": [
+        {
+          "source": 1,
+          "start": 0,
+          "end": 5.5,
+          "film_at": 7,
+          "play_s": 2,
+          "step": "blank pair"
+        },
+        {
+          "source": 1,
+          "start": 5.5,
+          "end": 16.5,
+          "film_at": 9,
+          "play_s": 6.75,
+          "step": "enter brief"
+        },
+        {
+          "source": 1,
+          "start": 16.5,
+          "end": 25,
+          "film_at": 15.75,
+          "play_s": 3,
+          "step": "submit to ChatGPT"
+        },
+        {
+          "source": 1,
+          "start": 25,
+          "end": 42,
+          "film_at": 18.75,
+          "play_s": 7.25,
+          "step": "first argument"
+        },
+        {
+          "source": 1,
+          "start": 42,
+          "end": 56.25,
+          "film_at": 26.0,
+          "play_s": 6,
+          "step": "send to Claude, inspect draft"
+        },
+        {
+          "source": 1,
+          "start": 56.25,
+          "end": 75,
+          "film_at": 32.0,
+          "play_s": 5,
+          "step": "confirm on right, Claude replies"
+        },
+        {
+          "source": 1,
+          "start": 75,
+          "end": 90,
+          "film_at": 37.0,
+          "play_s": 4,
+          "step": "read counterargument"
+        },
+        {
+          "source": 1,
+          "start": 90,
+          "end": 103,
+          "film_at": 41.0,
+          "play_s": 7,
+          "step": "inspect challenges"
+        },
+        {
+          "source": 1,
+          "start": 103,
+          "end": 106,
+          "film_at": 48.0,
+          "play_s": 2,
+          "step": "budget compromise"
+        },
+        {
+          "source": 1,
+          "start": 106,
+          "end": 118.75,
+          "film_at": 50.0,
+          "play_s": 6,
+          "step": "send back to ChatGPT"
+        },
+        {
+          "source": 1,
+          "start": 118.75,
+          "end": 138.0,
+          "film_at": 56.0,
+          "play_s": 11.5,
+          "step": "final trial"
+        }
+      ],
+      "operator_submissions_in_claude": 1,
+      "return_observed_in_chatgpt": true,
+      "split_tutor_hours": "30/70",
+      "cover_sha256": "c35eec56d33f0580f3de04574af7c5dbdb178c2bf8a5818ee51614f5354594ce",
+      "score_pcm_sha256": "d4ec10577a1ef64d5162836aad6364f20a902e7a5d72d67fc7091214b0dd8555",
+      "music_bpm": 114,
+      "redaction": "Labelled mosaic on private areas only"
+    }
+  ]
+}
