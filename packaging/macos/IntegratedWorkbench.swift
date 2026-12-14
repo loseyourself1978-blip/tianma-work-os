@@ -433,9 +433,10 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
             picker.tag = n; picker.target = self; picker.action = #selector(changePane(_:))
             picker.setAccessibilityLabel(translate(n == 0 ? "Left service" : "Right service"))
         }
-        let title = NSTextField(labelWithString: translate("One workspace · two connected contexts"))
+        let title = NSTextField(wrappingLabelWithString: translate("TWOS. You own the strategy. AI handles the execution. Build your own AI team."))
         title.textColor = .secondaryLabelColor; toolbarTitle = title
-        title.lineBreakMode = .byTruncatingTail
+        title.maximumNumberOfLines = 2
+        title.toolTip = title.stringValue
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         languagePicker.addItems(withTitles: ["Language: English", "语言：简体中文"])
         languagePicker.selectItem(at: translate("Back") == "Back" ? 0 : 1)
@@ -595,7 +596,8 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
         handoffWindow?.title = translate("Handoff history")
         historyButtons.forEach { $0.0.title = translate($0.1) }
         refreshWebHistory()
-        toolbarTitle?.stringValue = translate("One workspace · two connected contexts")
+        toolbarTitle?.stringValue = translate("TWOS. You own the strategy. AI handles the execution. Build your own AI team.")
+        toolbarTitle?.toolTip = toolbarTitle?.stringValue
         for picker in [leftPicker, rightPicker] {
             for (index, option) in options.enumerated() { picker.item(at: index)?.title = translate(option) }
             picker.setAccessibilityLabel(translate(picker.tag == 0 ? "Left service" : "Right service"))

@@ -571,9 +571,9 @@
     "en-US": "Execution was not confirmed. Reconnect and inspect the conversation before trying again.",
     "zh-CN": "执行尚未确认。请重新连接并检查会话，再决定是否重试。"
   },
-  "One workspace · two connected contexts": {
-    "en-US": "One workspace · two connected contexts",
-    "zh-CN": "一个工作台 · 两侧上下文相连"
+  "TWOS. You own the strategy. AI handles the execution. Build your own AI team.": {
+    "en-US": "TWOS. You own the strategy. AI handles the execution. Build your own AI team.",
+    "zh-CN": "TWOS。你定策略，AI 负责执行。组建你自己的 AI 团队。"
   },
   "Open a website in this pane": {
     "en-US": "Open a website in this pane",
