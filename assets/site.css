@@ -60,3 +60,35 @@ figure{margin:0}.workspace-shot{background:var(--paper);border:1px solid var(--l
 .film-start:before{width:13%;aspect-ratio:1;border-radius:50%;background:#fbfffc;box-shadow:0 3px 23px #00171999}
 .film-start:after{width:4.6%;aspect-ratio:.88;clip-path:polygon(10% 0,100% 50%,10% 100%);background:#092a31}
 .film-start:hover:before,.film-start:focus-visible:before{background:#b7f6df}
+
+/* Two public distribution channels, kept separate until stable promotion. */
+.hero:has(.downloads){max-width:none;padding:clamp(26px,3.2vw,44px) 0 30px}
+.hero .strategy{margin:10px 0 16px}
+.hero .lead{margin:0 0 22px;max-width:900px}
+.downloads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;scroll-margin-top:20px}
+.channel{border:1px solid var(--line);border-radius:16px;padding:20px 24px 18px;background:var(--paper);display:flex;flex-direction:column;align-items:flex-start}
+.channel.candidate{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--paper))}
+.channel h2{font-size:21px;letter-spacing:-.02em;margin:0 0 10px}
+.channel h2 span,.rc-guide summary span,.channel .button span{margin-inline-start:6px}
+.candidate h2{color:var(--accent)}
+.channel p{margin:0;font-size:16px;line-height:1.5}
+.channel p[lang]{margin:3px 0 17px}
+.channel .button{margin-top:auto;padding:11px 16px;line-height:1.4}
+.channel .button span{font-size:14px}
+.channel-meta,.install-meta{font-size:14px;line-height:1.5;color:var(--muted);margin-top:11px}
+.rc-guide{margin-top:15px}
+.rc-guide summary{color:var(--accent);font-weight:650;cursor:pointer}
+.rc-guide li span{display:block;color:var(--muted)}
+.rc-guide li{margin:12px 0}
+@media(max-width:760px){
+  .downloads{grid-template-columns:1fr;gap:12px}
+  .channel{padding:16px}
+  .channel h2{font-size:19px;margin-bottom:7px}
+  .channel p{font-size:15px}
+  .channel p[lang]{margin-bottom:13px}
+  .channel .button{font-size:16px}
+  .channel-meta{font-size:13px}
+  .rc-guide summary{font-size:16px}
+}
+@media(max-width:360px){.channel .button span{display:block;margin:3px 0 0}}
+@media(prefers-color-scheme:dark){.candidate .button{background:#634bc6}}

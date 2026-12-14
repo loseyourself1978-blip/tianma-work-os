@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-14T14:16:42.602070+08:00",
+  "updated_at": "2026-12-14T17:02:58.299044+08:00",
   "public_download_version": "1.0.19",
   "public_download_build": "101.67",
   "public_download_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19",
@@ -617,5 +617,63 @@
         "privacy_review": "Isolated sample team and its synthetic demonstration history. No personal account, home folder or unrelated page."
       }
     ]
+  },
+  "release_candidate": {
+    "version": "1.0.20",
+    "build": "101.68",
+    "source_commit": "d6e36f092d1e341f894155e73da814630d8897d7",
+    "installer_sha256": "7902556d9c9082403374ddc99c2d5510ea1a11eb7a75cc3f30ef0835254ad904",
+    "status": "PUBLIC_PRERELEASE",
+    "tag": "v1.0.20-rc.1",
+    "release_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.1",
+    "download_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.1/Tianma-Work-OS-1.0.20.dmg",
+    "guides": {
+      "en": "https://github.com/loseyourself1978-blip/tianma-work-os/blob/v1.0.20-rc.1/docs/release-1.0/AI_TEAM_RECOVERY.en.md",
+      "zh-CN": "https://github.com/loseyourself1978-blip/tianma-work-os/blob/v1.0.20-rc.1/docs/release-1.0/AI_TEAM_RECOVERY.zh-CN.md"
+    },
+    "published_at": "2026-12-14T08:35:10Z",
+    "screenshots": [
+      {
+        "path": "assets/product/team-setup-en-1.0.20-101.68-rc1.png",
+        "id": "team-setup",
+        "version": "1.0.20",
+        "build": "101.68",
+        "locale": "en",
+        "source_commit": "d6e36f092d1e341f894155e73da814630d8897d7",
+        "installer_sha256": "7902556d9c9082403374ddc99c2d5510ea1a11eb7a75cc3f30ef0835254ad904",
+        "sha256": "77cb5e413cb5dd2866c98006b6ab1469c30f5447e3e7ffc03ca7c4d8b10824c7",
+        "width": 2880,
+        "height": 1768,
+        "bytes": 421759,
+        "captured_at": "2026-12-14T16:50:42.365047+08:00",
+        "kind": "REAL_MACOS_WINDOW_CAPTURE",
+        "state": "BLANK_TEAM_BEFORE_FIRST_MESSAGE",
+        "privacy_review": "Isolated installer window. No personal accounts, local paths or conversations. No member request sent."
+      },
+      {
+        "path": "assets/product/team-files-zh-1.0.20-101.68-rc1.png",
+        "id": "team-files",
+        "version": "1.0.20",
+        "build": "101.68",
+        "locale": "zh",
+        "source_commit": "d6e36f092d1e341f894155e73da814630d8897d7",
+        "installer_sha256": "7902556d9c9082403374ddc99c2d5510ea1a11eb7a75cc3f30ef0835254ad904",
+        "sha256": "48371901286e2bf1bb78c11e05723a6a82d5ecd487430ab91462815d1ea8e5e7",
+        "width": 2880,
+        "height": 1768,
+        "bytes": 404993,
+        "captured_at": "2026-12-14T16:50:33.585105+08:00",
+        "kind": "REAL_MACOS_WINDOW_CAPTURE",
+        "state": "BLANK_TEAM_BEFORE_FIRST_MESSAGE",
+        "privacy_review": "Isolated installer window. No personal accounts, local paths or conversations. No member request sent."
+      }
+    ],
+    "nyra_outfits": {
+      "runtime-default": "7780d8d9319a6578ba492e37dd122d7bfe2f559adfac5d053c62d73fa26ecd69",
+      "runtime-office": "e12414521cba25dc01077aeea97ed935d79035d80d6b23e4e0a516740b6d94d4",
+      "runtime-gala": "e390c578f481cd42caae6af08835c4c2a44e28afc4125aaa1ecb588fa749fce4",
+      "runtime-office_white": "a824beab71303827b8c45dc7f3804a6922b518c619b9407d7d9da29c87dd0556",
+      "runtime-gala_red": "f4fab3c295c0716ed489ff9b12a0d66879e924d9db71e54c80df28d1eb088ca3"
+    }
   }
 }
