@@ -23,6 +23,60 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
   private var processing = Set<String>(), opening = false
   private var lastPayload: Data?, refresh: DispatchWorkItem?, observer: NSObjectProtocol?
   private var previewWindow: NSWindow?
+  // One explicit browser grant, held in memory for this chat and this send.
+  // Reopening TWOS, a stop, a new task or a change of destination revokes it.
+  private struct BrowserGrant {
+    let room: String, message: String, folder: CodexDirectory
+    let members: [TeamMember]
+    var submitted: Bool
+  }
+  private var browserGrant: BrowserGrant?
+  private var browserFocusObserver: NSObjectProtocol?
+  private func resumeForegroundObservation() {
+    guard let grant = browserGrant, grant.submitted, selected == grant.room,
+          let session = sessions[selected], session.isForegroundRoom?() == true else { return }
+    fulfillGrant(session)
+  }
+  private func fulfillGrant(_ s: TeamWorkspace) {
+    guard let grant = browserGrant, let r = s.run, r.id == grant.room, let c = r.conversation else { return }
+    let submitted = c.inputs.last?.id == grant.message
+    let sameRoster = r.members.count == grant.members.count && zip(grant.members,r.members).allSatisfy { prior, current in
+      var resolved = prior
+      if prior.model.isEmpty && prior.service == "Codex" { resolved.model = current.model }
+      return resolved == current
+    }
+    guard c.output == grant.folder, r.stopRequested != true, !c.stoppedByUser, sameRoster,
+          submitted || (!grant.submitted && c.draft.key == grant.message)
+    else { browserGrant = nil; return }
+    guard submitted else { return }
+    browserGrant?.submitted = true
+    if r.pending == nil && ["stopped","completed","awaitingOwner","blocked"].contains(r.state) ||
+       r.roomDisplayState == "reviewIdentityPending" { browserGrant = nil; return }
+    guard r.state == "paused", r.reason == "decision", let v = c.revisions.last,
+          v.verdict == "needs_evidence", v.needsBrowserEvidence, let review = v.reviewAttempt else { return }
+    guard selected == r.id, let path = r.safariEvidencePage, v.deliveryManifest?.files.count == 1,
+          c.inputs.last?.recipients.isEmpty == true,
+          c.answers.contains(where: { $0.attemptID == review && $0.assignment.message == grant.message })
+    else { browserGrant = nil; return }
+    // Keep the one-shot grant if the review arrived while another app was
+    // active. Consume it only in the selected room, after checking the same
+    // message, review and page again. Duplicate focus notifications are inert.
+    guard s.isForegroundRoom?() == true else { return }
+    DispatchQueue.main.async { [weak self, weak s] in
+      guard let self, let s, self.storageLock >= 0, self.sessions[grant.room] === s,
+            s.isForegroundRoom?() == true, self.browserGrant?.room == grant.room,
+            self.browserGrant?.message == grant.message, self.browserGrant?.submitted == true,
+            let latest = s.run, latest.members == r.members,
+            latest.conversation?.inputs.last?.id == grant.message, latest.conversation?.output == grant.folder,
+            latest.conversation?.revisions.last?.reviewAttempt == review,
+            latest.safariEvidencePage == path else { return }
+      self.browserGrant = nil
+      do {
+        try s.collectSafariEvidence(revision: v.id, review: review, path: path,
+                                    zh: c.language == "zh-CN" || (c.language == "auto" && self.translate("Back") != "Back"))
+      } catch { self.error = (error as? TeamError)?.rawValue ?? "storage"; self.publish() }
+    }
+  }
   private let previewNavigation = TeamPreviewNavigation()
   init(root: URL, preferences: URL, translate: @escaping (String) -> String) {
     self.resources = root
@@ -51,6 +105,12 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
     config.userContentController.add(self, name: "teamChat")
     web.navigationDelegate = self
     web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+    browserFocusObserver = NotificationCenter.default.addObserver(
+      forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+    ) { [weak self] event in
+      guard let self, let window = event.object as? NSWindow, self.web.window === window else { return }
+      DispatchQueue.main.async { [weak self] in self?.resumeForegroundObservation() }
+    }
     observer = NotificationCenter.default.addObserver(
       forName: NSApplication.willTerminateNotification, object: nil, queue: .main
     ) { [weak self] _ in self?.shutdown() }
@@ -139,8 +199,14 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       }
     }
   }
+  var codexClients: [NativeCodex] { sessions.values.map { $0.codex } }
   var hasActiveCodexTurn: Bool { sessions.values.contains(where: { $0.hasActiveCodexTurn }) }
   func shutdown() {
+    browserGrant = nil
+    if let token = browserFocusObserver {
+      NotificationCenter.default.removeObserver(token)
+      browserFocusObserver = nil
+    }
     refresh?.cancel()
     refresh = nil
     if let o = observer {
@@ -178,6 +244,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       }
     }
     publish()
+    DispatchQueue.main.async { [weak self] in self?.resumeForegroundObservation() }
   }
   private func session(_ id: String) throws -> TeamWorkspace {
     guard storageLock >= 0, UUID(uuidString: id) != nil else { throw TeamError.storage }
@@ -185,13 +252,19 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
     let s = TeamWorkspace(
       root: resources, preferences: directory.appendingPathComponent(id), translate: translate,
       managed: true, initialRecord: records[id], browserProfileDirectory: preferences)
+    s.isForegroundRoom = { [weak self, weak s] in
+      guard let self, let s, self.sessions[id] === s, self.selected == id,
+            NSApp.isActive, self.web.window?.isKeyWindow == true,
+            self.web.window?.attachedSheet == nil, !self.web.isHiddenOrHasHiddenAncestor else { return false }
+      return true
+    }
     s.showRoom = { [weak self, weak s] in
       guard let self, let s, self.sessions[id] === s else { return }
       self.showTeam?()
-      do { try self.select(id) } catch { self.error = "storage"; self.publish() }
+      do { try self.select(id, inspectDraft: false) } catch { self.error = "storage"; self.publish() }
       self.web.window?.makeKeyAndOrderFront(nil)
     }
-    s.otherRoomHomeDraftHash = { [weak self] marker in
+    s.otherRoomHomeDraftHash = { [weak self] marker, completedProvider in
       guard let self else { return nil }
       let matches = self.records.values.filter { room in
         room.id != id && room.attempts.contains { $0.web?.id == marker }
@@ -201,6 +274,13 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       else { return nil }
       let attempts = stored.attempts.filter { $0.web?.id == marker }
       guard attempts.count == 1, let attempt = attempts.first, let web = attempt.web else { return nil }
+      if let provider = completedProvider {
+        guard web.provider == provider, web.resolvedURL != nil,
+              web.state == "sent", attempt.state == "completed", stored.pending == nil,
+              stored.conversation?.queue.isEmpty == true, stored.conversation?.held.isEmpty == true,
+              !["running","stopping"].contains(stored.state),
+              self.sessions[source.id]?.run?.pending == nil else { return nil }
+      }
       if web.resolvedURL == nil {
         guard stored.state == "paused", stored.pending?.id == attempt.id else { return nil }
       } else {
@@ -218,6 +298,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
     s.roomChanged = { [weak self, weak s] in
       guard let self, let s, let r = s.run, self.sessions[id] === s else { return }
       self.records[id] = r
+      self.fulfillGrant(s)
       self.schedulePublish()
     }
     sessions[id] = s
@@ -233,13 +314,16 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
     refresh = work
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: work)
   }
-  private func select(_ id: String) throws {
+  private func select(_ id: String, inspectDraft: Bool = true) throws {
     guard storageLock >= 0, records[id] != nil || legacy[id] != nil else { throw TeamError.storage }
     try Data(id.utf8).write(to: directory.appendingPathComponent("selected"), options: .atomic)
+    if selected != id { sessions[selected]?.cancelBrowserEvidence() }
+    if browserGrant?.room != id { browserGrant = nil }
     selected = id
     error = ""
     if records[id] != nil {
-      _ = try session(id)
+      let active = try session(id)
+      if inspectDraft { active.inspectStoredDraftOnSelection() }
     } else if let old = legacy[id] {
       try makeRoom(id: id, service: "Codex", model: "", effort: "", old: old)
       return
@@ -367,6 +451,11 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
     ]
     if let r = all[selected] {
       let c = r.conversation
+      let quotaID = sessions[selected]?.quotaLimitedBuildID
+      let retryable = r.retryableLocalBuild(quotaFailureID: quotaID)
+      let checkInvite = r.state == "paused" && r.reason == "decision" && r.pending == nil &&
+        r.stopRequested != true && r.pendingDecision == nil
+        ? c?.localVerificationJob(members: r.members, attempts: r.attempts, proposingGrant: true)?.checkGrant : nil
       let fileRevision = c?.publishedFiles ?? c?.revisions.last(where: { !$0.files.isEmpty })
       data["room"] =
         [
@@ -377,10 +466,25 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           "answers": jsonObject(c?.answers ?? []),
           "undelivered": jsonObject(c?.undelivered ?? []),
           "rosterChanges": jsonObject(c?.rosterChanges ?? []), "plans": jsonObject(c?.plans ?? []),
-          "pending": r.pending?.id ?? "", "timedOutBuild": r.timedOutBuild?.id ?? "",
+          "pending": r.pending?.id ?? "", "timedOutBuild": (r.timedOutBuild ?? retryable)?.id ?? "",
+          "interruptedLocalBuild": r.state == "blocked" && retryable != nil, "quotaLimitedBuild": quotaID != nil,
           "completedBuild": r.timedOutBuild?.state == "completed",
+          "interruptedVerification": retryable?.assignment?.kind == "verify",
+          "queuedAfterInterruption": r.hasQueuedInputAfterInterruption,
           "unappliedReply": r.unappliedWebReply?.id ?? "",
+          "unappliedLocalDelivery": r.unappliedLocalDelivery?.id ?? "",
           "planAwaitingContinuation": r.planAwaitingContinuation?.id ?? "",
+          "supplementRevision": r.reviewAudience?.revision ?? "",
+          "checkInvite": checkInvite.map { jsonObject($0) } ?? NSNull(),
+          "safariPage": r.safariEvidencePage ?? "",
+          "runningSite": r.needsRunningSite,
+          "safariState": sessions[selected]?.safariState ?? "",
+          "autoHTML": browserGrant?.room == r.id,
+          "canArmHTML": c?.output != nil && r.pending == nil && c?.queue.isEmpty == true &&
+            c?.held.isEmpty == true && c?.stoppedByUser == false && r.stopRequested != true &&
+            !["running","stopping","paused","blocked"].contains(r.state),
+          "needsBrowser": c?.revisions.last?.needsBrowserEvidence ?? false,
+          "browserObserved": c?.revisions.last?.safariObservation != nil,
           "reviewNeedingFileEvidence": r.reviewNeedingFileEvidence?.id ?? "",
           "remainingLocalCheck": r.pending == nil && r.stopRequested != true && r.reason == "decision" && r.state == "paused" &&
             c?.localVerificationJob(members: r.members, attempts: r.attempts, includeIdentityPending: true) != nil ? c?.revisions.last?.reviewAttempt ?? "" : "",
@@ -390,7 +494,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
               "state": a.state == "intent" && a.web?.state == "draft" && a.web?.mayHaveSent == false ? "retainedDraft" : a.state, "transport": a.transportState ?? "",
               "requested": a.memberSnapshot?.model ?? "", "actual": a.model ?? "",
               "text": a.replyText ?? "", "time": a.started, "message": a.assignment?.message ?? "",
-              "kind": a.assignment?.kind ?? a.role,
+              "kind": a.assignment?.kind ?? a.role, "deliveryIncomplete": a.deliveryIncomplete == true,
               "savedWebInstruction": a.hasSavedHomeInstruction(in: r.id),
               "activity": jsonObject(a.activity ?? []),
             ] as [String: Any]
@@ -411,6 +515,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           "processing": processing.contains(selected),
           "catalog": sessions[selected]?.availableModels ?? [],
           "channelNotice": sessions[selected]?.roomNotice ?? "",
+          "localDecisions": sessions[selected]?.roomApprovalRequests ?? [],
         ] as [String: Any]
     }
     guard let bytes = try? JSONSerialization.data(withJSONObject: data, options: .sortedKeys),
@@ -455,7 +560,19 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       let s = try editable(id)
       error = ""
       switch action {
-      case "draft", "send":
+      case "htmlPermission":
+        guard let r = s.run, selected == id, r.id == id, let c = r.conversation,
+              let enabled = args["enabled"] as? Bool else { throw TeamError.invalidInput }
+        if enabled {
+          guard browserGrant == nil, let folder = c.output, c.queue.isEmpty, c.held.isEmpty,
+                !c.stoppedByUser, r.stopRequested != true, r.pending == nil,
+                !["running","stopping","paused","blocked"].contains(r.state),
+                args["key"] as? String == c.draft.key, folder.path == args["path"] as? String
+          else { throw TeamError.wrongVersion }
+          browserGrant = BrowserGrant(room: r.id, message: c.draft.key, folder: folder, members: r.members, submitted: false)
+        } else { browserGrant = nil }
+      case "draft", "send", "sendReviewEvidence":
+        let submit = action != "draft"
         guard let key = args["key"] as? String, UUID(uuidString: key) != nil,
           let body = args["text"] as? String,
           body.utf8.count <= 32000, let recipients = args["recipients"] as? [String]
@@ -463,8 +580,8 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
         try s.changeRoom { r in
           guard var c = r.conversation else { throw TeamError.storage }
           if let prior = c.inputs.first(where: { $0.id == key }) {
-            if action == "send",
-              prior.text != body.trimmingCharacters(in: .whitespacesAndNewlines)
+            if submit,
+              (prior.reviewAudience != nil) != (action == "sendReviewEvidence") || prior.text != body.trimmingCharacters(in: .whitespacesAndNewlines)
                 || prior.recipients != recipients
             {
               throw TeamError.wrongVersion
@@ -474,7 +591,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           guard c.draft.key == key else { throw TeamError.wrongVersion }
           c.draft.text = body
           c.draft.recipients = recipients
-          if action == "send" {
+          if submit {
             guard !processing.contains(id) else { throw TeamError.busy }
             let waitingForConnection = !s.roomRecovery.isEmpty
             if waitingForConnection, let queued = c.queue.last,
@@ -485,7 +602,13 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
               c.draft = TeamDraft(); r.conversation = c
               error = "alreadyQueued"; return
             }
-            try c.submit(c.draft, members: r.members, language: c.language)
+            let scoped = action == "sendReviewEvidence"
+            let audience = scoped ? r.reviewAudience : nil
+            if scoped {
+              guard let audience, audience.revision == args["revision"] as? String,
+                    !waitingForConnection else { throw TeamError.wrongVersion }
+            }
+            try c.submit(c.draft, members: r.members, language: c.language, reviewAudience: audience)
             if r.goal.isEmpty {
               r.goal = String(
                 (body.isEmpty ? c.inputs.last?.attachments.first?.name ?? "" : body).prefix(100))
@@ -499,9 +622,9 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
             r.conversation = c
           }
         }
-        if action == "send" {
+        if submit {
           s.startRoomTimer()
-          try s.steerIfBound(key)
+          if action == "send" { try s.steerIfBound(key) }
         }
       case "language":
         guard let x = args["language"] as? String, ["auto", "zh-CN", "en"].contains(x) else {
@@ -515,6 +638,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
         try s.changeRoom { try $0.updateChatRoster(members) }
         if s.run?.state == "running" { s.startRoomTimer() }
       case "adoptSelection": if let m = args["member"] as? String { s.adoptWebSelection(m) }
+      case "decideLocal": try s.decideRoomRequest(args)
       case "channel": if let m = args["member"] as? String { s.openMember(m) }
       case "directory": selectFolder(for: s)
       case "attach": chooseFiles(for: s)
@@ -555,14 +679,30 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       case "confirmStoppedPlan":
         try s.changeRoom { try $0.confirmStoppedPlan(args["step"] as? String ?? "") }
         s.startRoomTimer()
+      case "allowBuildAssignment":
+        try s.changeRoom { r in
+          guard var c = r.conversation, let step = c.queue.first, step.id == args["step"] as? String,
+                r.state == "paused", r.reason == "decision", c.issue == "localBuildPermission",
+                r.pending == nil, r.stopRequested != true, !c.stoppedByUser,
+                c.needsBuildPermission(step, members: r.members) else { throw TeamError.wrongVersion }
+          c.permittedBuildRound = step.round; r.conversation = c; r.selectNextChatStep()
+        }
+        s.startRoomTimer()
       case "localChecks":
         guard let enabled = args["enabled"] as? Bool else { throw TeamError.invalidInput }
         try s.changeRoom { r in
           guard var c = r.conversation, c.allowLocalChecks != enabled else { return }
           c.allowLocalChecks = enabled
+          if !enabled { c.permittedBuildRound = nil }
           if !enabled, c.queue.contains(where: { $0.kind == "verify" }) {
             c.queue.removeAll(where: { $0.kind == "verify" })
             c.issue = "localChecksUnavailable"
+            r.conversation = c
+            r.selectNextChatStep()
+            return
+          }
+          if c.queue.first?.kind == "build", r.pending == nil, !c.stoppedByUser,
+             r.stopRequested != true, r.state == "running" || c.issue == "localBuildPermission" {
             r.conversation = c
             r.selectNextChatStep()
             return
@@ -573,6 +713,31 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           } else { r.conversation = c }
         }
         if s.run?.state == "running" { s.startRoomTimer() }
+      case "grantEvidenceCheck":
+        guard let raw = args["grant"] as? [String: Any] else { throw TeamError.wrongVersion }
+        let grant = try JSONDecoder().decode(TeamCheckGrant.self, from: JSONSerialization.data(withJSONObject: raw))
+        try s.changeRoom { r in
+          guard r.state == "paused", r.reason == "decision", r.pending == nil, r.pendingDecision == nil,
+                r.stopRequested != true, var c = r.conversation,
+                let job = c.localVerificationJob(members: r.members, attempts: r.attempts, proposingGrant: true),
+                job.checkGrant == grant, c.permitsLocalCommands(job, members: r.members)
+          else { throw TeamError.wrongVersion }
+          c.queue.append(job); c.issue = nil; r.conversation = c; r.selectNextChatStep()
+        }
+        s.startRoomTimer()
+      case "cancelBrowserEvidence":
+        s.cancelBrowserEvidence()
+      case "observeSite":
+        guard selected == id, let window = web.window, window.isKeyWindow,
+              let revision = args["revision"] as? String, let review = args["step"] as? String
+        else { throw TeamError.wrongVersion }
+        try s.requestSiteEvidence(revision: revision, review: review, window: window,
+                                  zh: translate("Back") != "Back")
+      case "collectSafariEvidence":
+        if browserGrant?.room == id { browserGrant = nil }
+        try s.collectSafariEvidence(revision: args["revision"] as? String ?? "",
+                                    review: args["step"] as? String ?? "",
+                                    path: args["path"] as? String ?? "", zh: translate("Back") != "Back")
       case "verifyRemainingEvidence":
         try s.changeRoom { r in
           guard r.pending == nil, r.stopRequested != true, r.state == "paused", r.reason == "decision",
@@ -586,12 +751,13 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       case "recoverCompletedBuild": try s.recoverCompletedBuild(args["step"] as? String ?? "")
       case "retryTimedOutBuild": try s.retryInterruptedBuild(args["step"] as? String ?? "")
       case "stop": s.stopRoom()
+      case "resumeUnsentHomeStep": try s.resumeUnsentHomeStep(args["step"] as? String ?? "")
       case "continuePastSavedDraft": try s.continuePastSavedDraft(step: args["step"] as? String ?? "")
       case "previewSavedInstruction":
         guard let r = s.run, let attempt = r.attempts.first(where: { $0.id == args["step"] as? String }),
           let text = attempt.savedHomeDraft(in:r.id) else { throw TeamError.wrongVersion }
         showPreview(name: translate("Back") == "Back" ? "Original website instruction" : "原网页指令", text:text, image:nil)
-      case "checkConnection": try s.checkRoomConnection(step: args["step"] as? String ?? "")
+      case "checkConnection": try s.checkRoomConnection(step: args["step"] as? String ?? "", openSentConversation: true)
       case "leaveUnconfirmedPlanning": try s.leaveUnconfirmedPlanning(step: args["step"] as? String ?? "", nextID: args["next"] as? String ?? "")
       case "restoreDraft": try s.restoreEmptyDraft(args["step"] as? String ?? "")
       case "sendRetained": try s.retryRetainedDraft(args["step"] as? String ?? "")

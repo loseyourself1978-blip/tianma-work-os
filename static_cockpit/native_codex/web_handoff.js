@@ -59,6 +59,7 @@ return await (async () => {
   });
   return copy.textContent||'';
  };
+ if(request.allowTeamMode && dom.accountNotice?.())return {state:'account_notice'};
  // Inspect challenge/login before any DOM mutation. Do not touch the challenge frame.
  const heading=[...document.querySelectorAll('h1,h2')].filter(visible).map(x=>x.textContent).join(' ');
  if(document.querySelector('iframe[src*="challenges.cloudflare.com"],#challenge-running,#challenge-stage')||/security verification|verify you are human|正在进行安全验证|验证您是真人/i.test(heading))return {state:'verification'};
@@ -80,11 +81,20 @@ return await (async () => {
  // Claude's rich-text composer can expand paragraph breaks. Keep the full
  // Team instruction in a single JSON-encoded line; old receipts retain their wire format.
  const marker='[TWOS handoff '+request.id+']';
- const documentWire=request.teamReview===true && request.allowTeamMode===true && ['Claude','ChatGPT'].includes(provider) && request.teamWireVersion===2;
+ const mixedDocument=request.teamWireVersion===3;
+ const documentWire=request.teamReview===true && request.allowTeamMode===true &&
+  ['Claude','ChatGPT'].includes(provider) && (request.teamWireVersion===2 || mixedDocument);
  const documentName='TWOS-instruction-'+request.id+'.txt';
- if(documentWire && (request.files?.length!==1 || request.files[0].name!==documentName ||
-     request.files[0].id!==request.id || request.files[0].hash!==request.hash ||
-     !/^[a-f0-9]{64}$/.test(request.hash)))return {state:'unsupported',reason:'ATTACHMENT_SCOPE_CHANGED'};
+ if(documentWire){
+  const files=request.files||[],instruction=files[files.length-1];
+  const images=files.slice(0,-1);
+  if((mixedDocument ? images.length<1 || files.length>8 : images.length!==0) ||
+     !instruction || instruction.name!==documentName || instruction.mime!=='text/plain' ||
+     instruction.id!==request.id || instruction.hash!==request.hash || !/^[a-f0-9]{64}$/.test(request.hash) ||
+     new Set(files.map(f=>f.id)).size!==files.length ||
+     images.some(f=>!f.mime.startsWith('image/') || !/^[a-f0-9]{64}$/.test(f.hash)))
+   return {state:'unsupported',reason:'ATTACHMENT_SCOPE_CHANGED'};
+ }else if(mixedDocument)return {state:'unsupported',reason:'ATTACHMENT_SCOPE_CHANGED'};
  const prompt=documentWire ? marker+' Read '+documentName+' in full and follow its instructions. SHA-256 '+request.hash :
   request.teamReview && request.teamWireVersion===1
    ? marker+' '+JSON.stringify({instruction:request.text}) : marker+'\n'+request.text;
@@ -140,7 +150,14 @@ return await (async () => {
    if(at<0)return false;
    const before=normalize(body.slice(0,at)),cover=normalize(body.slice(at));
    if(cover!==prompt)return false;
-   if(before.includes(documentName))return true;
+   // Providers can omit image filenames from a sent bubble. A witnessed
+   // upload and click bind those exact bytes to this one frozen operation.
+   // After a reload require the filenames in the same user turn instead.
+   const witnessed=mixedDocument && window.twosMixedSends?.get(request.id)===request.hash;
+   const hasImages=turn=>!mixedDocument || witnessed || request.files.slice(0,-1).every(f=>
+    before.includes(f.name) || [...turn.querySelectorAll('[alt],[title],[aria-label]')].some(n=>
+     ['alt','title','aria-label'].some(k=>n.getAttribute(k)===f.name)));
+   if(before.includes(documentName)&&hasImages(e))return true;
    // Claude puts its file card and the text bubble in sibling nodes of
    // the same user turn. Stop at the first boundary containing another
    // message, an answer, a composer, or the surrounding conversation.
@@ -152,7 +169,7 @@ return await (async () => {
      visible(node) && !node.closest('[data-twos-native-card]') &&
      [node.getAttribute('aria-label'),node.getAttribute('title'),node.innerText].some(label=>
       label?.split(/[,，\n]/).some(part=>part.trim()===documentName)));
-    if(cards.length===1)return true;
+    if(cards.length===1 && hasImages(turn))return true;
     if(cards.length>1)return false;
    }
    return false;
@@ -387,6 +404,40 @@ return await (async () => {
   }
   return {...modelEvidence,...(request.teamReview && !nextUser && (busy() || claudeStreaming) ? {teamGenerating:true}:{}),...(teamActivity?{teamActivity}:{}),state:settled&&reply.trim()?'reply':'sent',conversationURL:clean(location.href),attachments:request.files?.map(({id,name,mime,size,hash})=>({id,name,mime,size,hash}))||[],...(reply?{reply,replyMessage:replyID||'rendered-answer'}:{})};
  };
+ // On reopening a room, the page can show a working composer before any
+ // conversation turns have mounted. Give that exact, already-sent request
+ // time to appear before classifying the composer as an empty draft.
+ if(request.inspectOnly && request.inspectRetainedDraft && request.waitForSentHistory &&
+    inspectionURL && !messages().length && !turnHeadings().length){
+  const deadline=Date.now()+6500;
+  while(same() && Date.now()<deadline && !messages().length && !turnHeadings().length){
+   const state=dom.teamConnection?.().state;
+   if(state==='webLogin'||state==='webVerification'||state==='webDraft')break;
+   await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  if(!same())return {state:'target_changed'};
+ }
+ // A restored ChatGPT conversation can mount an empty composer first,
+ // followed by its saved value. Only observe; do not focus it or edit it.
+ if(request.inspectOnly && request.waitForSavedEditor && request.inspectRetainedDraft &&
+    provider==='ChatGPT' && request.allowTeamMode && same() && clean(location.href)===original){
+  const end=performance.now()+3500;
+  let steady=0,previous=null;
+  do{
+   if(!same() || clean(location.href)!==original)return {state:'target_changed'};
+   const now=composerFields();
+   if(now.length===1){
+    input=now[0];
+    const live=value();
+    steady=live===previous?steady+1:0;
+    previous=live;
+    if(live.trim() && steady>=3)break;
+   }else{steady=0;previous=null;}
+   await new Promise(r=>setTimeout(r,150));
+  }while(performance.now()<end);
+  if(steady<3 || !input?.isConnected || !same() || fields.length!==1 || clean(location.href)!==original)return {state:'unknown'};
+  if(inspectionURL && !messages().length && !turnHeadings().length)return {state:'unknown'};
+ }
  let existing=await result();if(existing)return existing;
  let partialMarkedTurn=false;
  if(request.inspectOnly && request.allowTeamMode && provider==='ChatGPT' && same()){
@@ -424,9 +475,10 @@ return await (async () => {
  }
  function composerAncestors(){
   const roots=[];
-  for(let root=input?.parentElement,depth=0;root&&depth<8&&root!==document.body;root=root.parentElement,depth++){
-   if(root.querySelector(selectors.user+','+selectors.reply))break;
+  for(let root=input?.parentElement;root&&root!==document.body;root=root.parentElement){
+   if(root.querySelector(selectors.user+','+selectors.reply)||root.querySelector('nav,[role=navigation]'))break;
    roots.push(root);
+   if(root.matches('form,main,[role=main]'))break;
   }
   return roots;
  }
@@ -473,7 +525,24 @@ return await (async () => {
  if(request.resumeDraft&&!value().trim())return {state:'unknown'};
  if(busy())return {state:'busy'};
  const restoreRetryText=request.repairRejectedDraft===true && request.resumeDraft===true && retryWires.has(normalize(value()));
- if(value().trim()&&!restoreRetryText&&!(request.resumeDraft&&normalize(value())===normalize(prompt)))return {state:'draft_conflict'};
+ // Upgrade a generated marker only after the native pre-click failure and
+ // an explicit check of this exact draft. Never replace a user's own text.
+ const replacingDocument=Boolean(request.previousInstructionID || request.previousInstructionHash);
+ if(replacingDocument && !(provider==='Claude'&&documentWire&&request.teamWireVersion===2&&
+    request.draftOnly&&request.prepareInstructionMarker&&!request.resumeDraft&&request.teamReview&&request.allowTeamMode&&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(request.previousInstructionID)&&
+    /^[a-f0-9]{64}$/.test(request.previousInstructionHash)&&request.previousInstructionID!==request.id&&
+    !window.twosUploadReceipts?.has(request.previousInstructionID)))return {state:'draft_conflict'};
+ const oldMarker=replacingDocument?
+  '[TWOS handoff '+request.previousInstructionID+'] Read TWOS-instruction-'+request.previousInstructionID+'.txt in full and follow its instructions. SHA-256 '+request.previousInstructionHash:
+  marker+' Read '+documentName+' in full and follow its instructions. SHA-256 '+request.hash;
+ const replaceMarker=(replacingDocument && normalize(value())===oldMarker) ||
+  request.replaceGeneratedMarker===true && request.allowTeamMode && request.teamReview &&
+  provider==='ChatGPT' && request.teamWireVersion===1 && request.draftOnly && !request.resumeDraft &&
+  !request.files?.length && normalize(value())===oldMarker;
+ if(replacingDocument&&!replaceMarker)return {state:'draft_conflict'};
+ if(request.replaceGeneratedMarker && !replaceMarker && !(request.confirmedEmpty && !value().trim()))return {state:'draft_conflict'};
+ if(value().trim()&&!replaceMarker&&!restoreRetryText&&!(request.resumeDraft&&normalize(value())===normalize(prompt)))return {state:'draft_conflict'};
  function pastedClaudeDraft(){
   for(let root=input?.parentElement,depth=0;root&&root!==document.body&&depth<8;root=root.parentElement,depth++){
    if(root.querySelector(selectors.user+','+selectors.reply))break;
@@ -498,15 +567,70 @@ return await (async () => {
  const removeLabel=/^(?:Remove(?: attachment| file)?|移除(?:附件)?)\s*/i;
  const instructionFileLabel=e=>documentWire && [e.getAttribute('aria-label'),e.getAttribute('title'),e.innerText].some(label=>label?.split(/[,，\n]/)[0].trim()===documentName)?documentName:null;
  const fileLabel=e=>instructionFileLabel(e)||[e.getAttribute('aria-label'),e.getAttribute('title')].find(v=>v&&!removeLabel.test(v)&&/\.[a-z0-9]{1,10}$/i.test(v.trim()))?.trim();
+ // An accessible remove button can carry its name in a visually hidden
+ // child or in a labelled-by node. Use the complete accessible name, never
+ // partial filenames or text from the surrounding transcript.
+ const attachmentLabel=e=>{
+  const direct=(e.getAttribute('aria-label')||e.getAttribute('title')||'').trim();
+  if(direct||provider!=='Claude'||!documentWire||!e.matches('button,[role=button]'))return direct;
+  const ids=(e.getAttribute('aria-labelledby')||'').trim();
+  if(!ids){
+   const name=(e.textContent||'').trim();
+   return removeLabel.test(name)&&name.replace(removeLabel,'').trim()===documentName?name:'';
+  }
+  const labels=ids.split(/\s+/).map(id=>document.getElementById(id));
+  if(labels.some(node=>!node||!scope.contains(node)||node.closest('nav,aside,[role=dialog],'+selectors.user+','+selectors.reply)))return '';
+  return labels.map(node=>node.textContent.trim()).join(' ');
+ };
+ const removalName=e=>attachmentLabel(e).replace(removeLabel,'').trim();
+ // On Claude's blank new-chat page, the attachment tray can be a sibling
+ // of the editor form. Bind it only when this exact generated document has
+ // a visible removal control and a single draft shares the same container.
+ function instructionTray(){
+  if(provider!=='Claude'||!documentWire||!request.allowTeamMode||location.pathname!=='/new'||
+     clean(location.href)!==original||normalize(value())!==normalize(prompt))return null;
+  const controls='button,[role=button]';
+  const history='aside,nav,[role=navigation],[role=menu],[role=dialog],[data-twos-native-card],'+selectors.user+','+selectors.reply;
+  const exactRemovals=[...scope.querySelectorAll(controls)].filter(e=>visible(e)&&!e.closest('a,'+history)&&
+   removeLabel.test(attachmentLabel(e))&&removalName(e)===documentName);
+  if(!exactRemovals.length)return null;
+  for(let root=input.parentElement;root&&root!==document.body;root=root.parentElement){
+   if(root.querySelector(selectors.user+','+selectors.reply))break;
+   if(!exactRemovals.every(e=>root.contains(e)))continue;
+   const editors=[...root.querySelectorAll('textarea,[contenteditable=true]')].filter(e=>visible(e)&&
+    !e.closest('[inert],[aria-hidden=true]')&&!input.contains(e));
+   const submit=sendControl([root]).button;
+   if(editors.length)return null;
+   // The submit action and upload tray can occupy sibling rows. Keep
+   // walking up only within this single message-free composer.
+   if(!submit||!root.contains(submit))continue;
+   return root;
+  }
+  return null;
+ }
+ const scopedFileControls=()=>{
+  const tray=instructionTray();
+  return [...scope.querySelectorAll('[data-testid*=attachment],[data-testid*=file-upload],[data-testid*=file-card],button,[role=button]')].filter(e=>
+   inComposer(e)||(tray&&tray.contains(e)&&visible(e)&&!e.closest('a,nav,aside,[role=menu],[role=dialog],[inert],[aria-hidden=true],[data-twos-native-card]')));
+ };
  const attachmentChips=()=>{
-  // ChatGPT images are filename-labelled popup buttons. Text/PDF cards
-  // additionally have a sibling Remove button. Count each real card once;
-  // discover unknown existing cards too, not just names in this request.
-  const primary=[...scope.querySelectorAll('[data-testid*=attachment],[data-testid*=file-upload],[data-testid*=file-card],button,[role=button]')]
-   .filter(e=>inComposer(e)&&(e.matches('[data-testid*=attachment],[data-testid*=file-upload],[data-testid*=file-card]')||fileLabel(e)));
-  const outer=primary.filter(e=>!primary.some(other=>other!==e&&other.contains(e)));
-  const removals=[...scope.querySelectorAll('[aria-label^="Remove attachment"],[aria-label^="Remove file"],[aria-label^="移除附件"],button[aria-label^="移除 "],button[aria-label^="Remove "]')].filter(inComposer);
-  return [...outer,...removals.filter(e=>!outer.some(card=>card.contains(e)||(e.parentElement?.contains(card)&&fileLabel(card)&&(e.getAttribute('aria-label')||'').replace(removeLabel,'').trim()===fileLabel(card))))];
+  const controls=scopedFileControls();
+  const removals=controls.filter(e=>removeLabel.test(attachmentLabel(e)));
+  const primary=controls.filter(e=>!removals.includes(e) &&
+   (e.matches('[data-testid*=attachment],[data-testid*=file-upload],[data-testid*=file-card]')||fileLabel(e)));
+  const cards=primary.filter(e=>!primary.some(parent=>parent!==e&&parent.contains(e)));
+  // A provider can wrap the preview and the remove control in separate elements.
+  // Pair each removal with at most one equally named preview in this draft.
+  // Extra files, even with identical names, must remain visible to the count.
+  const unpaired=new Set(cards);
+  for(const removal of removals){
+   const name=removalName(removal);
+   const card=[...unpaired].find(e=>e.contains(removal))||
+    (name&&[...unpaired].find(e=>fileLabel(e)===name));
+   if(card)unpaired.delete(card);
+   else cards.push(removal);
+  }
+  return cards;
  };
  if((!request.files?.length || (documentWire&&!request.resumeDraft))&&attachmentChips().length)return {state:'draft_conflict',reason:'EXISTING_WEBSITE_ATTACHMENTS_PRESERVED'};
  if(request.preflightOnly)return {state:'ready'};
@@ -515,6 +639,9 @@ return await (async () => {
  if(!request.resumeDraft || restoreRetryText){
   if(restoreRetryText && (!targetCurrent() || !retryWires.has(normalize(value()))))return {state:'draft_conflict'};
   input.focus();
+  if((request.replaceGeneratedMarker || replacingDocument) && (!input.isConnected || normalize(value())!==(replaceMarker?oldMarker:'') ||
+     !targetCurrent() || attachmentChips().length || !same() || clean(location.href)!==original))
+   return {state:'draft_conflict'};
   if(input instanceof HTMLTextAreaElement){
    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,prompt);
    input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -553,7 +680,7 @@ return await (async () => {
  }
  // Rich-text editors may reconcile their controlled value asynchronously.
  // Wait for the exact frozen body, never normalize away a content difference.
- const draftDeadline=performance.now()+2000;let stableDraft=0;
+ const draftDeadline=performance.now()+(request.draftOnly&&request.allowTeamMode?6000:2000);let stableDraft=0;
  while(performance.now()<draftDeadline){
   if(!targetCurrent() && !(await waitForTeamPicker()))return {state:'target_changed'};
   stableDraft=bindExactComposer()?stableDraft+1:0;
@@ -571,14 +698,68 @@ return await (async () => {
  }
  // Exact native-selected bytes only. File objects use the website's standard
  // file input or labelled drop area. The visible attachment is verified below.
+ let uploadStillMatches=null;
  if(request.files?.length){
   const files=request.files;
   if(files.length>8||files.reduce((n,f)=>n+f.size,0)>12000000)return {state:'unsupported',reason:'ATTACHMENT_LIMIT'};
   const manifest=JSON.stringify(files.map(({id,name,mime,size,hash})=>({id,name,mime,size,hash})));
   window.twosUploadReceipts ||= new Map();
-  const previous=window.twosUploadReceipts.get(request.id);
+  let previous=window.twosUploadReceipts.get(request.id);
   if(previous&&previous!==manifest)return {state:'unknown',reason:'ATTACHMENT_SCOPE_CHANGED'};
+  // Automatic continuation may use only bytes this live page already received.
+  // A reloaded page or a missing upload journal requires the normal recovery UI.
+  if(request.resumeUploadedInstructionOnly===true && (!documentWire||previous!==manifest))
+   return {state:'draft',reason:'UPLOAD_NOT_CONFIRMED_NO_MESSAGE_SENT'};
   const chips=attachmentChips;
+  // Claude can display the generated instruction twice after an upload retry.
+  // Count both cards. Keep one only when this renderer witnessed the exact upload.
+  // A restored renderer must reattach the verified bytes, since names alone cannot prove them.
+  async function removeInstructionCopies(keep){
+   const exact=()=>targetCurrent()&&bindExactComposer()&&!busy();
+   if(!documentWire||!exact())return false;
+   let count=chips().length;
+   if(count>8)return false;
+   while(count>keep){
+    if(!exact())return false;
+    const cards=chips();
+    const removals=scopedFileControls().filter(e=>e.matches('button,[role=button]')&&
+     removeLabel.test(attachmentLabel(e))&&removalName(e)===documentName);
+    if(cards.length!==count||removals.length!==count||!cards.every(card=>fileLabel(card)===documentName||
+     removals.some(control=>card===control||card.contains(control))))return false;
+    removals[count-1].click();
+    const deadline=performance.now()+3000;
+    while(exact()&&chips().length===count&&performance.now()<deadline)await new Promise(r=>setTimeout(r,80));
+    if(!exact()||chips().length!==count-1)return false;
+    count--;
+   }
+   return true;
+  }
+  if(documentWire && request.replaceInstructionAttachment===true && request.resumeDraft===true){
+   if(!bindExactComposer()||!targetCurrent()||busy())return {state:'draft_conflict'};
+   if(previous&&!chips().length){
+    // A returning tab can mount its editor before it paints the attachment.
+    const deadline=performance.now()+(request.resumeUploadedInstructionOnly===true?16000:2500);
+    while(targetCurrent()&&bindExactComposer()&&!chips().length&&performance.now()<deadline)
+     await new Promise(r=>setTimeout(r,100));
+    if(!targetCurrent()||!bindExactComposer())return {state:'draft_conflict'};
+    if(!chips().length){
+     // An attempted file drop is not a visible attachment. Only an explicit
+     // retry of a single, generated document can restage the frozen bytes.
+     // Automatic continuation still requires the original upload to appear.
+     const uploading=[...scope.querySelectorAll('[role=progressbar],[data-testid*=uploading]')].some(inComposer);
+     const modal=[...document.querySelectorAll('[role=dialog],dialog[open],[role=menu]')].some(visible);
+     // A hidden Claude page can have an uploaded file but no painted card.
+     // Its missing card cannot justify a second file drop, even on a retry.
+     if(request.resumeUploadedInstructionOnly===true||(provider==='Claude'&&document.hidden)||
+        mixedDocument||files.length!==1||uploading||modal||busy())
+      return {state:'draft',reason:'UPLOADED_FILE_NOT_VISIBLE_NO_MESSAGE_SENT'};
+     if(window.twosUploadReceipts.get(request.id)!==manifest)return {state:'unknown',reason:'ATTACHMENT_SCOPE_CHANGED'};
+     previous=null;
+    }
+   }
+   if(!mixedDocument && !await removeInstructionCopies(previous?1:0))
+    return {state:'draft_conflict',reason:'EXISTING_WEBSITE_ATTACHMENTS_PRESERVED'};
+  }
   if(!previous){
    if(chips().length)return {state:'draft_conflict',reason:'EXISTING_WEBSITE_ATTACHMENTS_PRESERVED'};
    // Claude's file picker is a portal. Only use the dialog opened from
@@ -602,8 +783,8 @@ return await (async () => {
    const draftUnchanged=()=>same()&&clean(location.href)===original&&input.isConnected&&normalize(value())===normalize(prompt);
    const findVisible=(root,selector)=>[...root.querySelectorAll(selector)].filter(visible);
    const named=(e,pattern)=>[e.getAttribute('aria-label'),e.innerText].some(v=>pattern.test((v||'').trim()));
-   async function waitForUnique(find){
-    const deadline=performance.now()+1500;
+   async function waitForUnique(find,timeout=1500){
+    const deadline=performance.now()+timeout;
     while(draftUnchanged()&&performance.now()<deadline){
      const matches=find();
      if(matches.length)return matches.length===1?matches[0]:null;
@@ -611,30 +792,47 @@ return await (async () => {
     }
     return null;
    }
+   let uploadStage='composer';
    async function openClaudeUpload(){
     const modalSelector='[role=dialog],dialog[open]';
     const popups='[role=menu],'+modalSelector;
     if(scoped||findVisible(document,popups).length||!targetCurrent()||!bindExactComposer())return;
-    const triggers=findVisible(scope,'button[aria-haspopup=menu]').filter(e=>inComposer(e)&&
-     named(e,/^(?:Add files, connectors, and more|添加文件、连接器及更多(?:内容)?|添加|新增)$/i));
-    if(triggers.length!==1)return;
-    const trigger=triggers[0];trigger.click();
+    // On a new chat the editor can accept our draft before its file menu mounts.
+    // Wait for the original composer and click each linked control at most once.
+    uploadStage='trigger';
+    const trigger=await waitForUnique(()=>findVisible(scope,'button,[role=button]').filter(e=>inComposer(e)&&
+     ['menu','true'].includes(e.getAttribute('aria-haspopup'))&&
+     named(e,/^(?:Add files, connectors, and more|添加文件、连接器及更多(?:内容)?|添加|新增)$/i)),6000);
+    if(!trigger||uploadInputs().length||findVisible(document,popups).length||!targetCurrent()||!bindExactComposer()||!inComposer(trigger))return;
+    uploadStage='menu';
+    trigger.click();
     const menu=await waitForUnique(()=>findVisible(document,'[role=menu]').filter(e=>
-     trigger.getAttribute('aria-controls')===e.id&&Boolean(e.id) ||
-     Boolean(trigger.id)&&e.getAttribute('aria-labelledby')===trigger.id));
+     (Boolean(e.id)&&(trigger.getAttribute('aria-controls')||'').split(/\s+/).includes(e.id)) ||
+     (Boolean(trigger.id)&&(e.getAttribute('aria-labelledby')||'').split(/\s+/).includes(trigger.id))),4500);
     if(!menu||!draftUnchanged())return;
-    const choices=findVisible(menu,'[role=menuitem]').filter(e=>named(e,uploadMenuName));
-    if(choices.length!==1)return;
-    choices[0].click();
+    uploadStage='item';
+    const choice=await waitForUnique(()=>findVisible(menu,'[role=menuitem]').filter(e=>named(e,uploadMenuName)),4000);
+    if(!choice||!menu.isConnected||!visible(menu)||!draftUnchanged())return;
+    uploadStage='dialog';
+    choice.click();
     const dialog=await waitForUnique(()=>findVisible(document,modalSelector).filter(e=>
-     findVisible(e,'h1,h2,h3,[role=heading]').some(h=>named(h,uploadMenuName))));
-    if(!dialog||!draftUnchanged())return;
-    const tabs=findVisible(dialog,'[role=tab]').filter(e=>named(e,/^(?:Upload|上传|上傳)$/i));
-    if(tabs.length!==1)return;
-    if(tabs[0].getAttribute('aria-selected')!=='true')tabs[0].click();
-    if(!draftUnchanged())return;
-    const choose=await waitForUnique(()=>findVisible(dialog,'button').filter(e=>named(e,/^(?:Choose files|选择文件|選擇檔案)$/i)));
-    if(!choose)return;
+     findVisible(e,'h1,h2,h3,[role=heading]').some(h=>named(h,uploadMenuName))),5000);
+    const onlyDialog=()=>dialog?.isConnected&&visible(dialog)&&findVisible(document,modalSelector).length===1;
+    if(!onlyDialog()||!draftUnchanged())return;
+    // The dialog first paints its title, then the File source tab list
+    // and finally the currently selected panel. The first tab is Artifacts.
+    uploadStage='tab';
+    const tabs=()=>findVisible(dialog,'[role=tab]').filter(e=>named(e,/^(?:Upload|上传|上傳)$/i)&&
+      !e.disabled&&e.getAttribute('aria-disabled')!=='true');
+    const tab=await waitForUnique(tabs,4500);
+    if(!tab||!onlyDialog()||!draftUnchanged())return;
+    if(tab.getAttribute('aria-selected')!=='true')tab.click();
+    uploadStage='panel';
+    const activeUpload=()=>onlyDialog()&&tabs().length===1&&tabs()[0].getAttribute('aria-selected')==='true';
+    const choose=await waitForUnique(()=>activeUpload()?findVisible(dialog,'button,[role=button]').filter(e=>
+      named(e,/^(?:Choose files|选择文件|選擇檔案)$/i)&&!e.disabled):[],6000);
+    if(!choose||!activeUpload()||!draftUnchanged())return;
+    uploadStage='drop';
     uploadDialog=dialog;
     const group=choose.closest('[role=group]');
     if(!group||!dialog.contains(group))return;
@@ -669,7 +867,7 @@ return await (async () => {
     if(!inBoundDialog()&&!bindExactComposer())return {state:'draft',reason:'EXACT_DRAFT_NOT_CONFIRMED_NO_MESSAGE_SENT'};
     inputs=uploadInputs();
    }
-   if(inputs.length!==1&&!useDrop())return {state:'unsupported',reason:'EXACT_FILE_UPLOAD_CONTROL_UNAVAILABLE · eligible='+inputs.length+' · total='+scope.querySelectorAll('input[type=file]').length+' · UPLOAD_CONTROL_SHAPE '+JSON.stringify(uploadShape())};
+   if(inputs.length!==1&&!useDrop())return {state:'unsupported',uploadStage,reason:'EXACT_FILE_UPLOAD_CONTROL_UNAVAILABLE · eligible='+inputs.length+' · total='+scope.querySelectorAll('input[type=file]').length+' · UPLOAD_CONTROL_SHAPE '+JSON.stringify(uploadShape())};
    const transfer=new DataTransfer();
    for(const f of files){
     const bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0));
@@ -685,20 +883,16 @@ return await (async () => {
     dropArea.dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true}));
    }else{return {state:'draft',reason:'UPLOAD_CONTROL_CHANGED_NO_MESSAGE_SENT'};}
    window.twosUploadReceipts.set(request.id,manifest);
-   const closeDeadline=performance.now()+3500;
+   const closeDeadline=performance.now()+20000;
    while(uploadDialog?.isConnected&&visible(uploadDialog)&&draftUnchanged()&&performance.now()<closeDeadline)
     await new Promise(r=>setTimeout(r,100));
-   if(uploadDialog?.isConnected&&visible(uploadDialog))return {state:'draft',reason:'UPLOAD_NOT_CONFIRMED_NO_MESSAGE_SENT'};
+   if(uploadDialog?.isConnected&&visible(uploadDialog))return {state:'draft',reason:'UPLOAD_DIALOG_STILL_OPEN_NO_MESSAGE_SENT'};
   }
-  let uploaded=false;
-  const uploadDeadline=performance.now()+20000;
-  for(let n=0;n<80 && performance.now()<uploadDeadline;n++){
-   if(!targetCurrent() && !(await waitForTeamPicker()))return {state:'unknown',reason:'ATTACHMENT_TARGET_CHANGED'};
-   if(!bindExactComposer()){await new Promise(r=>setTimeout(r,100));continue;}
+  const matchesCurrentUpload=()=>{
    const observed=chips();
    const nodes=observed.filter(e=>!observed.some(other=>other!==e&&other.contains(e)));
    const available=new Set(nodes),remaining=[];
-   const labels=e=>[fileLabel(e),...(e.innerText||'').split('\n'),(e.getAttribute('aria-label')||'').replace(removeLabel,''),e.getAttribute('title')||''].filter(Boolean).map(v=>v.trim());
+   const labels=e=>[fileLabel(e),...(e.innerText||'').split('\n'),(e.getAttribute('aria-label')||'').replace(removeLabel,''),removalName(e),e.getAttribute('title')||''].filter(Boolean).map(v=>v.trim());
    // The observed ChatGPT UI adds '(1)' before the extension when a name
    // already exists in this conversation. Original File bytes/name/hash stay
    // bound to the native manifest. Match exact names first, then only this
@@ -712,7 +906,20 @@ return await (async () => {
     if(!chip)return false;available.delete(chip);return true;
    });
    const progress=[...scope.querySelectorAll('[role=progressbar],[data-testid*=uploading]')].some(inComposer);
-   if(names&&nodes.length===files.length&&!progress){uploaded=true;break;}
+   return names&&nodes.length===files.length&&!progress;
+  };
+  uploadStillMatches=()=>window.twosUploadReceipts.get(request.id)===manifest&&matchesCurrentUpload();
+  let uploaded=false;
+  // Waiting for a slow tray never re-opens the chooser or drops a file again.
+  const waitForDocument=provider==='Claude'&&documentWire&&!mixedDocument;
+  const uploadDeadline=performance.now()+(waitForDocument?35000:20000);
+  for(let n=0;n<(waitForDocument?180:80) && performance.now()<uploadDeadline;n++){
+   if(!targetCurrent() && !(await waitForTeamPicker()))return {state:'unknown',reason:'ATTACHMENT_TARGET_CHANGED'};
+   if(!bindExactComposer()){await new Promise(r=>setTimeout(r,100));continue;}
+   if(documentWire&&!mixedDocument&&window.twosUploadReceipts.get(request.id)===manifest&&chips().length>1){
+    if(!await removeInstructionCopies(1))return {state:'draft_conflict',reason:'EXISTING_WEBSITE_ATTACHMENTS_PRESERVED'};
+   }
+   if(matchesCurrentUpload()){uploaded=true;break;}
    await new Promise(r=>setTimeout(r,250));
   }
   if(!uploaded){
@@ -720,13 +927,20 @@ return await (async () => {
    // Each ordinal refers to a caller-selected file, never an unselected file.
    const controls=[...scope.querySelectorAll('button,[role=button]')];
    const shape=files.map((f,i)=>({file:i,controls:controls.filter(e=>[(e.innerText||''),e.getAttribute('aria-label')||'',e.getAttribute('title')||''].some(v=>v.includes(f.name))).map(e=>({tag:e.tagName,role:e.getAttribute('role'),visible:visible(e),inComposer:inComposer(e),selectedByChip:chips().includes(e),aria:Boolean(e.getAttribute('aria-label')),title:Boolean(e.getAttribute('title'))})).slice(0,4)}));
-   return {state:'draft',reason:'UPLOAD_NOT_CONFIRMED_NO_MESSAGE_SENT',diagnostics:{scopeCount:composerScopes.length,chipCount:chips().length,shape}};
+   return {state:'draft',reason:'UPLOAD_NOT_CONFIRMED_NO_MESSAGE_SENT',diagnostics:{scopeCount:composerScopes.length,chipCount:chips().length,hidden:document.hidden,exactRemovals:controls.filter(e=>visible(e)&&removeLabel.test(attachmentLabel(e))&&removalName(e)===documentName).length,shape}};
   }
  }
  // Optional draft-only mode never reports SENT. Normal transfers require one
  // exact visible send control and then the complete marked user-message echo.
- if(request.draftOnly)return {state:'draft',reason:'EXACT_DRAFT_CONFIRMED_NO_MESSAGE_SENT'};
- const sendDeadline=performance.now()+8000;
+ if(request.draftOnly){
+  const result={state:'draft',reason:'EXACT_DRAFT_CONFIRMED_NO_MESSAGE_SENT'};
+  if(provider==='ChatGPT' && request.allowTeamMode===true && !(request.files||[]).length){
+   result.documentHidden=document.hidden;
+   result.sendControlStatus=sendControl(composerScopes).status;
+  }
+  return result;
+ }
+ const sendDeadline=performance.now()+(request.allowTeamMode?15000:8000);
  while(performance.now()<sendDeadline){
   await new Promise(r=>setTimeout(r,100));
   if(!targetCurrent() && !(await waitForTeamPicker()))return {state:'target_changed'};
@@ -734,6 +948,13 @@ return await (async () => {
   const {button}=sendControl(composerScopes);
   if(!button)continue;
   const selectedAtSend=(request.expectedReviewModel || request.followWebsiteSelection===true)?{selectedAtSend:window.twosProviderDOM.teamModel(request.allowTeamMode===true)}:{};
+  // The provider can restore a shared new-chat attachment between the last
+  // upload check and enabling Send. Recheck the entire live tray at the click.
+  if(uploadStillMatches && !uploadStillMatches())return {state:'draft',reason:'ATTACHMENT_SET_CHANGED_NO_MESSAGE_SENT'};
+  if(mixedDocument){
+   window.twosMixedSends ||= new Map();
+   window.twosMixedSends.set(request.id,request.hash);
+  }
   button.click(); // Exactly one real website control; never guess Enter or another icon.
   // WebKit can throttle timers in a background pane. Bound elapsed time as
   // well as poll count; forty delayed callbacks must not turn a five-second

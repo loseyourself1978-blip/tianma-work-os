@@ -6,6 +6,8 @@ struct TeamWriteIntent: Codable {
   let previous: TeamOwnedFile?
 }
 enum TeamArtifacts {
+  // Verified local files travel independently of the model's text reply.
+  static let stagedByteLimit = 8 * 1024 * 1024
   static func components(_ path: String) throws -> [String] {
     let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
     guard !parts.isEmpty, path.utf8.count < 1024,
@@ -71,22 +73,154 @@ enum TeamArtifacts {
     return try identity(dir, parts.last!) != previous
   }
 
-  private static func inspected(_ dir: Int32, _ name: String) throws -> (TeamOwnedFile, Data)? {
+  private static func inspected(_ dir: Int32, _ name: String, maximum: Int = 8 * 1024 * 1024,
+                                singleLink: Bool = false) throws -> (TeamOwnedFile, Data)? {
     let fd = openat(dir, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
     if fd < 0 && errno == ENOENT { return nil }
     guard fd >= 0 else { throw TeamError.fileConflict }
     let h = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     defer { try? h.close() }
     var info = stat()
-    guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= 8 * 1024 * 1024,
-      let data = try h.read(upToCount: 8 * 1024 * 1024 + 1) ?? (info.st_size == 0 ? Data() : nil),
+    guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+      !singleLink || info.st_nlink == 1 else { throw TeamError.fileConflict }
+    guard info.st_size <= maximum else {
+      throw singleLink ? TeamError.deliveryTooLarge : TeamError.fileConflict
+    }
+    guard let data = try h.read(upToCount: maximum + 1) ?? (info.st_size == 0 ? Data() : nil),
       data.count == info.st_size
     else { throw TeamError.fileConflict }
+    var after = stat()
+    guard fstat(fd, &after) == 0, info.st_size == after.st_size,
+          info.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec,
+          info.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec,
+          info.st_ctimespec.tv_sec == after.st_ctimespec.tv_sec,
+          info.st_ctimespec.tv_nsec == after.st_ctimespec.tv_nsec,
+          !singleLink || after.st_nlink == 1 else { throw TeamError.fileConflict }
     return (
       TeamOwnedFile(
         hash: NativeCodex.digest(data), device: UInt64(info.st_dev), inode: UInt64(info.st_ino)),
       data
     )
+  }
+  // Deliverables are UTF-8 files, not display strings. Preserve a leading signature
+  // so reopening a local CSV or Markdown file in Safari uses the author's encoding.
+  static func utf8FileText(_ bytes: Data) -> String? {
+    let text = String(decoding: bytes, as: UTF8.self)
+    return text.utf8.elementsEqual(bytes) ? text : nil
+  }
+
+  // Carry only known deliverable names from the interrupted member's private copy.
+  // The next member turn still has to submit these bytes through the normal manifest.
+  static func unfinishedEdits(to manifest: TeamDeliveryManifest, in folder: CodexDirectory) throws -> [String: String] {
+    var changed: [String: String] = [:]
+    var remaining = stagedByteLimit
+    for (path, entry) in manifest.files {
+      let (dir, name) = try containingFolder(folder, path, create: false)
+      defer { close(dir) }
+      guard let (file, bytes) = try inspected(dir, name, maximum: remaining, singleLink: true) else { continue }
+      remaining -= bytes.count
+      if file.hash != entry.sha256 {
+        guard let text = utf8FileText(bytes) else { throw TeamError.invalidInput }
+        changed[path] = text
+      }
+    }
+    return changed
+  }
+  // The first build has no published manifest yet. Recover source and documents only
+  // from that same member's bound scratch directory, into a fresh private turn.
+  static func firstDraftSources(in folder: CodexDirectory) throws -> [String: String] {
+    let extensions: Set<String> = ["swift", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "html", "css",
+                                   "md", "txt", "csv", "svg", "toml", "sql", "sh", "rb", "go", "rs", "m", "mm", "b64",
+                                   "c", "cpp", "h", "hpp", "java", "kt", "vue", "svelte"]
+    let filenames: Set<String> = ["README", "LICENSE", "Makefile", "package.json", "package-lock.json", "tsconfig.json"]
+    let ignored: Set<String> = ["node_modules", "vendor", "dist", "build", "target", "__pycache__", "venv"]
+    var paths: [String] = []
+    var visited = 0
+    func collect(_ fd: Int32, prefix: String, depth: Int) throws {
+      guard let directory = fdopendir(fd) else { close(fd); throw TeamError.changedDirectory }
+      defer { closedir(directory) }
+      while let entry = readdir(directory) {
+        let name = withUnsafeBytes(of: &entry.pointee.d_name) {
+          String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self)
+        }
+        if name.hasPrefix(".") || ignored.contains(name) { continue }
+        visited += 1
+        guard visited <= 4096 else { throw TeamError.deliveryTooLarge }
+        let path = prefix + name
+        guard (try? components(path)) != nil else { continue }
+        var info = stat()
+        guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw TeamError.changedDirectory }
+        if info.st_mode & S_IFMT == S_IFDIR, depth < 12 {
+          let child = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+          guard child >= 0 else { throw TeamError.changedDirectory }
+          try collect(child, prefix: path + "/", depth: depth + 1)
+        } else if info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+                  filenames.contains(name) || extensions.contains((name as NSString).pathExtension.lowercased()) {
+          paths.append(path)
+          guard paths.count <= 256 else { throw TeamError.deliveryTooLarge }
+        }
+      }
+    }
+    try collect(TeamFiles.openFolder(folder), prefix: "", depth: 0)
+    return paths.isEmpty ? [:] : try stagedText(paths: paths.sorted(), in: folder)
+  }
+  static func stagedText(paths: [String], in folder: CodexDirectory, expected: [String:String]? = nil) throws -> [String: String] {
+    guard !paths.isEmpty, paths.count <= 256, Set(paths).count == paths.count else { throw TeamError.invalidReport }
+    try validate(Dictionary(uniqueKeysWithValues: paths.map { ($0, "") }))
+    var remaining = stagedByteLimit
+    var files: [String: String] = [:]
+    for path in paths {
+      let (dir, name) = try containingFolder(folder, path, create: false)
+      defer { close(dir) }
+      guard let (file, bytes) = try inspected(dir, name, maximum: remaining, singleLink: true),
+            expected == nil || expected?[path] == file.hash, let text = utf8FileText(bytes)
+      else { throw TeamError.fileConflict }
+      remaining -= bytes.count
+      files[path] = text
+    }
+    return files
+  }
+  static func stagedText(_ manifest: [String: String], in folder: CodexDirectory) throws -> [String: String] {
+    try stagedText(paths: Array(manifest.keys), in: folder, expected: manifest)
+  }
+  // A builder can mistype a checksum when transcribing the final tool output.
+  // Recover only a complete, successful checksum command from that same turn.
+  // stagedText reopens the named files and verifies every byte against this receipt.
+  static func recordedManifest(for paths: Set<String>, activity: [TeamActivity]) -> (hashes: [String:String], receipt: String)? {
+    guard !paths.isEmpty, paths.count <= 256,
+          paths.allSatisfy({ $0.range(of: #"^[A-Za-z0-9_][A-Za-z0-9_./-]*$"#, options: .regularExpression) != nil }) else { return nil }
+    // Legacy clients returned either checksum utility lines or a JSON hash map.
+    // Ignore warnings before a complete JSON object. Never interpret the command.
+    for row in activity.reversed() where row.kind == "commandExecution" {
+      if row.status == "completed", row.exitCode == 0,
+         let divider = row.text.range(of: "\nexit 0\n"),
+         let jsonStart = row.text[divider.upperBound...].split(separator: "\n", omittingEmptySubsequences: false)
+           .first(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("{") })?.startIndex,
+         let hashes = try? JSONDecoder().decode([String:String].self, from: Data(row.text[jsonStart...].utf8)),
+         Set(hashes.keys) == paths, hashes.values.allSatisfy({ $0.utf8.count == 64 && $0.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) } }) {
+        return (hashes, row.key)
+      }
+      let lines = row.text.split(separator: "\n")
+      guard var command = lines.first.map(String.init) else { continue }
+      for wrapper in ["/bin/bash -c '", "/bin/bash -lc '", "/bin/zsh -c '", "/bin/zsh -lc '"] where command.hasPrefix(wrapper) && command.hasSuffix("'") {
+        command = String(command.dropFirst(wrapper.count).dropLast())
+        break
+      }
+      let args = command.split(separator: " ").map(String.init)
+      guard let utility = args.first, ["sha256sum", "/usr/bin/sha256sum"].contains(utility),
+            args.count == paths.count + 1, Set(args.dropFirst()) == paths else { continue }
+      guard row.status == "completed", row.exitCode == 0, lines.count == paths.count + 2,
+            lines[1] == "exit 0" else { return nil }
+      var hashes: [String:String] = [:]
+      for line in lines.dropFirst(2) {
+        let columns = line.components(separatedBy: "  ")
+        guard columns.count == 2, paths.contains(columns[1]), hashes[columns[1]] == nil,
+              columns[0].range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil else { return nil }
+        hashes[columns[1]] = columns[0]
+      }
+      return (hashes, row.key)
+    }
+    return nil
   }
   static func identity(_ dir: Int32, _ name: String) throws -> TeamOwnedFile? {
     try inspected(dir, name)?.0

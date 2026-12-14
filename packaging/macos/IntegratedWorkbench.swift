@@ -1286,8 +1286,15 @@ struct WebHandoffReceipt: Codable {
     }
     // Only a managed team dispatch can select this representation. The
     // original frozen UTF-8 bytes and operation ID survive restarts.
+    static func canCarryInstruction(provider: String, textBytes: Int, imageSizes: [Int]) -> Bool {
+        ["Claude", "ChatGPT"].contains(provider) && imageSizes.count < 8 &&
+            imageSizes.reduce(textBytes, +) <= 12_000_000
+    }
     var prefersInstructionFile: Bool {
-        ["Claude", "ChatGPT"].contains(provider) && text.utf8.count > 8192 && (files ?? []).isEmpty
+        let images = files ?? []
+        let bytes = text.utf8.count
+        return bytes > (images.isEmpty ? 8192 : 190000) &&
+            Self.canCarryInstruction(provider: provider, textBytes: bytes, imageSizes: images.map(\.size))
     }
     var needsAttachmentControl: Bool {
         state == "unsupported" && mayHaveSent == false && dispatchReason == "EXACT_FILE_UPLOAD_CONTROL_UNAVAILABLE"
@@ -1296,7 +1303,8 @@ struct WebHandoffReceipt: Codable {
         mayHaveSent == false && (state == "draft" || needsAttachmentControl)
     }
     var instructionFile: WebTransferFile? {
-        guard teamWireVersion == 2, prefersInstructionFile else { return nil }
+        let version = (files ?? []).isEmpty ? 2 : 3
+        guard teamWireVersion == version, prefersInstructionFile else { return nil }
         return WebTransferFile(id: id, name: "TWOS-instruction-" + id + ".txt",
                                mime: "text/plain", size: text.utf8.count, hash: hash, source: source)
     }

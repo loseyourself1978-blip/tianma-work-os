@@ -23,8 +23,7 @@ and upgrade, paired services, permissions, attachments, team handoffs and
 review, files, history, stop/resume, language, and Nyra where applicable.
 Mark each scenario as passed, failed, blocked or untested with its evidence.
 Record whether the result came from the installed product with real providers
-or from a controlled fixture. After reconciling these outcomes, run the
-underlying integrity, binding, authorization and lifecycle suites.
+or from a controlled fixture. Before the Owner accepts the business workflows for this iteration, run only automated user-facing business journeys. Stop on a broken journey and fix it. Defer all matching, integrity, binding, authorization, lifecycle and other validation suites until the Owner explicitly accepts those workflows. Engineering observations and previous acceptance do not grant this gate. Keep the existing runtime permission controls in effect.
 
 For a product update, run the ordinary user journey on the actual installer downloaded
 from GitHub. Use an isolated installation and a non-sensitive task with a checkable
@@ -41,7 +40,7 @@ step. Broad regression counts and prior-version runs cannot establish this resul
 Keep engineering demonstrations, provider-reported identity and Owner acceptance
 separate. An unresolved failure in this workflow is a release blocker.
 
-Before the broad suite, run the builder's Python with
+After Owner business acceptance, before the broad suite, run the builder's Python with
 `scripts/verify_business_workflows.py --checklist <journey/checklist.json> --installer <downloaded.dmg>`.
 Keep the goal, criterion, result, state, candidate_sha256 and evidence for each
 scenario. Add newly supported workflows and Owner-reported cases to the inventory.
@@ -180,8 +179,10 @@ chat navigation tool with the active thread ID when available. On macOS use the
 running application with bundle ID `com.openai.codex` and verify it actually
 became frontmost. State the exact target window, action and expected result in
 the request. If the desktop is locked or the focus change fails, say so in that
-request and use the available Codex notification. Routine progress stays in the
-background. Never read other conversations or change notification permissions
+request and use the available Codex notification. While awaiting that reply,
+keep independent work in the background. Defer any automated window activation
+that would immediately cover the request; the Owner can switch windows freely.
+Routine progress stays in the background. Never read other conversations or change notification permissions
 for this purpose.
 
 

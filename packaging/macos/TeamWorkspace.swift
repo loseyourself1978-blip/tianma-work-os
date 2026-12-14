@@ -1,5 +1,6 @@
 import AppKit
 import UniformTypeIdentifiers
+import ApplicationServices
 import WebKit
 
 // A dedicated local view owns the team's sessions. The two ordinary panes keep
@@ -8,13 +9,15 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   let managed: Bool
   var roomChanged: (() -> Void)?
   var showRoom: (() -> Void)?
-  var otherRoomHomeDraftHash: ((String) -> String?)?
+  var isForegroundRoom: (() -> Bool)?
+  var otherRoomHomeDraftHash: ((String, String?) -> String?)?
+  private var releasedHomeCopyForStep: String?
   private var savedDraftMarker: String?
   private var releasingSavedDraft = false
   let web: WKWebView
   private let root: URL, directory: URL, page: URL
   private let translate: (String) -> String
-  private let codex: NativeCodex
+  let codex: NativeCodex
   private let preferences: URL
   private let browserProfileDirectory: URL?
   private var channels: [String: NativeWorkbench] = [:]
@@ -70,14 +73,24 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   private var proposed: TeamRun?, selectedFolder: CodexDirectory?
   private var notice = "", checking = false, picker = false
   private var creating: String?, pollCount = 0, storageOK = true, loaded = false
+  private var receiptAttempt: String?
+  private var commandReceipts: [String: (revision: UInt64, text: String)] = [:]
   private var usageAttempt: String?, usageFirstCheck: Date?, usageGeneration: Int?
   private var evidenceCheck: UUID?
   private var awaitingSelection: (member: String, since: Date)?
+  private var lastWebsiteWait: String?
   private var checkedMember: TeamMember?
   private var checkedSelection = ""
   private var recoveryProbe: UUID?, recoveryState = "", recoveryStep = "", recoveryChecked: Double = 0
   private var draftInspectionID: UUID?
   private var draftPreparationID: UUID?
+  private var safariVisit: UUID?
+  private(set) var safariState = ""
+  // Only this running dispatch can continue a proven pre-click failure.
+  // No permission to submit persists across launches or a user stop.
+  private var repairingDraft: String?
+  private var lastDraftRepair: String?
+  private var inspectedStoredDraft: String?
   private static let draftPreparationGrace: TimeInterval = 45
   private var observingWeb: String?
   private var reconnectingLocalAttempt: String?
@@ -111,6 +124,13 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       resources: root, preferences: directory.appendingPathComponent("codex"), translate: translate)
     super.init()
     codex.teamSession = true
+    codex.stopTeamTurn = { [weak self] thread, turn in
+      guard let self, self.storageOK, let a = self.run?.pending, a.thread == thread,
+            let client = a.clientID ?? a.turn, client == self.codex.activeSubmission,
+            self.codex.turnID == turn else { return }
+      self.stop()
+      self.publish()
+    }
     if managed {
       codex.allowsNetworkRequest = { [weak self] thread, submission in
         guard let self, self.storageOK, let r = self.run, r.state == "running",
@@ -147,9 +167,11 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         if managed,let initialRecord,initialRecord.id==id {run=initialRecord} else {run = try readRun(id)}
         guard let current = run, current.id == id else { throw TeamError.storage }
         if managed {
+          let outputRecovered = run?.conversation?.reconnectOutput(room: current.folder, at: directory) == true
           let routeRecovered = run?.recoverUnsentRouteChange() == true
           let draftRecovered = run?.recoverTimedOutDraft() == true
-          if routeRecovered || draftRecovered { try persist() }
+          let preparedRecovered = run?.recoverPreparedUnsentDraft() == true
+          if outputRecovered || routeRecovered || draftRecovered || preparedRecovered { try persist() }
         }
         remember(run ?? current)
         if current.pendingDecision != nil {
@@ -171,6 +193,8 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     if !managed { web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent()) }
   }
   func shutdown() {
+    safariVisit = nil
+    repairingDraft = nil
     reconnectingLocalAttempt = nil
     draftSave?.cancel()
     draftPreparationID = nil
@@ -954,15 +978,15 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         let submission = codex.ledger.submissions.first {
           $0.id == a.clientID && $0.thread == a.thread && $0.sourceContentHash == a.inputHash
         }
-        if submission?.state == "completed", submission?.turn != nil, submission?.result != nil { return false }
-        var activity: Double?
-        if codex.connected, submission?.state == "running", let thread = a.thread, let turn = submission?.turn,
-           let observation = codex.telemetry.runs[thread + "/" + turn],
-           observation.thread == thread, observation.turn == turn, observation.state == "running",
-           !observation.terminal, !observation.offlineUnknown, observation.serviceInterrupted != true {
-          activity = observation.lastActivity
-        }
-        return a.observationExpired(at: Date().timeIntervalSince1970, lastBuildActivity: activity)
+        // Consume terminal events before a coincident timer tick can turn
+        // completion or a service failure into a platform stop.
+        if let record = submission,
+           ["failed", "rejected", "interrupted", "cancelled"].contains(record.state) ||
+           (record.state == "completed" && record.turn != nil && record.result != nil) { return false }
+        let live = liveLocalObservation(a, submission)
+        return a.observationExpired(at: now,
+          lastBuildActivity: live?.serviceInterrupted == true ? nil : live?.lastActivity,
+          observedActiveSeconds: live?.activeSeconds)
       } ?? false
       if r.expired || overdue {
         if r.state == "running" { stop(reason: "timeout") }
@@ -1062,7 +1086,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         self.creating = nil
         guard binding.directory == scope,
           var item = self.codex.makeSubmission(
-            text: prompt, model: model, effort: a.memberSnapshot?.effort ?? "", mode: "send"),
+            text: prompt, model: model, effort: a.memberSnapshot?.effort ?? "", mode: "send", teamEnvelope: self.managed),
           item.thread == binding.thread
         else {
           self.fail("scope")
@@ -1082,6 +1106,9 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         let i = self.run!.attempts.count - 1
         self.run!.attempts[i].thread = binding.thread
         self.run!.attempts[i].clientID = item.id
+        if a.assignment?.kind == "verify" {
+          self.run!.attempts[i].localCheckDispatched = localExecution
+        }
         do { try self.persist() } catch { return }
         // The run record and the native delivery record share this client ID.
         item.sourceContentHash = a.inputHash
@@ -1098,16 +1125,41 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   }
   private func prepareLocalCopy(_ c: TeamConversation, for step: TeamAssignment, in scope: CodexDirectory) throws {
     let delivery = step.kind == "verify" ? c.filesForVerification(step) : c.publishedFiles
-    guard let v = delivery, let manifest = v.deliveryManifest,
-          let output = c.output, manifest.folder == output else {
-      if step.kind == "verify" { throw TeamError.wrongVersion }
+    let manifest = delivery?.deliveryManifest
+    if let v = delivery, let manifest, let output = c.output, manifest.folder == output {
+      try checkVisibleRevision(v)
+    } else if step.kind == "verify" {
+      throw TeamError.wrongVersion
+    } else if delivery != nil {
+      // Legacy revisions with inline results have no file manifest to stage.
       return
     }
-    try checkVisibleRevision(v)
-    for (name, entry) in manifest.files {
-      guard let owner = c.ownedFiles[name], owner.hash == entry.sha256 else { throw TeamError.fileConflict }
-      let bytes = try TeamArtifacts.verifiedContents(name, owner: owner, in: output)
-      guard let text = String(data: bytes, encoding: .utf8) else { throw TeamError.invalidInput }
+    var edits: [String: String] = [:]
+    if let priorID = step.resumeFromAttempt, let r = run {
+      guard step.kind == "build", let prior = r.attempts.dropLast().last,
+            prior.id == priorID, prior.assignment?.id == step.id,
+            prior.assignment?.round == step.round, prior.memberSnapshot == r.pending?.memberSnapshot,
+            let thread = prior.thread, let record = codex.ledger.submissions.first(where: { $0.id == prior.clientID && $0.thread == thread }),
+            record.sourceContentHash == prior.inputHash, prior.state == record.state,
+            record.state == "interrupted" || record.endedAtUsageLimit, let turn = record.turn,
+            let scratch = boundBuildFolder(prior, thread: thread, turn: turn) else { throw TeamError.wrongVersion }
+      if FileManager.default.fileExists(atPath: scratch.path) {
+        if let manifest {
+          edits = try TeamArtifacts.unfinishedEdits(to: manifest, in: scratch)
+        } else {
+          edits = try TeamArtifacts.firstDraftSources(in: scratch)
+        }
+      }
+    }
+    if let manifest, let output = c.output {
+      for (name, entry) in manifest.files {
+        guard let owner = c.ownedFiles[name], owner.hash == entry.sha256 else { throw TeamError.fileConflict }
+        let bytes = try TeamArtifacts.verifiedContents(name, owner: owner, in: output)
+        guard let text = TeamArtifacts.utf8FileText(bytes) else { throw TeamError.invalidInput }
+        if edits[name] == nil { edits[name] = text }
+      }
+    }
+    for (name, text) in edits {
       let staged = try TeamArtifacts.stage(text, path: name, in: scope, previous: nil)
       try TeamArtifacts.commit(staged, in: scope)
     }
@@ -1121,6 +1173,13 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   }
   private func recordCodexActivity(_ a: TeamAttempt, record: CodexSubmission) {
     guard let turn = record.turn, codex.threadID == record.thread else { return }
+    if receiptAttempt != a.id {
+      receiptAttempt = a.id
+      commandReceipts.removeAll()
+    } else if commandReceipts.count > 100 {
+      let visible = Set(codex.displayOrder.suffix(100))
+      commandReceipts = commandReceipts.filter { visible.contains($0.key) }
+    }
     let rows: [TeamActivity] = codex.displayOrder.suffix(100).compactMap { id in
       guard let item = codex.displayItems[id], item["twosTurnId"] as? String == turn,
         let kind = item["type"] as? String
@@ -1138,8 +1197,14 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         if let step = a.assignment, let r = run, r.conversation?.permitsLocalCommands(step, members: r.members) == true,
            let command = item["command"] as? String,
            let scope = codex.ledger.bindings[record.thread]?.directory {
-          body = TeamActivity.commandReceipt(command: command, exitCode: item["exitCode"] as? Int,
-            output: item["aggregatedOutput"] as? String ?? "", directory: scope.path)
+          let revision = codex.displayItemRevisions[id]
+          if let revision, let cached = commandReceipts[id], cached.revision == revision {
+            body = cached.text
+          } else {
+            body = TeamActivity.commandReceipt(command: command, exitCode: item["exitCode"] as? Int,
+              output: item["aggregatedOutput"] as? String ?? "", directory: scope.path)
+            if let revision { commandReceipts[id] = (revision, body) }
+          }
         } else if let code = item["exitCode"] as? Int { body = "exit " + String(code) }
       case "fileChange", "mcpToolCall", "webSearch": break
       default: return nil
@@ -1153,7 +1218,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       let fields: [String: Any] = [
         "source": "TWOS native approval control", "method": "item/permissions/requestApproval",
         "tool": "request_permissions", "requested": ["network": ["enabled": true]], "scope": "turn",
-        "localDecision": decision.allowed ? "approved" : "declined", "decidedAtUnixSeconds": decision.decidedAt,
+        "localDecision": decision.allowed ? "approved" : "declined", "decisionOrigin": decision.origin ?? "individual", "decidedAtUnixSeconds": decision.decidedAt,
         "reason": decision.reason as Any? ?? NSNull(), "rpcID": decision.request, "item": decision.item as Any? ?? NSNull(),
         "submission": record.id, "thread": decision.thread, "turn": turn
       ]
@@ -1364,6 +1429,16 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     }
     return target.path == home.path || (target.path.isEmpty && home.path == "/")
   }
+  // A team instruction is not a user attachment. Keep ordinary follow-ups
+  // in the same text composer even when the website hides its file chooser.
+  // Keep the original representation for any operation that could have sent.
+  private func inlineTeamText(_ w: WebHandoffReceipt) -> Bool {
+    managed && w.provider == "ChatGPT" && (w.files ?? []).isEmpty && w.text.utf8.count <= 24 * 1024
+  }
+  private func missingGeneratedFile(_ w: WebHandoffReceipt) -> Bool {
+    inlineTeamText(w) && w.teamWireVersion == 2 && w.instructionFile != nil &&
+      w.needsAttachmentControl && w.resolvedURL == nil && w.result == nil
+  }
   private func dispatchWeb(member: TeamMember, selection: String) {
     let reviewer = channel(member.role, member.service)
     guard var r = run, r.state == "running", r.pending == nil,
@@ -1376,13 +1451,20 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     do {
       let prompt = try r.prompt()
       let a = try r.begin(prompt)
+      let scope = r.conversation?.inputs.first(where: { $0.id == a.assignment?.message })?.reviewAudience
+      if let scope {
+        guard managed, scope.conversations[member.role] == target.absoluteString else { throw TeamError.wrongVersion }
+      }
       var w = WebHandoffReceipt(
         source: "team:" + r.id, message: a.id, text: prompt, hash: a.inputHash,
         provider: member.service,
         targetPane: 0, targetURL: target.absoluteString, binding: r.id)
       r.attempts[r.attempts.count - 1].observedWebSelection = selection
-      if managed { w.files=try webImages(a); w.sharedBrowserProfile = browserProfileDirectory != nil }
-      w.teamWireVersion = managed && w.prefersInstructionFile ? 2 : 1
+      if managed { w.files = scope == nil ? try webImages(a) : []; w.sharedBrowserProfile = browserProfileDirectory != nil }
+      w.teamWireVersion = 1
+      if managed && scope == nil && w.prefersInstructionFile && !inlineTeamText(w) {
+        w.teamWireVersion = (w.files ?? []).isEmpty ? 2 : 3
+      }
       // On ChatGPT the rich editor and its send control can mount separately.
       // Journal a draft-only phase before WebKit can write anything.
       if managed, w.provider == "ChatGPT", (w.files ?? []).isEmpty {
@@ -1412,7 +1494,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     }
     if !checking { invokeWeb(a.id, w, inspect: true) }
   }
-  private func invokeWeb(_ id: String, _ w: WebHandoffReceipt, inspect: Bool, checkDraft: Bool = false, restoreDraft: Bool = false) {
+  private func invokeWeb(_ id: String, _ w: WebHandoffReceipt, inspect: Bool, checkDraft: Bool = false, restoreDraft: Bool = false, continueOriginalUpload: Bool = false, continueOnReturn: Bool = false) {
     guard !checking else { return }
     guard let attempt = run?.pending, attempt.id == id, TeamMember.homes[w.provider] != nil else { return }
     let role = attempt.role
@@ -1452,6 +1534,8 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     }
     if checkDraft {
       req["inspectRetainedDraft"] = true
+      req["waitForSentHistory"] = managed && inspect && (w.state == "sent" || w.mayHaveSent == false)
+      req["waitForSavedEditor"] = managed && inspect && w.hasRetainedDraft && w.mayHaveSent == false
       // A document composer can enable Send only after attachment. The final
       // dispatch still requires an exact uploaded file and an enabled button.
       req["checkSendControl"] = w.mayHaveSent == false && w.state == "draft" && w.instructionFile == nil
@@ -1460,10 +1544,29 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       req["repairRejectedDraft"] = true
     }
     let preparing = !inspect && !restoreDraft && w.dispatchReason == "PREPARING_DRAFT_NO_MESSAGE_SENT"
-    if preparing, w.instructionFile != nil { req["prepareInstructionMarker"] = true }
+    if preparing, w.instructionFile != nil {
+      req["prepareInstructionMarker"] = true
+      if w.inspection == "LOCAL_ASSET_REVIEW_REPLACES_MARKER",
+         let old = run?.attempts.dropLast().last, old.state == "unsent",
+         old.assignment == attempt.assignment, old.memberSnapshot == attempt.memberSnapshot,
+         let previous = old.web, previous.needsAttachmentControl,
+         previous.binding == w.binding, previous.targetURL == w.targetURL, previous.provider == w.provider {
+        req["previousInstructionID"] = previous.id
+        req["previousInstructionHash"] = previous.hash
+      }
+    }
+    if preparing && inlineTeamText(w) && w.teamWireVersion == 1 &&
+        ["INLINE_AFTER_MISSING_CONTROL","INLINE_AFTER_EMPTY_CONFIRMED"].contains(w.inspection ?? "") {
+      req["replaceGeneratedMarker"] = true
+      req["confirmedEmpty"] = w.inspection == "INLINE_AFTER_EMPTY_CONFIRMED"
+    }
+    if !inspect, w.dispatchReason == "REATTACH_VERIFIED_INSTRUCTION", w.instructionFile != nil {
+      req["replaceInstructionAttachment"] = true
+      if continueOriginalUpload { req["resumeUploadedInstructionOnly"] = true }
+    }
     if preparing || restoreDraft { req["draftOnly"] = true; req["resumeDraft"] = false }
     // Freeze the verified choice for this send, independently of future rounds.
-    let expected = managed && member.followsWebsite ? (attempt.observedWebSelection ?? "") : member.model
+    let expected = managed && member.followsWebsite ? "" : member.model
     if managed && expected.isEmpty {
       req["teamWebsiteDefault"] = true
       if member.followsWebsite { req["followWebsiteSelection"] = true }
@@ -1487,23 +1590,60 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         self.run!.reason = "reviewerDraft"
         self.recoveryState = "draftPreparationDelayed"
         self.recoveryStep = id
-        try? self.persist()
+        self.repairingDraft = nil
+        do { try self.persist() } catch { self.fail("storage"); return }
         self.publish()
+        if preparing { self.inspectUnsentDraftOnce(id) }
       }
     }
-    let inspectionID = checkDraft ? UUID() : nil
+    // A background WebKit renderer may suspend a read even before the user
+    // opens the recovery panel. Release that read and discard its late reply.
+    let inspectionID = inspect ? UUID() : nil
     if let inspectionID {
       draftInspectionID = inspectionID
       DispatchQueue.main.asyncAfter(deadline: .now()+15) { [weak self] in
         guard let self, self.draftInspectionID == inspectionID else { return }
         self.draftInspectionID = nil
+        self.repairingDraft = nil
         self.checking = false
-        if self.inspectableAttempt?.id == id {
+        if checkDraft, self.inspectableAttempt?.id == id {
+          self.recoveryChecked = Date().timeIntervalSince1970
           self.recoveryState = "retainedCheck"; self.publish()
+        } else if self.run?.pending?.id == id, self.run?.state == "running",
+                  let deadline = self.observationDeadline, Date() >= deadline {
+          self.fail(w.state == "sent" ? "webReplyPending" : "unconfirmed")
         }
       }
     }
+    // Scheduling JavaScript does not make a hidden document render controls.
+    // Let the original page paint the attachment tray before the one permitted
+    // upload, or when observing that upload again without restaging the file.
+    var renderWindow: NSWindow?
+    // Give WebKit a drawable window before filling a rich editor, not only
+    // after it has already failed to find a mounted Send button.
+    let hiddenSend = w.provider == "ChatGPT" && (preparing || restoreDraft || w.resumeDraft == true || checkDraft) &&
+      w.resolvedURL == nil && run?.id == w.binding && run?.stopRequested != true &&
+      NativeWorkbench.restorableURL(reviewer.web.url, service: reviewer.serviceHome)?.absoluteString == w.targetURL
+    let originalDocument = w.provider == "Claude" && w.instructionFile != nil &&
+      (w.resumeDraft != true || continueOriginalUpload || w.dispatchReason == "REATTACH_VERIFIED_INSTRUCTION" ||
+        w.inspection == "LOCAL_ASSET_REVIEW_REPLACES_MARKER") && w.resolvedURL == nil &&
+      run?.id == w.binding && (run?.state == "running" || continueOriginalUpload) && run?.stopRequested != true &&
+      NativeWorkbench.restorableURL(reviewer.web.url, service: reviewer.serviceHome)?.absoluteString == w.targetURL
+    if managed, (!inspect || repairingDraft == id || continueOriginalUpload), hiddenSend || originalDocument,
+       (w.files ?? []).isEmpty, !NSApp.isHidden,
+       let window = reviewer.window, !window.isVisible, !window.isMiniaturized {
+      renderWindow = window
+      // An occluded page can finish the upload but defer the tray until
+      // presented. On the one follow-up, let the original member page paint
+      // without activating TWOS, stealing keyboard focus or switching rooms.
+      if originalDocument, continueOriginalUpload, isForegroundRoom?() == true {
+        window.orderFront(nil)
+      } else {
+        window.orderBack(nil)
+      }
+    }
     reviewer.webTransfer(req) { [weak self] response in
+      if let window = renderWindow, !window.isKeyWindow { window.orderOut(nil) }
       guard let self = self else { return }
       if let preparationID {
         guard self.draftPreparationID == preparationID else { return }
@@ -1514,6 +1654,8 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         self.draftInspectionID = nil
       }
       self.checking = false
+      let automatic = (checkDraft || restoreDraft) && self.repairingDraft == id
+      if automatic { self.repairingDraft = nil }
       guard let a = self.run?.pending, a.id == id, self.storageOK else { return }
       let i = self.run!.attempts.count - 1
       let state = response["state"] as? String ?? "unknown"
@@ -1560,14 +1702,18 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
           self.closeAttempt("cancelled"); return
         }
         if state == "draft", response["reason"] as? String == "EXACT_DRAFT_CONFIRMED_NO_MESSAGE_SENT" {
-          guard self.run?.state == "running" else { return }
-          do { try self.submitVerifiedDraft(id, w) } catch { self.fail("storage") }
+          guard self.run?.state == "running", let prepared = self.run?.attempts[i].web else { return }
+          do { try self.submitVerifiedDraft(id, prepared) } catch { self.fail("storage") }
           return
         }
         if ["unknown", "unsupported", "target_changed", "draft"].contains(state) {
           self.run!.attempts[i].web?.dispatchReason = (response["errorCode"] as? Int)
             .map { "DRAFT_WEBKIT_" + String($0) + "_NO_MESSAGE_SENT" } ?? "DRAFT_NOT_CONFIRMED_NO_MESSAGE_SENT"
-          self.fail("reviewerDraft"); return
+          self.fail("reviewerDraft")
+          if state == "draft", response["reason"] as? String == "EXACT_DRAFT_NOT_CONFIRMED_NO_MESSAGE_SENT" {
+            self.inspectUnsentDraftOnce(id)
+          }
+          return
         }
       }
       if restoreDraft, self.retainedAttempt?.id != id { return }
@@ -1577,6 +1723,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         self.recoveryChecked = Date().timeIntervalSince1970
         switch state {
         case "login", "webLogin": self.recoveryState = "webLogin"
+        case "account_notice", "webAccountNotice": self.recoveryState = "webAccountNotice"
         case "verification", "webVerification": self.recoveryState = "webVerification"
         case "busy": self.recoveryState = "webBusy"
         case let restored where ["retained_exact","retained_reescaped"].contains(restored) && w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" && w.resolvedURL == nil && (w.files ?? []).isEmpty && w.instructionFile == nil:
@@ -1592,6 +1739,51 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         case "retained_changed", "draft_conflict": self.recoveryState = "retainedChanged"
         default: self.recoveryState = "retainedCheck"
         }
+        // Only the explicit member-window "Check and continue" action carries
+        // authority to finish a saved send. A room selection is observational.
+        if continueOnReturn, checkDraft, state == "retained_exact",
+           self.recoveryState == "retainedExact", self.canFinishOnReturn(a, w, reviewer) {
+          do {
+            if let file = w.instructionFile {
+              guard file.id == w.id, file.hash == a.inputHash else { throw TeamError.wrongVersion }
+              try self.submitVerifiedDraft(id, w, repairFile: true)
+            } else {
+              try self.submitVerifiedDraft(id, w)
+            }
+          } catch { self.fail((error as? TeamError)?.rawValue ?? "storage") }
+          return
+        }
+        if automatic {
+          if let current = self.autoRepairable(id), current.id == w.id {
+            if state == "retained_exact" || (restoreDraft && state == "draft" &&
+                response["reason"] as? String == "EXACT_DRAFT_CONFIRMED_NO_MESSAGE_SENT") {
+              do { try self.submitVerifiedDraft(id, current) } catch { self.fail("storage") }
+              return
+            }
+            // A cancelled or timed-out send never proves an empty editor
+            // safe to refill. Only a completed draft-only evaluation can.
+            if state == "retained_empty", checkDraft, current.resumeDraft != true,
+               current.dispatchReason == "DRAFT_NOT_CONFIRMED_NO_MESSAGE_SENT" {
+              self.repairingDraft = id
+              self.invokeWeb(id, current, inspect: false, restoreDraft: true)
+              return
+            }
+          }
+        }
+        if continueOriginalUpload, state == "retained_exact",
+           let original = self.retainedAttempt?.web, original.id == w.id,
+           original.instructionFile != nil, original.mayHaveSent == false,
+           let destination = self.receiptDestination(original, home: reviewer.serviceHome),
+           NativeWorkbench.restorableURL(reviewer.web.url, service: reviewer.serviceHome) == destination,
+           self.run?.reason == "reviewerDraft", self.canFinishOnReturn(a, original, reviewer),
+           reviewer.window?.isKeyWindow != true {
+          // This probe saw the original unsent marker. The send path still
+          // requires the upload receipt, exact file, target and enabled control.
+          do { try self.submitVerifiedDraft(id, original, repairFile: true,
+                                            existingUploadOnly: !original.needsAttachmentControl) }
+          catch { self.fail("storage") }
+          return
+        }
         self.publish(); return
       }
       if !inspect {
@@ -1601,6 +1793,17 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         self.run!.attempts[i].web?.state = state
         self.run!.attempts[i].web?.dispatchReason = (response["reason"] as? String)?
           .components(separatedBy: " · ").first.map { String($0.prefix(100)) }
+        if let stage = response["uploadStage"] as? String,
+           ["composer","trigger","menu","item","dialog","tab","panel","drop"].contains(stage) {
+          self.run!.attempts[i].web?.inspection = "uploadStage=" + stage
+        }
+        if response["reason"] as? String == "UPLOAD_NOT_CONFIRMED_NO_MESSAGE_SENT",
+           let d = response["diagnostics"] as? [String: Any],
+           let scopes = d["scopeCount"] as? Int, let chips = d["chipCount"] as? Int {
+          let removals = d["exactRemovals"] as? Int ?? -1
+          let hidden = d["hidden"] as? Bool == true
+          self.run!.attempts[i].web?.inspection = "draftScopes=\(scopes) attachmentControls=\(chips) exactRemovals=\(removals) hidden=\(hidden)"
+        }
         if let code = response["errorCode"] as? Int {
           self.run!.attempts[i].web?.dispatchReason = "WEBKIT_ERROR_" + String(code)
         }
@@ -1705,27 +1908,75 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
           self.fail("webReplyPending")
         }
       } else if !inspect
-        && ["verification", "login", "not_loaded", "busy", "draft_conflict", "provider_limited", "target_changed"]
+        && ["verification", "login", "account_notice", "not_loaded", "busy", "draft_conflict", "provider_limited", "target_changed"]
           .contains(state)
       {
         self.run!.attempts[i].state = "unsent"
+        if state == "account_notice", self.managed, w.resumeDraft == true, self.run?.stopRequested != true {
+          self.run!.attempts[i].state = "intent"
+          self.run!.attempts[i].web?.state = "draft"
+          self.run!.reason = "reviewerDraft"; self.run!.state = "paused"
+          self.recoveryStep = id; self.recoveryState = "webAccountNotice"
+          try? self.persist(); self.publish(); return
+        }
+        if ["target_changed", "draft_conflict"].contains(state), self.managed, self.run?.stopRequested != true {
+          self.run!.state = "paused"
+          if self.run!.recoverPreparedUnsentDraft() {
+          try? self.persist(); self.publish(); return
+          }
+        }
         if self.run?.stopRequested == true {
           self.run?.state = "stopped"
           self.run?.reason = "stopped"
         } else {
           self.run?.state = "paused"
-          self.run?.reason = self.managed ? (["verification":"webVerification","login":"webLogin","not_loaded":"webComposer","busy":"webBusy","draft_conflict":"webDraft","provider_limited":"webLimit","target_changed":"reviewerChat"][state] ?? "webUnavailable") : "reviewerUnavailable"
+          self.run?.reason = self.managed ? (["verification":"webVerification","login":"webLogin","account_notice":"webAccountNotice","not_loaded":"webComposer","busy":"webBusy","draft_conflict":"webDraft","provider_limited":"webLimit","target_changed":"reviewerChat"][state] ?? "webUnavailable") : "reviewerUnavailable"
         }
         try? self.persist()
         self.publish()
       } else if inspect, let limit = self.observationDeadline, Date() < limit {
         return
+      } else if !inspect, self.managed, state == "unsupported", w.provider == "Claude",
+                w.instructionFile != nil, (w.files ?? []).isEmpty, w.resumeDraft != true,
+                self.run?.stopRequested != true, self.run?.state == "running",
+                self.run?.attempts[i].web?.needsAttachmentControl == true {
+        // No file was dropped or message sent. Give this page one bounded
+        // second chance after layout, on the exact original draft only.
+        self.fail("reviewerDraft")
+        guard let original = self.retainedAttempt?.web, original.id == w.id,
+              !self.sourceReviewAvailable(a, original) else { return }
+        self.invokeWeb(id, original, inspect: true, checkDraft: true, continueOriginalUpload: true)
       } else if !inspect && state == "draft" {
         self.fail("reviewerDraft")
+        if response["reason"] as? String == "EXACT_SEND_CONTROL_NOT_READY_NO_MESSAGE_SENT",
+           w.instructionFile == nil, ["disabled", "hidden", "missing"].contains(response["sendControlStatus"] as? String ?? "") {
+          self.inspectUnsentDraftOnce(id)
+        }
+        // On a cold Claude page the file preview can appear after the first
+        // upload check. Inspect just this initial dispatch once. Manual retries,
+        // restored receipts and uncertain sends never initiate this recovery.
+        if self.managed, w.provider == "Claude", w.instructionFile != nil, (w.files ?? []).isEmpty,
+           !continueOriginalUpload, w.resumeDraft != true,
+           response["reason"] as? String == "UPLOAD_NOT_CONFIRMED_NO_MESSAGE_SENT",
+           self.retainedAttempt?.id == id, let original = self.retainedAttempt?.web,
+           original.mayHaveSent == false, let target = self.receiptDestination(original, home: reviewer.serviceHome),
+           NativeWorkbench.restorableURL(reviewer.web.url, service: reviewer.serviceHome) == target {
+          self.invokeWeb(id, original, inspect: true, checkDraft: true, continueOriginalUpload: true)
+        }
       } else if !inspect || self.run?.state == "running" {
         self.fail(state == "unknown" ? "unconfirmed" : "reviewerUnavailable")
       }
     }
+  }
+  private func boundBuildFolder(_ attempt: TeamAttempt, thread: String, turn: String) -> CodexDirectory? {
+    guard managed, attempt.assignment?.kind == "build", attempt.memberSnapshot?.service == "Codex",
+          attempt.thread == thread, let client = attempt.clientID, codex.ledgerReadable,
+          codex.ledger.submissions.contains(where: {
+            $0.id == client && $0.thread == thread && $0.turn == turn && $0.sourceContentHash == attempt.inputHash
+          }), let binding = codex.ledger.bindings[thread], binding.permission == "twos-integrated",
+          binding.directory.isolated, let root = try? executionScratch(),
+          binding.directory.path == root.path + "/" + attempt.role + "-" + attempt.id else { return nil }
+    return binding.directory
   }
   private func finish(
     _ a: TeamAttempt, text: String, actual: String?, source: String?, thread: String, turn: String
@@ -1763,7 +2014,8 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         if r.reason != "timeout" { r.reason = "stopped" }
       } else {
         try r.receive(
-          id: a.id, text: text, actual: actual, source: source, thread: thread, turn: turn)
+          id: a.id, text: text, actual: actual, source: source, thread: thread, turn: turn,
+          buildFolder: boundBuildFolder(a, thread: thread, turn: turn))
       }
       if previouslyPaused && r.state == "running" { r.state = "paused" }
       observingWeb = nil
@@ -1805,8 +2057,16 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     r.attempts[r.attempts.count - 1].state = outcome
     r.state = r.stopRequested == true || r.state == "stopping" ? "stopped" : "blocked"
     if r.reason != "timeout" { r.reason = outcome }
+    if r.hasQueuedInputAfterInterruption, let attempt = r.attempts.last,
+       codex.ledgerReadable, let client = attempt.clientID, let thread = attempt.thread,
+       codex.ledger.submissions.contains(where: {
+         $0.id == client && $0.thread == thread && $0.turn != nil &&
+         $0.sourceContentHash == attempt.inputHash && $0.state == "interrupted"
+       }) {
+      r.selectNextChatStep()
+    }
     run = r
-    try? persist()
+    do { try persist() } catch { fail("storage"); return }
     publish()
   }
   private func stop(reason: String = "stopped") {
@@ -1854,7 +2114,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     } else if let thread = a.thread, thread == codex.threadID, let client = a.clientID ?? a.turn,
       client == codex.activeSubmission
     {
-      codex.interrupt()
+      codex.interrupt(deadline: reason == "timeout")
     } else if a.thread == nil {
       creating = nil
       closeAttempt("cancelled")
@@ -1893,7 +2153,7 @@ extension TeamWorkspace {
     guard let r = run, r.state == "paused", r.pending == nil, r.stopRequested != true,
       let c = r.conversation, !c.stoppedByUser,
       ["reviewerUnavailable", "reviewerChanged", "codexUnavailable", "webLogin", "webLoading",
-       "webUnavailable", "webVerification", "webComposer", "webSelection", "webMismatch",
+       "webUnavailable", "webAccountNotice", "webVerification", "webComposer", "webSelection", "webMismatch",
        "webBusy", "webLimit", "webDraft", "otherRoomDraft", "webDefaultOnly", "reviewerChat"].contains(r.reason) else { return nil }
     let step = r.retryableUnsentAssignment ?? c.queue.first
     guard let step, let member = r.members.first(where: { $0.role == step.member }) else { return nil }
@@ -1919,27 +2179,137 @@ extension TeamWorkspace {
       let record = codex.ledger.submissions.first(where: { $0.id == a.clientID && $0.thread == a.thread }),
       record.state == "completed", record.sourceContentHash == a.inputHash,
       let text = record.result, let turn = record.turn else { throw TeamError.wrongVersion }
-    try changeRoom { try $0.recoverCompletedBuild(id, text: text, thread: record.thread, turn: turn) }
+    let folder = boundBuildFolder(a, thread: record.thread, turn: turn)
+    try changeRoom { try $0.recoverCompletedBuild(id, text: text, thread: record.thread, turn: turn, buildFolder: folder) }
     do { try publishRoomFiles() } catch {
       fail((error as? TeamError)?.rawValue ?? "storage"); return
     }
     startRoomTimer()
   }
 
+  // Older rooms persisted only "failed"; the native provider receipt identifies a quota failure.
+  var quotaLimitedBuildID: String? {
+    guard let r = run, r.state == "blocked", r.reason == "failed", codex.ledgerReadable,
+      let a = r.attempts.last, a.state == "failed", let client = a.clientID, let thread = a.thread,
+      codex.ledger.submissions.contains(where: {
+        $0.id == client && $0.thread == thread && $0.turn != nil &&
+        $0.sourceContentHash == a.inputHash && $0.endedAtUsageLimit
+      }) else { return nil }
+    return r.retryableLocalBuild(quotaFailureID: a.id)?.id
+  }
+
   func retryInterruptedBuild(_ id: String) throws {
-    guard codex.ledgerReadable, let r = run, let a = r.retryableTimedOutBuild, a.id == id,
+    let quotaID = quotaLimitedBuildID
+    guard codex.ledgerReadable, let r = run, let a = r.retryableLocalBuild(quotaFailureID: quotaID), a.id == id,
       let record = codex.ledger.submissions.first(where: { $0.id == a.clientID && $0.thread == a.thread }),
-      record.state == "interrupted", record.turn != nil, record.sourceContentHash == a.inputHash,
+      record.state == "interrupted" || (id == quotaID && record.endedAtUsageLimit), record.turn != nil, record.sourceContentHash == a.inputHash,
       record.result?.isEmpty != false else { throw TeamError.wrongVersion }
-    try changeRoom { try $0.retryTimedOutBuild(id) }
+    try changeRoom { try $0.retryTimedOutBuild(id, quotaFailureID: quotaID) }
     startRoomTimer()
+  }
+
+  private func autoRepairable(_ id: String) -> WebHandoffReceipt? {
+    guard managed, storageOK, !checking, recoveryProbe == nil, run?.reason == "reviewerDraft",
+          run?.conversation?.stoppedByUser == false, let attempt = retainedAttempt, attempt.id == id,
+          let w = attempt.web, w.provider == "ChatGPT", w.mayHaveSent == false, w.resolvedURL == nil,
+          w.result == nil, attempt.resultHash == nil, (w.files ?? []).isEmpty, w.instructionFile == nil,
+          let pane = channels[channelKey(attempt.role, w.provider)], !pane.web.isLoading,
+          pane.window?.isKeyWindow == false,
+          NativeWorkbench.restorableURL(pane.web.url, service: pane.serviceHome)?.absoluteString == w.targetURL
+    else { return nil }
+    return w
+  }
+  private func inspectUnsentDraftOnce(_ id: String) {
+    guard lastDraftRepair != id, let w = autoRepairable(id) else { return }
+    lastDraftRepair = id
+    repairingDraft = id
+    recoveryStep = id
+    recoveryState = "checkingConnection"
+    publish()
+    invokeWeb(id, w, inspect: true, checkDraft: true)
+  }
+
+  private func resumeGeneratedText(_ a: TeamAttempt, _ w: WebHandoffReceipt, replaceMarker: Bool) throws {
+    guard storageOK, !checking, recoveryProbe == nil, missingGeneratedFile(w), retainedAttempt?.id == a.id,
+          recoveryStep == a.id, recoveryState == (replaceMarker ? "retainedExact" : "retainedEmpty"),
+          let m = a.memberSnapshot, run?.members.contains(m) == true, run?.conversation?.stoppedByUser == false,
+          let pane = channels[channelKey(a.role,w.provider)], !pane.web.isLoading,
+          NativeWorkbench.restorableURL(pane.web.url, service: pane.serviceHome)?.absoluteString == w.targetURL,
+          isRoomWebTarget(pane.web.url, member: m, home: pane.serviceHome)
+    else { throw TeamError.wrongVersion }
+    var text = w
+    text.teamWireVersion = 1
+    text.resumeDraft = false
+    text.state = "draft"
+    text.inspection = replaceMarker ? "INLINE_AFTER_MISSING_CONTROL" : "INLINE_AFTER_EMPTY_CONFIRMED"
+    text.dispatchReason = "PREPARING_DRAFT_NO_MESSAGE_SENT"
+    run!.attempts[run!.attempts.count - 1].web = text
+    run!.state = "running"; run!.reason = ""
+    recoveryState = ""; recoveryStep = ""; notice = ""
+    try persist()
+    invokeWeb(a.id, text, inspect: false)
+    startRoomTimer(); publish()
+  }
+
+  // An older application could try to put a complete base64 demo library
+  // in a review attachment. Offer a smaller attachment only before upload,
+  // never for a possible send. Keep the original receipt as a separate record.
+  private func sourceReviewAvailable(_ a: TeamAttempt, _ w: WebHandoffReceipt) -> Bool {
+    guard managed, w.provider == "Claude", w.needsAttachmentControl,
+          w.instructionFile != nil, (w.files ?? []).isEmpty, w.resolvedURL == nil, w.result == nil,
+          a.state == "intent", a.assignment?.kind == "review", let c = run?.conversation,
+          !c.stoppedByUser, c.held.isEmpty, c.queue.isEmpty, c.writeIntent == nil,
+          let revision = c.publishedFiles, revision.id == c.revisions.last?.id,
+          revision.digest == a.assignment?.frozen, revision.round == a.assignment?.round,
+          c.mismatchedRevision == nil, revision.deliveryManifest != nil,
+          let step = a.assignment, !c.isReviewSupplement(step.message),
+          revision.files.keys.contains(where: { $0.lowercased().hasSuffix(".b64") })
+    else { return false }
+    return w.text.utf8.count > revision.files.values.reduce(0) { $0 + $1.utf8.count }
+  }
+
+  private func continueSourceReview(_ a: TeamAttempt, _ old: WebHandoffReceipt, replacing: Bool) throws {
+    guard storageOK, !checking, recoveryProbe == nil, retainedAttempt?.id == a.id,
+          recoveryStep == a.id, recoveryState == (replacing ? "retainedExact" : "retainedEmpty"),
+          sourceReviewAvailable(a, old), var r = run, var chat = r.conversation,
+          let step = a.assignment, let v = chat.publishedFiles, let member = a.memberSnapshot,
+          r.members.contains(member), let pane = channels[channelKey(a.role, old.provider)], !pane.web.isLoading,
+          NativeWorkbench.restorableURL(pane.web.url, service: pane.serviceHome)?.absoluteString == old.targetURL,
+          isRoomWebTarget(pane.web.url, member: member, home: pane.serviceHome),
+          try chat.prompt(for: step, members: r.members, keepAssetsLocal: false) == old.text
+    else { throw TeamError.wrongVersion }
+    try checkVisibleRevision(v)
+    let source = try chat.prompt(for: step, members: r.members)
+    guard source.utf8.count < old.text.utf8.count else { throw TeamError.wrongVersion }
+    r.attempts[r.attempts.count - 1].state = "unsent"
+    chat.queue.insert(step, at: 0)
+    r.conversation = chat; r.state = "running"; r.reason = ""; r.next = step.member
+    let current = try r.begin(source)
+    var w = WebHandoffReceipt(source: old.source, message: current.id, text: source, hash: current.inputHash,
+      provider: old.provider, targetPane: old.targetPane, targetURL: old.targetURL, binding: old.binding)
+    w.teamWireVersion = 2; w.sharedBrowserProfile = old.sharedBrowserProfile
+    guard w.instructionFile != nil else { throw TeamError.wrongVersion }
+    w.state = "draft"; w.mayHaveSent = false; w.dispatchReason = "PREPARING_DRAFT_NO_MESSAGE_SENT"
+    if replacing { w.inspection = "LOCAL_ASSET_REVIEW_REPLACES_MARKER" }
+    r.attempts[r.attempts.count - 1].web = w
+    r.attempts[r.attempts.count - 1].observedWebSelection = a.observedWebSelection
+    run = r; recoveryState = ""; recoveryStep = ""; notice = ""
+    try persist()
+    invokeWeb(current.id, w, inspect: false)
+    startRoomTimer(); publish()
   }
 
   func restoreEmptyDraft(_ id: String) throws {
     guard let a = retainedAttempt, a.id == id, var w = a.web, !checking,
       recoveryStep == id, recoveryState == "retainedEmpty", (w.files ?? []).isEmpty
     else { throw TeamError.wrongVersion }
-    if managed, w.teamWireVersion == 1, w.prefersInstructionFile {
+    if missingGeneratedFile(w) {
+      try resumeGeneratedText(a, w, replaceMarker: false); return
+    }
+    if sourceReviewAvailable(a, w) {
+      try continueSourceReview(a, w, replacing: false); return
+    }
+    if managed, run?.conversation?.isReviewSupplement(a.assignment?.message ?? "") != true, w.teamWireVersion == 1, w.prefersInstructionFile, !inlineTeamText(w) {
       w.teamWireVersion = 2
       run!.attempts[run!.attempts.count - 1].web = w
       try persist()
@@ -1982,6 +2352,12 @@ extension TeamWorkspace {
     let rejectedDraft = recoveryState == "rejectedDraftReady" && w.dispatchReason == "ACCOUNT_SWITCH_REJECTED" &&
       w.resolvedURL == nil && (w.files ?? []).isEmpty && w.instructionFile == nil
     guard rejectedDraft || (retainedAttempt?.id == id && recoveryState == "retainedExact") else { throw TeamError.wrongVersion }
+    if missingGeneratedFile(w) {
+      try resumeGeneratedText(a, w, replaceMarker: true); return
+    }
+    if sourceReviewAvailable(a, w) {
+      try continueSourceReview(a, w, replacing: true); return
+    }
     if w.instructionFile != nil || !(w.files ?? []).isEmpty {
       guard let member = a.memberSnapshot, member.service == w.provider else { throw TeamError.wrongVersion }
       guard let pane = channels[channelKey(a.role, w.provider)],
@@ -1993,7 +2369,8 @@ extension TeamWorkspace {
       }
       showMemberWindow(pane, member: member)
     }
-    try submitVerifiedDraft(id, w)
+    let repairFile = !rejectedDraft && w.instructionFile != nil && w.mayHaveSent == false
+    try submitVerifiedDraft(id, w, repairFile: repairFile)
   }
 
   func continueDraftInMemberWindow(_ id: String) throws {
@@ -2012,10 +2389,11 @@ extension TeamWorkspace {
     try submitVerifiedDraft(id, w)
   }
 
-  private func submitVerifiedDraft(_ id: String, _ receipt: WebHandoffReceipt) throws {
+  private func submitVerifiedDraft(_ id: String, _ receipt: WebHandoffReceipt, repairFile: Bool = false, existingUploadOnly: Bool = false) throws {
     guard run?.pending?.id == id, run?.stopRequested != true, !checking else { throw TeamError.wrongVersion }
     var w = receipt
     w.dispatchReason = receipt.dispatchReason == "ACCOUNT_SWITCH_REJECTED" ? "RESUBMIT_REJECTED_DRAFT" : nil
+    if repairFile { w.dispatchReason = "REATTACH_VERIFIED_INSTRUCTION" }
     // Persist uncertainty before the website can receive a click, including across a crash.
     w.resumeDraft = true
     w.mayHaveSent = true
@@ -2027,7 +2405,7 @@ extension TeamWorkspace {
     run!.state = "running"; run!.reason = ""
     try persist()
     observationDeadline = Date().addingTimeInterval(15)
-    invokeWeb(id, w, inspect: false)
+    invokeWeb(id, w, inspect: false, continueOriginalUpload: existingUploadOnly)
     startRoomTimer(); publish()
   }
   var roomRecovery: [String: Any] {
@@ -2041,17 +2419,23 @@ extension TeamWorkspace {
       else if w.dispatchReason == "PROVISIONAL_USER_ECHO" { state = "provisionalEcho" }
       else if uncertain { state = "unconfirmed" }
       else if w.needsAttachmentControl { state = "attachmentControlUnavailable" }
+      else if w.hasRetainedDraft, w.instructionFile != nil,
+              ["UPLOAD_NOT_CONFIRMED_NO_MESSAGE_SENT", "UPLOADED_FILE_NOT_VISIBLE_NO_MESSAGE_SENT"].contains(w.dispatchReason ?? "") {
+        state = "attachmentPreviewPending"
+      }
       else if w.dispatchReason == "EXACT_SEND_CONTROL_NOT_READY_NO_MESSAGE_SENT" { state = "sendControlUnavailable" }
       else { state = w.dispatchReason == "DRAFT_CHECK_TIMED_OUT_NO_MESSAGE_SENT" ? "draftPreparationDelayed" : "retainedDraft" }
       return ["confirmedSent":sent, "step":a.id, "member":a.role, "provider":w.provider, "retained":!uncertain,
               "sendControl":w.sendControlStatus ?? "",
               "checked":recoveryStep == a.id ? recoveryChecked : 0,
-              "requiresUpload":w.needsAttachmentControl, "uncertain":uncertain, "nextInstruction":nextInstructionAfterUnknown?.id ?? "", "state":state]
+              "canUseText":missingGeneratedFile(w), "reviewSourceOnly":sourceReviewAvailable(a,w),
+              "requiresUpload":w.instructionFile != nil || !(w.files ?? []).isEmpty || w.needsAttachmentControl, "uncertain":uncertain, "nextInstruction":nextInstructionAfterUnknown?.id ?? "", "state":state]
     }
     guard let t = recoveryTarget else { return [:] }
     let current = recoveryStep == t.step.id && checkedMember == t.member
     let state = current && !recoveryState.isEmpty ? recoveryState : run!.reason
     return ["step": t.step.id, "member": t.member.role, "provider": t.member.service,
+            "checkQueuedHome": !current && canResumeUnsent(t.step),
             "state": state == "otherRoomDraft" && savedDraftMarker == nil ? "webDraft" : state,
             "checked": current ? recoveryChecked : 0,
             "expected": t.member.model, "observed": current ? checkedSelection : "",
@@ -2061,8 +2445,14 @@ extension TeamWorkspace {
 
   // WebKit can finish navigating before the website mounts these controls.
   // Login, model mismatches, limits and user drafts still surface immediately.
+  private static let memberLoadGrace: TimeInterval = 90
   private func waitingForWebsiteControls(_ status: String, since: Date) -> Bool {
-    ["webComposer", "webSelection"].contains(status) && Date().timeIntervalSince(since) < 12
+    let elapsed = Date().timeIntervalSince(since)
+    // Public pages may briefly show a security interstitial while loading.
+    // Observe only. Never interact with the verification control or send
+    // while it is present. Keep a real challenge visible and actionable.
+    if status == "webVerification" { return elapsed < 12 }
+    return ["webLoading", "webComposer", "webSelection"].contains(status) && elapsed < Self.memberLoadGrace
   }
 
   private func inspectRoomWebsite(_ member: TeamMember, done: @escaping (String, String) -> Void) {
@@ -2086,22 +2476,55 @@ extension TeamWorkspace {
       arguments: [:], in: nil, in: NativeWorkbench.handoffWorld) { [weak self, weak pane] reply in
       guard let self, let pane, self.channels[key] === pane, pane.web.url == url,
             case .success(let raw) = reply, let observation = raw as? [String: Any],
-            let status = observation["state"] as? String else { done(pane?.web.isLoading == true ? "webLoading" : "webUnavailable", ""); return }
+            let status = observation["state"] as? String else { done("webLoading", ""); return }
       if pane.web.isLoading && ["webComposer","webSelection","webUnavailable"].contains(status) {
         done("webLoading", ""); return
       }
       if ["webReady","webDefault"].contains(status), !self.isRoomWebTarget(url, member: member, home: home) {
         done("reviewerChat", ""); return
       }
-      if status == "webDraft", member.service == "ChatGPT", url == home,
+      if status == "webDraft", ["ChatGPT","Claude"].contains(member.service), url == home,
          self.isRoomWebTarget(url, member: member, home: home), !self.legacyChannel(member.role, member.service),
          let marker = observation["handoff"] as? String, UUID(uuidString: marker) != nil,
-         let hash = self.otherRoomHomeDraftHash?(marker) {
+         let hash = self.otherRoomHomeDraftHash?(marker, nil) {
         pane.web.callAsyncJavaScript("return await window.twosProviderDOM?.savedHomeDraftMatches(id,hash)",
-          arguments:["id":marker,"hash":hash], in:nil, in:NativeWorkbench.handoffWorld) { result in
-          guard self.channels[key] === pane, pane.web.url == url,
+          arguments:["id":marker,"hash":hash], in:nil, in:NativeWorkbench.handoffWorld) { [weak self] result in
+          guard let self, self.channels[key] === pane, pane.web.url == url,
             case .success(let raw) = result, raw as? Bool == true else { done("webDraft",""); return }
-          self.savedDraftMarker = marker; done("otherRoomDraft","")
+          // Shared sign-in may also restore the homepage composer from a
+          // completed turn. Retire only an unchanged, fully receipted TWOS
+          // copy, never an outstanding draft or an uncertain delivery.
+          guard self.managed, self.storageOK, let live = self.run, live.state == "running",
+                live.pending == nil, live.stopRequested != true,
+                let c = live.conversation, !c.stoppedByUser, let step = c.queue.first,
+                step.member == member.role, live.members.contains(member), self.recoveryProbe != nil,
+                self.releasedHomeCopyForStep != step.id, !self.releasingSavedDraft,
+                self.otherRoomHomeDraftHash?(marker, member.service) == hash,
+                pane.window?.isKeyWindow == false, !pane.web.isLoading,
+                self.isRoomWebTarget(url, member: member, home: home) else {
+            self.savedDraftMarker = marker; done("otherRoomDraft",""); return
+          }
+          self.releasedHomeCopyForStep = step.id
+          self.releasingSavedDraft = true
+          let render = member.service == "Claude" && pane.window?.isVisible == false &&
+            pane.window?.isMiniaturized == false && !NSApp.isHidden
+          if render { pane.window?.orderBack(nil) }
+          pane.web.callAsyncJavaScript("return await window.twosProviderDOM?.savedHomeDraftMatches(id,hash,true)",
+            arguments:["id":marker,"hash":hash], in:nil, in:NativeWorkbench.handoffWorld) { [weak self] response in
+            if render && pane.window?.isKeyWindow == false { pane.window?.orderOut(nil) }
+            guard let self else { return }
+            self.releasingSavedDraft = false
+            guard self.channels[key] === pane, pane.web.url == url,
+                  self.run?.conversation?.queue.first?.id == step.id,
+                  self.run?.state == "running", self.run?.stopRequested != true,
+                  case .success(let value) = response, value as? Bool == true else {
+              self.savedDraftMarker = marker; done("otherRoomDraft",""); return
+            }
+            // The next ordinary tick must observe a ready empty editor, the
+            // approved model and the right destination before any dispatch.
+            self.savedDraftMarker = nil
+            done("webLoading","")
+          }
         }
         return
       }
@@ -2112,12 +2535,63 @@ extension TeamWorkspace {
       } else if status == "webDefault" {
         done(member.followsWebsite ? "webReady" : "webDefaultOnly", "")
       } else {
-        done(["webLogin","webVerification","webComposer","webSelection","webBusy","webLimit","webDraft"].contains(status) ? status : "webUnavailable", "")
+        done(["webLogin","webAccountNotice","webVerification","webComposer","webSelection","webBusy","webLimit","webDraft"].contains(status) ? status : "webUnavailable", "")
       }
     }
   }
 
-  func checkRoomConnection(step: String) throws {
+  // A local member with no chosen model acquires the provider default when
+  // its first turn starts. Only accept this exact, already-recorded transition.
+  // A real edit, even to another member, still needs an explicit continuation.
+  private func sameDispatchRoster(_ step: TeamAssignment, member: TeamMember, run r: TeamRun) -> Bool {
+    guard let c = r.conversation, let input = c.inputs.first(where: { $0.id == step.message }),
+          input.members.count == r.members.count, input.members.contains(member) else { return false }
+    if input.members == r.members { return true }
+    guard c.rosterChanges?.contains(where: { $0.time >= input.time }) != true else { return false }
+    for (original, active) in zip(input.members,r.members) where original != active {
+      guard original.service == "Codex", original.model.isEmpty, !active.model.isEmpty,
+            active.role != member.role else { return false }
+      var selected = original
+      selected.model = active.model
+      guard selected == active, r.attempts.contains(where: {
+        $0.memberSnapshot == active && $0.assignment?.message == step.message &&
+        $0.web == nil && $0.state == "completed" && $0.thread != nil
+      }) else { return false }
+    }
+    return true
+  }
+
+  private func canFinishOnReturn(_ a: TeamAttempt, _ w: WebHandoffReceipt, _ pane: NativeWorkbench) -> Bool {
+    guard managed, storageOK, let r = run, r.pendingDecision == nil, r.stopRequested != true,
+          let chat = r.conversation, !chat.stoppedByUser, chat.held.isEmpty, chat.writeIntent == nil,
+          let member = a.memberSnapshot, r.members.contains(member),
+          let step = a.assignment, step.member == member.role,
+          !chat.answers.contains(where: { $0.assignment.id == step.id }),
+          retainedAttempt?.id == a.id, retainedAttempt?.web?.id == w.id, a.state == "intent",
+          w.mayHaveSent == false, w.resolvedURL == nil, w.result == nil, a.resultHash == nil,
+          w.dispatchReason != "ACCOUNT_SWITCH_REJECTED", (w.files ?? []).isEmpty,
+          !sourceReviewAvailable(a, w), !missingGeneratedFile(w), !pane.web.isLoading,
+          let target = receiptDestination(w, home: pane.serviceHome),
+          NativeWorkbench.restorableURL(pane.web.url, service: pane.serviceHome) == target
+    else { return false }
+    if let frozen = step.frozen {
+      guard let revision = chat.revisions.last, revision.digest == frozen, revision.round == step.round,
+            (try? checkVisibleRevision(revision)) != nil else { return false }
+    }
+    return true
+  }
+
+  func inspectStoredDraftOnSelection() {
+    guard managed, storageOK, !checking, recoveryProbe == nil, let a = retainedAttempt,
+          let w = a.web, w.resolvedURL == nil, w.result == nil,
+          run?.conversation?.stoppedByUser == false, inspectedStoredDraft != a.id,
+          recoveryStep != a.id, let member = a.memberSnapshot, run?.members.contains(member) == true,
+          channels[channelKey(a.role,w.provider)]?.window?.isKeyWindow != true else { return }
+    inspectedStoredDraft = a.id
+    try? checkRoomConnection(step: a.id)
+  }
+
+  func checkRoomConnection(step: String, openSentConversation: Bool = false, resumeQueued: Bool = false) throws {
     if let a = inspectableAttempt, a.id == step, let w = a.web {
       guard !checking, recoveryProbe == nil else { return }
       let pane = channel(a.role, w.provider)
@@ -2142,7 +2616,13 @@ extension TeamWorkspace {
         } else if actual == target || emerging || (w.resolvedURL == nil && target == pane.serviceHome &&
           w.provider == "ChatGPT" && NativeWorkbench.provisionalChatGPTPage(pane.web.url, service: pane.serviceHome)) {
           self.recoveryProbe = nil
-          self.invokeWeb(step, w, inspect: true, checkDraft: true)
+          // Restored provider pages can defer mounting old messages until their
+          // window is presented. Only present the original URL on an explicit click.
+          if openSentConversation, a.state == "sent", let bound = w.resolvedURL, bound == actual?.absoluteString,
+             let member = a.memberSnapshot {
+            self.showMemberWindow(pane, member: member)
+          }
+          self.invokeWeb(step, w, inspect: true, checkDraft: true, continueOnReturn: resumeQueued)
         } else if !navigated {
           navigated = true
           self.navigateRoomPane(pane, to: target, current: current) { ok in
@@ -2169,10 +2649,20 @@ extension TeamWorkspace {
       }
       self.checkedSelection = observed
       self.recoveryState = state; self.recoveryChecked = Date().timeIntervalSince1970
+      // Returning from a member window can continue an untouched, queued
+      // assignment. Never infer permission for a possibly sent operation.
+      if resumeQueued, state == "webReady", let r = self.run, let c = r.conversation,
+         c.queue.first?.id == step, !c.stoppedByUser, c.queuedCopies(of: live.step).isEmpty,
+         !r.attempts.contains(where: { $0.assignment?.id == step }),
+         self.sameDispatchRoster(live.step, member: member, run: r) {
+        do { try self.continueRoomConnection(step: step, skipCopies: false); return }
+        catch { self.notice = (error as? TeamError)?.rawValue ?? "storage" }
+      }
       self.publish()
     }
     let started = Date()
-    let deadline = started.addingTimeInterval(18)
+    let deadline = started.addingTimeInterval(Self.memberLoadGrace)
+    if member.service != "Codex" { channel(member.role, member.service).scheduleTeamPage(for: Self.memberLoadGrace) }
     var navigationRequested = false
     func probe() {
       guard self.recoveryProbe == token, let current = self.recoveryTarget,
@@ -2208,21 +2698,35 @@ extension TeamWorkspace {
       DispatchQueue.main.asyncAfter(deadline: .now()+0.4) { probe() }
     }
     if member.service == "Codex", !codex.connected, !codex.connecting { codex.connectSelectedPane() }
-    DispatchQueue.main.asyncAfter(deadline: .now()+18) { [weak self] in
+    DispatchQueue.main.asyncAfter(deadline: .now() + (member.service == "Codex" ? 18 : Self.memberLoadGrace)) { [weak self] in
       if self?.recoveryProbe == token { finish(member.service == "Codex" ? "codexUnavailable" : "webUnavailable") }
     }
     probe()
   }
 
+  private func canResumeUnsent(_ step: TeamAssignment) -> Bool {
+    guard let r = run, ["otherRoomDraft","webUnavailable","webLoading","webComposer"].contains(r.reason),
+          r.pending == nil, r.retryableUnsentAssignment == nil, r.stopRequested != true,
+          let c = r.conversation, c.queue.first?.id == step.id, !c.stoppedByUser,
+          c.queuedCopies(of: step).isEmpty, recoveryProbe == nil else { return false }
+    return !r.attempts.contains { $0.assignment?.id == step.id }
+  }
+  func resumeUnsentHomeStep(_ id: String) throws {
+    guard let target = recoveryTarget, target.step.id == id, canResumeUnsent(target.step)
+    else { throw TeamError.wrongVersion }
+    try resumeRoom()
+  }
+
   func continuePastSavedDraft(step: String) throws {
     guard !releasingSavedDraft, let t = recoveryTarget, t.step.id == step,
       roomRecovery["state"] as? String == "otherRoomDraft", let marker = savedDraftMarker,
-      t.member.service == "ChatGPT", !legacyChannel(t.member.role,t.member.service),
-      let hash = otherRoomHomeDraftHash?(marker) else { throw TeamError.wrongVersion }
+      ["ChatGPT","Claude"].contains(t.member.service), !legacyChannel(t.member.role,t.member.service),
+      let hash = otherRoomHomeDraftHash?(marker, nil) else { throw TeamError.wrongVersion }
     let pane = channel(t.member.role,t.member.service)
     guard pane.web.url == pane.serviceHome,
       isRoomWebTarget(pane.web.url, member:t.member, home:pane.serviceHome) else { throw TeamError.wrongVersion }
     releasingSavedDraft = true
+    if t.member.service == "Claude" { showMemberWindow(pane, member: t.member) }
     pane.web.callAsyncJavaScript("return await window.twosProviderDOM?.savedHomeDraftMatches(id,hash,true)",
       arguments:["id":marker,"hash":hash], in:nil, in:NativeWorkbench.handoffWorld) { [weak self] result in
       guard let self else { return }
@@ -2231,11 +2735,17 @@ extension TeamWorkspace {
         self.channels[self.channelKey(t.member.role,t.member.service)] === pane else { return }
       guard case .success(let raw) = result, raw as? Bool == true else {
         self.savedDraftMarker = nil; self.recoveryStep = step; self.checkedMember = t.member
-        self.recoveryState = "webDraft"; self.publish(); return
+        self.recoveryState = "webDraft"
+        if case .success(let value) = result, let detail = value as? String,
+           ["previewUnavailable","previewCloseUnavailable","previewMismatch","draftChanged"].contains(detail) {
+          self.notice = detail
+        }
+        self.showRoom?(); self.publish(); return
       }
       // Ordinary dispatch rechecks the current room, recipient and composer. The original
       // room and its uncertain receipt are never modified or resubmitted by this action.
       self.savedDraftMarker = nil
+      self.showRoom?()
       do {
         if self.run?.conversation?.queuedCopies(of: current.step).isEmpty == false {
           try self.checkRoomConnection(step: step)
@@ -2289,7 +2799,24 @@ extension TeamWorkspace {
     try resumeRoom()
   }
 
-  var roomNotice:String {notice}
+  private func liveLocalObservation(_ a: TeamAttempt, _ submission: CodexSubmission?) -> CodexRunObservation? {
+    guard managed, codex.connected, !codex.uncertain, let record = submission,
+      record.state == "running", record.id == a.clientID, record.id == codex.activeSubmission,
+      record.sourceContentHash == a.inputHash, let thread = a.thread, record.thread == thread,
+      thread == codex.threadID, let turn = record.turn, turn == codex.turnID,
+      let observation = codex.telemetry.runs[thread + "/" + turn],
+      observation.thread == thread, observation.turn == turn, observation.state == "running",
+      !observation.terminal else { return nil }
+    return observation
+  }
+
+  var roomNotice: String {
+    guard notice.isEmpty, run?.state == "running", let a = run?.pending, let id = a.clientID,
+          let live = liveLocalObservation(a, codex.ledger.submissions.first { $0.id == id }) else { return notice }
+    if live.serviceInterrupted == true { return "localServiceInterrupted" }
+    if Date().timeIntervalSince1970 - live.lastActivity >= 600 { return "localUpdateDelayed" }
+    return notice
+  }
   var availableModels:[[String:Any]] {codex.modelCatalog}
   func setupRoom(_ r:TeamRun) throws {
     guard managed,storageOK,run==nil,r.conversation != nil else {throw TeamError.storage}
@@ -2320,7 +2847,10 @@ extension TeamWorkspace {
   }
   private func attachRoomReturn(to window: NSWindow?, member: String) {
     guard let window else { return }
-    let label = translate("Back") == "Back" ? "Back to chat · Check connection" : "返回群聊并检查连接"
+    let english = translate("Back") == "Back"
+    let local = run?.members.first(where: { $0.role == member })?.service == "Codex"
+    let label = local ? (english ? "Back to team chat" : "返回团队群聊")
+                      : (english ? "Back to chat · Check and continue" : "返回群聊，检查并继续")
     let button: NSButton
     if let existing = window.titlebarAccessoryViewControllers.compactMap({ $0.view as? NSButton })
       .first(where: { $0.action == #selector(returnFromMember(_:)) }) {
@@ -2339,11 +2869,36 @@ extension TeamWorkspace {
   @objc private func returnFromMember(_ sender: NSButton) {
     showRoom?()
     if let a = inspectableAttempt, a.role == sender.identifier?.rawValue {
-      try? checkRoomConnection(step: a.id)
+      try? checkRoomConnection(step: a.id, resumeQueued: true)
     } else if let t = recoveryTarget, t.member.role == sender.identifier?.rawValue {
-      try? checkRoomConnection(step: t.step.id)
+      try? checkRoomConnection(step: t.step.id, resumeQueued: true)
     }
   }
+  // Build the room's decision from the live request, never from historical telemetry.
+  var roomApprovalRequests: [[String: Any]] {
+    guard managed, let r = run, let a = r.pending, a.memberSnapshot?.service == "Codex",
+          r.state == "running", !codex.uncertain, codex.connected,
+          let client = a.clientID, codex.activeSubmission == client,
+          let thread = a.thread, thread == codex.threadID, let turn = codex.turnID else { return [] }
+    return codex.approvals.keys.sorted().compactMap { key in
+      guard let request = codex.approvals[key], let params = request["params"] as? [String: Any],
+            params["threadId"] as? String == thread, params["turnId"] as? String == turn else { return nil }
+      var payload = codex.approvalPayload(key, request)
+      payload["attempt"] = a.id
+      return payload
+    }
+  }
+
+  func decideRoomRequest(_ args: [String: Any]) throws {
+    guard let step = args["step"] as? String, let key = args["key"] as? String,
+          let decision = args["decision"] as? String,
+          let item = roomApprovalRequests.first(where: { $0["attempt"] as? String == step && $0["key"] as? String == key }),
+          item["answering"] as? Bool == false, item["method"] as? String != "item/tool/requestUserInput",
+          (item["decisions"] as? [String])?.contains(decision) == true else { throw TeamError.wrongVersion }
+    codex.answer(["key": key, "decision": decision])
+    publish()
+  }
+
   func openMember(_ id:String) {
     guard let m=run?.members.first(where:{$0.role==id}) else{return}
     if m.service=="Codex" {
@@ -2352,6 +2907,10 @@ extension TeamWorkspace {
       if codexWindow==nil {
         let w=NSWindow(contentRect:NSRect(x:0,y:0,width:800,height:620),styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
         w.isReleasedWhenClosed=false;w.contentView=codex.web;codexWindow=w
+      }
+      if !roomApprovalRequests.isEmpty {
+        for item in roomApprovalRequests { codex.emit("approval", item) }
+        codex.emit("focusApproval")
       }
       attachRoomReturn(to: codexWindow, member: id)
       codexWindow?.title="AI Team · Codex";codexWindow?.makeKeyAndOrderFront(nil)
@@ -2372,6 +2931,9 @@ extension TeamWorkspace {
     timer=t;RunLoop.main.add(t,forMode:.common)
   }
   func stopRoom() {
+    safariVisit = nil
+    safariState = ""
+    repairingDraft = nil
     guard var r=run else{return}
     reconnectingLocalAttempt = nil
     recoveryProbe = nil; recoveryState = ""; recoveryStep = ""; awaitingSelection = nil; notice = ""
@@ -2477,6 +3039,10 @@ extension TeamWorkspace {
   }
 
   func resumeRoom()throws {
+    if managed, let current = run, current.reason == "changedDirectory",
+       run?.conversation?.reconnectOutput(room: current.folder, at: directory) == true {
+      try persist()
+    }
     guard var r=run,let c=r.conversation else{throw TeamError.storage}
     recoveryState = ""; recoveryStep = ""; recoveryProbe = nil; recoveryChecked = 0
     notice = ""; awaitingSelection = nil
@@ -2497,7 +3063,13 @@ extension TeamWorkspace {
       observationDeadline=Date().addingTimeInterval(15);notice="reconciling"
     } else {
       guard !c.stoppedByUser else{throw TeamError.wrongVersion}
-      if let assignment = r.retryableUnsentAssignment {
+      if let a = r.unappliedLocalDelivery, let text = a.replyText,
+         let thread = a.thread, let turn = a.turn {
+        guard let folder = boundBuildFolder(a, thread: thread, turn: turn) else { throw TeamError.changedDirectory }
+        try r.receiveChat(a, text, buildFolder: folder)
+        run = r
+        try persist()
+      } else if let assignment = r.retryableUnsentAssignment {
         r.conversation?.queue.insert(assignment,at:0);run=r;try persist()
       } else if r.state=="blocked" && c.queue.isEmpty {
         throw TeamError.invalidReply
@@ -2542,7 +3114,11 @@ extension TeamWorkspace {
           let m=row["model"] as? String, !m.isEmpty,let i=r.members.firstIndex(where:{$0.role==member.role}) else{
           fail("codexUnavailable");return false
         }
-        r.members[i].model=m;run=r;try? persist();return false
+        r.members[i].model=m
+        if let grant = step.checkGrant, grant.member == member {
+          r.conversation?.queue[0].checkGrant = TeamCheckGrant(member: r.members[i], revision: grant.revision, review: grant.review)
+        }
+        run=r;try? persist();return false
       }
       do {
         let attachments=try imageAttachments(message:step.message)
@@ -2555,10 +3131,12 @@ extension TeamWorkspace {
       // an intent. Reading the visible picker is independent of having a login.
       let key = r.id + "/" + step.id
       if awaitingSelection?.member != key {
+        channel(member.role, member.service).scheduleTeamPage(for: Self.memberLoadGrace)
+        lastWebsiteWait = nil
         awaitingSelection = (key, Date()); notice = "checkingConnection"; publish()
       }
-      if let wait = awaitingSelection, Date().timeIntervalSince(wait.since) >= 18 {
-        recoveryProbe = nil; awaitingSelection = nil; fail("webUnavailable"); return false
+      if let wait = awaitingSelection, Date().timeIntervalSince(wait.since) >= Self.memberLoadGrace {
+        recoveryProbe = nil; awaitingSelection = nil; fail(lastWebsiteWait ?? "webUnavailable"); return false
       }
       if recoveryProbe != nil { return false }
       let token = UUID()
@@ -2569,6 +3147,7 @@ extension TeamWorkspace {
         guard let live = self.run, live.state == "running", live.pending == nil,
               live.conversation?.queue.first?.id == step.id,
               live.members.first(where: { $0.role == member.role }) == member else { return }
+        self.lastWebsiteWait = status == "webReady" ? nil : status
         if status == "webLoading" { return }
         if let wait = self.awaitingSelection, wait.member == key,
            self.waitingForWebsiteControls(status, since: wait.since) { return }
@@ -2647,6 +3226,154 @@ extension TeamWorkspace {
       r.selectNextChatStep()
     }
     startRoomTimer()
+  }
+
+  func cancelBrowserEvidence() {
+    guard safariVisit != nil else { return }
+    safariVisit = nil; safariState = ""; publish()
+  }
+
+  private func returnObservation(_ note: String, audience: TeamReviewAudience, review: String, zh: Bool) throws {
+    guard let delivery = run?.conversation?.publishedFiles, delivery.safariObservation == nil,
+          delivery.reviewAttempt == review, run?.reviewAudience == audience else { throw TeamError.wrongVersion }
+    try checkVisibleRevision(delivery)
+    try changeRoom { live in
+      guard var chat = live.conversation, let i = chat.revisions.indices.last,
+            chat.revisions[i].id == audience.revision, live.reviewAudience == audience else { throw TeamError.wrongVersion }
+      let input = TeamDraft(text: note)
+      let originalLanguage = chat.language
+      try chat.submit(input, members: live.members, language: zh ? "zh-CN" : "en",
+                      reviewAudience: audience, fromSafari: true)
+      chat.language = originalLanguage
+      chat.revisions[i].safariObservation = input.key
+      chat.issue = nil
+      live.conversation = chat
+      live.selectNextChatStep()
+    }
+    startRoomTimer()
+  }
+
+  // The operator chooses a tab and port; no URL from a model is ever visited.
+  // No server commands, network probes, keystrokes, screenshots or page text.
+  func requestSiteEvidence(revision: String, review: String, window: NSWindow, zh: Bool) throws {
+    guard managed, storageOK, safariVisit == nil, let r = run, let audience = r.reviewAudience,
+          audience.revision == revision, r.needsRunningSite,
+          let v = r.conversation?.publishedFiles, v.reviewAttempt == review,
+          v.safariObservation == nil, let folder = v.deliveryManifest?.folder,
+          folder == r.conversation?.output else { throw TeamError.wrongVersion }
+    try checkVisibleRevision(v)
+    guard AXIsProcessTrusted() else { safariState = "safariPermission"; publish(); return }
+    let alert = NSAlert()
+    alert.messageText = zh ? "仅观察 Safari 的本机网站" : "Observe one local site in Safari"
+    alert.informativeText = zh
+      ? "请在 Safari 打开这份成果，输入 http://127.0.0.1: 后的端口号。允许后，在该窗口按审核要求操作，完成后返回本群。TWOS 将自动把时间、页面结构变化和控件统计发给原协调人和审核者。不收集正文、地址、键盘输入或截图。限 10 分钟。"
+      : "Open this delivery in Safari and enter the port after http://127.0.0.1:. After allowing, complete the requested steps there. Returning to this chat submits the time, interface changes and control counts to the original coordinator and reviewer. No page text, addresses, keystrokes or screenshots. Ten-minute limit."
+    let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 250, height: 26))
+    field.placeholderString = zh ? "本机端口号" : "Local port number"
+    alert.accessoryView = field
+    alert.addButton(withTitle: zh ? "允许观察并在返回时提交" : "Observe and submit on return")
+    alert.addButton(withTitle: zh ? "取消" : "Cancel")
+    let token = UUID()
+    safariVisit = token
+    alert.beginSheetModal(for: window) { [weak self, weak window] response in
+      guard let self, self.safariVisit == token else { return }
+      guard response == .alertFirstButtonReturn else { self.cancelBrowserEvidence(); return }
+      let value = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard let port = UInt16(value), String(port) == value, port >= 1024,
+            let browser = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari")
+              .first(where: { TeamSafariTarget.isSystemBrowser($0.bundleURL) }),
+            self.run?.reviewAudience == audience, self.run?.members == r.members,
+            self.run?.conversation?.publishedFiles?.reviewAttempt == review,
+            browser.activate(options: [.activateIgnoringOtherApps]) else {
+        self.safariState = "safariUnreadable"; self.safariVisit = nil; self.publish(); return
+      }
+      self.safariState = "safariObserving"; self.publish()
+      let pid = browser.processIdentifier
+      DispatchQueue.global(qos: .userInitiated).async { [weak self, weak window] in
+        let result = TeamSiteReader.observe(pid: pid, port: port, zh: zh) {
+          DispatchQueue.main.sync {
+            guard let self, let window, self.safariVisit == token, self.storageOK,
+                  let live = self.run, live.reviewAudience == audience, live.id == r.id, live.members == r.members,
+                  live.conversation?.output == folder, live.conversation?.publishedFiles?.reviewAttempt == review,
+                  live.conversation?.publishedFiles?.safariObservation == nil,
+                  !browser.isTerminated else { return .cancel }
+            return window.isKeyWindow && NSApp.isActive ? .returned : .observe
+          }
+        }
+        DispatchQueue.main.async { [weak self, weak window] in
+          guard let self, self.safariVisit == token else { return }
+          self.safariVisit = nil; self.safariState = ""
+          defer { self.publish() }
+          guard let result, window?.isKeyWindow == true, self.run?.id == r.id, self.run?.members == r.members,
+                self.run?.conversation?.output == folder else { self.safariState = "safariUnreadable"; return }
+          do { try self.returnObservation(result, audience: audience, review: review, zh: zh) }
+          catch { self.safariState = (error as? TeamError)?.rawValue ?? "storage" }
+        }
+      }
+    }
+  }
+
+  // A Safari visit is a scoped, read-only workbench task, never a shell
+  // command from a review. No page contents, paths or window titles go out.
+  func collectSafariEvidence(revision: String, review: String, path: String, zh: Bool) throws {
+    guard managed, storageOK, safariVisit == nil, let r = run, let audience = r.reviewAudience,
+          audience.revision == revision, r.safariEvidencePage == path,
+          let c = r.conversation, let v = c.publishedFiles, v.reviewAttempt == review,
+          let folder = c.output, let owner = c.ownedFiles[path], let bytes = v.deliveryManifest?.files[path],
+          owner.hash == bytes.sha256, !path.isEmpty else { throw TeamError.wrongVersion }
+    try checkVisibleRevision(v)
+    let file = try TeamArtifacts.visible(path, owner: owner, in: folder)
+    guard AXIsProcessTrusted() else { safariState = "safariPermission"; publish(); return }
+    guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari"),
+          TeamSafariTarget.isSystemBrowser(app) else {
+      safariState = "safariUnavailable"; publish(); return
+    }
+    let token = UUID()
+    safariVisit = token
+    safariState = "safariObserving"
+    publish()
+    let options = NSWorkspace.OpenConfiguration()
+    options.activates = true
+    options.addsToRecentItems = false
+    NSWorkspace.shared.open([file], withApplicationAt: app, configuration: options) { [weak self] browser, error in
+      guard let self, self.safariVisit == token else { return }
+      guard error == nil, let browser, browser.bundleIdentifier == "com.apple.Safari",
+            TeamSafariTarget.isSystemBrowser(browser.bundleURL) else {
+        self.safariVisit = nil; self.safariState = "safariUnavailable"; self.publish(); return
+      }
+      let pid = browser.processIdentifier
+      DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        let result = TeamSafariReader.observe(pid: pid, file: file) {
+          DispatchQueue.main.sync {
+            guard let self, self.safariVisit == token, self.storageOK,
+                  let live = self.run, live.id == r.id, live.members == r.members,
+                  live.reviewAudience == audience, live.safariEvidencePage == path,
+                  live.conversation?.publishedFiles?.reviewAttempt == review,
+                  live.conversation?.output == folder,
+                  live.conversation?.ownedFiles[path] == owner,
+                  let actual = try? TeamArtifacts.verifiedContents(path, owner: owner, in: folder)
+            else { return false }
+            return NativeCodex.digest(actual) == owner.hash
+          }
+        }
+        DispatchQueue.main.async { [weak self] in
+          guard let self, self.safariVisit == token else { return }
+          self.safariVisit = nil
+          self.safariState = ""
+          defer { self.publish() }
+          guard self.storageOK, let current = self.run, current.id == r.id, current.members == r.members,
+                current.reviewAudience == audience, current.safariEvidencePage == path,
+                let delivery = current.conversation?.publishedFiles, delivery.reviewAttempt == review,
+                delivery.deliveryManifest?.folder == folder, current.conversation?.ownedFiles[path] == owner
+          else { return }
+          guard let result else { self.safariState = "safariUnreadable"; return }
+          do {
+            try self.returnObservation(result.summary(hash: owner.hash, zh: zh),
+                                       audience: audience, review: review, zh: zh)
+          } catch { self.safariState = (error as? TeamError)?.rawValue ?? "storage" }
+        }
+      }
+    }
   }
 
   func checkVisibleRevision(_ v:TeamFileRevision)throws {
@@ -2786,5 +3513,270 @@ extension TeamWorkspace {
       if list[i].state != native.state {list[i].state=native.state;changed=true}
     }
     if changed {c.supplements=list;r.conversation=c;run=r;try? persist();publish()}
+  }
+}
+
+
+private enum TeamSafariTarget {
+  // Launch Services can return the application symlink while the live process
+  // points into a mounted system Cryptex. Require the same system bundle.
+  static func isSystemBrowser(_ location: URL?) -> Bool {
+    guard let location, location.isFileURL else { return false }
+    let system = URL(fileURLWithPath: "/Applications/Safari.app", isDirectory: true)
+    return location.resolvingSymlinksInPath().standardizedFileURL.path ==
+      system.resolvingSymlinksInPath().standardizedFileURL.path
+  }
+
+  // Safari may expose the URL only on its web area. An absent AXDocument
+  // is not positive evidence. A conflicting document or an AX failure vetoes
+  // the observation. Both readers still require the single bound web area.
+  static func permitsDocument(_ window: AXUIElement, matches: (CFTypeRef?) -> Bool) -> Bool {
+    var document: CFTypeRef?
+    switch AXUIElementCopyAttributeValue(window, "AXDocument" as CFString, &document) {
+    case .noValue, .attributeUnsupported: return true
+    case .success: return matches(document)
+    default: return false
+    }
+  }
+  static func belongsToWindow(_ area: AXUIElement, _ window: AXUIElement) -> Bool {
+    var owner: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(area, "AXWindow" as CFString, &owner) == .success,
+          let owner, CFGetTypeID(owner) == AXUIElementGetTypeID() else { return false }
+    return CFEqual(owner, window)
+  }
+}
+
+// Measure only the focused tab of the deliberately selected loopback site.
+// Count structure, never the names of files, media, labels or user input.
+private enum TeamSiteReader {
+  enum Status { case observe, returned, cancel }
+  private struct View: Equatable {
+    var headings = 0, buttons = 0, media = 0, forms = 0, dialogs = 0, sliders = 0
+  }
+  static func observe(pid: pid_t, port: UInt16, zh: Bool, status: () -> Status) -> String? {
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 0.25)
+    func value(_ n: AXUIElement,_ key: String) -> CFTypeRef? {
+      var item: CFTypeRef?
+      return AXUIElementCopyAttributeValue(n, key as CFString, &item) == .success ? item : nil
+    }
+    func allowed(_ data: CFTypeRef?) -> Bool {
+      guard let url = (data as? URL) ?? (data as? String).flatMap(URL.init(string:)) else { return false }
+      return url.scheme == "http" && url.host == "127.0.0.1" && url.port == Int(port) &&
+        url.user == nil && url.password == nil && url.query == nil && (url.path.isEmpty || url.path == "/")
+    }
+    var boundWindow: AXUIElement?, boundTab: AXUIElement?
+    func focusedWindow() -> AXUIElement? {
+      guard value(app, "AXFrontmost") as? Bool == true, let raw = value(app, "AXFocusedWindow"),
+            CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+      let window = raw as! AXUIElement
+      guard TeamSafariTarget.permitsDocument(window, matches: allowed),
+            boundWindow.map({ CFEqual($0,window) }) ?? true else { return nil }
+      return window
+    }
+    let began = ProcessInfo.processInfo.systemUptime
+    func sample() -> View? {
+      guard let window = focusedWindow() else { return nil }
+      var stack = [(window,false)], area: AXUIElement?, items = 0, view = View()
+      let deadline = ProcessInfo.processInfo.systemUptime + 2
+      while let (node,inside) = stack.popLast() {
+        items += 1
+        guard items <= 6000, ProcessInfo.processInfo.systemUptime < deadline else { return nil }
+        if items.isMultiple(of: 64), focusedWindow().map({CFEqual(window,$0)}) != true { return nil }
+        guard let role = value(node,"AXRole") as? String else { continue }
+        if role == "AXWebArea" {
+          if inside { continue }
+          guard area == nil, allowed(value(node,"AXURL")), TeamSafariTarget.belongsToWindow(node,window),
+                value(node,"AXBusy") as? Bool != true,
+                boundTab.map({CFEqual(node,$0)}) ?? true else { return nil }
+          area = node
+        } else if inside {
+          switch role {
+          case "AXHeading": view.headings += 1
+          case "AXButton","AXCheckBox","AXRadioButton": view.buttons += 1
+          case "AXImage","AXVideo": view.media += 1
+          case "AXTextField","AXDateTimeArea","AXTextArea": view.forms += 1
+          case "AXSlider": view.sliders += 1
+          case "AXGroup":
+            if value(node,"AXSubrole") as? String == "AXApplicationDialog" { view.dialogs += 1 }
+          default: break
+          }
+        } else if ["AXToolbar","AXTabGroup","AXSheet","AXMenu","AXDrawer"].contains(role) { continue }
+        if let children = value(node,"AXChildren") as? [AXUIElement] {
+          guard children.count + stack.count <= 6000 else { return nil }
+          stack.append(contentsOf: children.map { ($0,inside || role == "AXWebArea") })
+        }
+      }
+      guard let area, allowed(value(area,"AXURL")), focusedWindow().map({CFEqual($0,window)}) == true,
+            view != View() else { return nil }
+      boundWindow = window; boundTab = area
+      return view
+    }
+    var prior: View?, observations = 0, changes = 0, dialogs = 0, media = 0, sliders = 0, forms = 0
+    var last = began
+    while ProcessInfo.processInfo.systemUptime - began < 600 {
+      Thread.sleep(forTimeInterval: 0.55)
+      let now = ProcessInfo.processInfo.systemUptime
+      switch status() {
+      case .cancel: return nil
+      case .returned:
+        if observations == 0 && now - began < 3 { continue }
+        guard observations >= 2, changes > 0, now - last <= 12 else { return nil }
+        let date = ISO8601DateFormatter().string(from: Date())
+        if zh {
+          return "TWOS 于 \(date) 观察了操作者指定的 Safari 本机回环站点。在同一窗口和页面采样 \(observations) 次，观察到 \(changes) 次控件数量变化。单次最多见到 \(media) 个图像或视频元素、\(dialogs) 个弹窗、\(forms) 个编辑字段和 \(sliders) 个滑块。仅记录可见结构，未核实服务端对应版本、媒体内容、播放、保存或具体操作是否成功。请逐项复核。"
+        }
+        return "At \(date) TWOS observed the operator-selected loopback site in the same Safari window and tab. \(observations) samples showed \(changes) changes in control counts. Peak counts were \(media) image or video elements, \(dialogs) dialogs, \(forms) editable fields and \(sliders) sliders. Structure only. Server revision, media contents, playback, persistence and successful actions were not established. Review each requirement separately."
+      case .observe:
+        if let current = autoreleasepool(invoking: sample) {
+          observations += 1
+          if let prior, prior != current { changes += 1 }
+          dialogs = max(dialogs,current.dialogs); media = max(media,current.media)
+          sliders = max(sliders,current.sliders); forms = max(forms,current.forms)
+          prior = current; last = now
+        } else if now - last > (observations == 0 ? 15 : 60) { return nil }
+      }
+    }
+    return nil
+  }
+}
+
+private struct TeamSafariReader: Equatable {
+  var text = 0, headings = 0, tables = 0, links = 0, images = 0, buttons = 0
+  var internalTargets = 0, activated = 0, fragmentObserved = 0
+  func summary(hash: String, zh: Bool) -> String {
+    let counts = zh
+      ? "文本节点 \(text)，标题 \(headings)，表格 \(tables)，链接 \(links)，图像 \(images)，按钮 \(buttons)"
+      : "\(text) text nodes, \(headings) headings, \(tables) tables, \(links) links, \(images) images, \(buttons) buttons"
+    let when = ISO8601DateFormatter().string(from: Date())
+    if zh {
+      let navigation = "找到 \(internalTargets) 个不同的页内目标，实际点击 \(activated) 个，观察到 \(fragmentObserved) 次对应的地址片段变化。"
+      return "TWOS 于 \(when) 在 Apple Safari 前台窗口两次读到同一份本地 HTML 的页面结构（SHA-256 \(hash)）。\(counts)。\(navigation)未核实所有链接、视觉排版、表格滚动、媒体导入、播放或后端。请对照原要求复核。"
+    }
+    let navigation = "Of \(internalTargets) distinct same-page targets, TWOS activated \(activated) links and observed \(fragmentObserved) corresponding URL fragment changes."
+    return "At \(when), TWOS observed the local HTML (SHA-256 \(hash)) twice in the foreground Apple Safari window. Its accessibility tree contained \(counts). \(navigation) This does not establish all links, visual layout, table scrolling, media import, playback or backend behavior. Review against the original criteria."
+  }
+
+  static func observe(pid: pid_t, file: URL, canVisit: () -> Bool) -> Self? {
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 0.4)
+    func value(_ node: AXUIElement, _ key: String) -> CFTypeRef? {
+      var item: CFTypeRef?
+      return AXUIElementCopyAttributeValue(node, key as CFString, &item) == .success ? item : nil
+    }
+    func pageURL(_ item: CFTypeRef?) -> URL? {
+      let address = (item as? URL) ?? (item as? String).flatMap(URL.init(string:))
+      guard let url = address, url.isFileURL, url.host?.isEmpty != false, url.query == nil,
+            url.standardizedFileURL.path == file.standardizedFileURL.path else { return nil }
+      return url
+    }
+    func sameDocument(_ window: AXUIElement) -> Bool {
+      TeamSafariTarget.permitsDocument(window) { pageURL($0) != nil }
+    }
+    typealias Link = (window: AXUIElement, area: AXUIElement, node: AXUIElement, target: URL)
+    var navigation: [Link] = []
+    var targets = Set<URL>()
+    func focused() -> AXUIElement? {
+      guard value(app,"AXFrontmost") as? Bool == true, let win = value(app,"AXFocusedWindow"),
+            CFGetTypeID(win) == AXUIElementGetTypeID() else { return nil }
+      let element = win as! AXUIElement
+      guard sameDocument(element) else { return nil }
+      return element
+    }
+    let deadline = ProcessInfo.processInfo.systemUptime + 16
+    var boundWindow: AXUIElement?, boundArea: AXUIElement?
+    func snapshot() -> Self? {
+      guard let win = focused() else { return nil }
+      navigation.removeAll()
+      targets.removeAll()
+      var area: AXUIElement?
+      var stack = [(win,false)], seen = 0, areas = 0
+      var result = Self()
+      while let (node, inside) = stack.popLast() {
+        seen += 1
+        guard seen <= 8000, ProcessInfo.processInfo.systemUptime < deadline else { return nil }
+        if seen.isMultiple(of: 64), focused().map({ CFEqual($0,win) }) != true { return nil }
+        guard let role = value(node,"AXRole") as? String else { continue }
+        if role == "AXWebArea" {
+          if inside { continue }
+          guard area == nil, pageURL(value(node,"AXURL")) != nil,
+                TeamSafariTarget.belongsToWindow(node,win),
+                value(node,"AXBusy") as? Bool != true else { return nil }
+          area = node
+          areas += 1
+        }
+        if inside {
+          switch role {
+          case "AXStaticText": result.text += 1
+          case "AXHeading": result.headings += 1
+          case "AXTable": result.tables += 1
+          case "AXLink":
+            result.links += 1
+            if let area, let target = pageURL(value(node,"AXURL")),
+               let fragment = target.fragment,
+               fragment.range(of: #"^[a-zA-Z0-9_.:-]{1,128}$"#, options: .regularExpression) != nil {
+              if targets.insert(target).inserted {
+                result.internalTargets += 1
+                if navigation.count < 32 { navigation.append((win, area, node, target)) }
+              }
+            }
+          case "AXImage": result.images += 1
+          case "AXButton": result.buttons += 1
+          default: break
+          }
+        } else if ["AXToolbar","AXTabGroup","AXMenu","AXDrawer"].contains(role) { continue }
+        if let children = value(node,"AXChildren") as? [AXUIElement] {
+          guard children.count + stack.count < 8000 else { return nil }
+          // Traverse in reading order so chapter links precede footnotes
+          // when there are more than 32 distinct internal targets.
+          stack.append(contentsOf: children.reversed().map { ($0,inside || role == "AXWebArea") })
+        }
+      }
+      guard areas == 1, let area, result.text > 0, let current = focused(), CFEqual(win,current),
+            pageURL(value(area,"AXURL")) != nil, TeamSafariTarget.belongsToWindow(area,win),
+            boundWindow.map({CFEqual($0,win)}) ?? true,
+            boundArea.map({CFEqual($0,area)}) ?? true else { return nil }
+      boundWindow = win; boundArea = area
+      return result
+    }
+    var previous: Self?
+    while ProcessInfo.processInfo.systemUptime < deadline {
+      Thread.sleep(forTimeInterval: 0.45)
+      let sample = autoreleasepool { snapshot() }
+      if var sample, sample == previous {
+        // Fixed, bounded list from this document. No external links,
+        // attachment links, downloads, forms or subsequent pages.
+        let navigationDeadline = ProcessInfo.processInfo.systemUptime + 48
+        for item in navigation {
+          if ProcessInfo.processInfo.systemUptime >= navigationDeadline { break }
+          guard canVisit(),
+                let front = value(app,"AXFocusedWindow"), CFEqual(front, item.window),
+                value(app,"AXFrontmost") as? Bool == true,
+                sameDocument(item.window), TeamSafariTarget.belongsToWindow(item.area,item.window),
+                let before = pageURL(value(item.area,"AXURL")),
+                pageURL(value(item.node,"AXURL")) == item.target,
+                value(item.node,"AXRole") as? String == "AXLink"
+          else { return nil }
+          if before.fragment == item.target.fragment { continue }
+          guard AXUIElementPerformAction(item.node,kAXPressAction as CFString) == .success else { break }
+          sample.activated += 1
+          for _ in 0..<12 {
+            Thread.sleep(forTimeInterval: 0.125)
+            guard value(app,"AXFrontmost") as? Bool == true,
+                  let front = value(app,"AXFocusedWindow"), CFEqual(front,item.window),
+                  sameDocument(item.window), TeamSafariTarget.belongsToWindow(item.area,item.window),
+                  let observed = pageURL(value(item.area,"AXURL")) else { return nil }
+            if observed.fragment == item.target.fragment { sample.fragmentObserved += 1; break }
+          }
+          if sample.activated != sample.fragmentObserved { break }
+        }
+        guard canVisit(), let window = focused(), let boundWindow, CFEqual(window,boundWindow),
+              let boundArea, TeamSafariTarget.belongsToWindow(boundArea,window),
+              pageURL(value(boundArea,"AXURL")) != nil else { return nil }
+        return sample
+      }
+      previous = sample
+    }
+    return nil
   }
 }

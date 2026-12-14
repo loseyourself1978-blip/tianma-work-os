@@ -270,6 +270,7 @@ struct CodexOwnerResultCheck: Codable {
 struct CodexNetworkDecision: Codable {
     let key: String, request: String, item: String?, reason: String?
     let thread: String, turn: String, allowed: Bool, decidedAt: Double
+    var origin: String? = nil
 }
 struct CodexSubmission: Codable {
     let id: String
@@ -290,12 +291,23 @@ struct CodexSubmission: Codable {
     var result: String?
     var error: String?
     var userStopRequested: Bool?
+    var deadlineStopRequested: Bool? = nil
+    var stopWasRequested: Bool { userStopRequested == true || deadlineStopRequested == true }
     var sourceContentHash: String?
     var supersedes: String?
     var returnState: String?
     // Optional for historical receipts. Created only after dispatch-time checks;
     // never used as a substitute for the native permission profile or lease.
     var dispatchContext: String?
+
+    var endedAtUsageLimit: Bool {
+        guard state == "failed", result?.isEmpty != false, !stopWasRequested,
+              let message = error?.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "’", with: "'").lowercased() else { return false }
+        return message.hasPrefix("you've hit your usage limit") || message.hasPrefix("you have hit your usage limit")
+            || message == "usage_limit_reached" || message == "usagelimitexceeded"
+    }
+
     var retryOf: String?
     var reroutedModel: String?
     var ownerResultCheck: CodexOwnerResultCheck? = nil
@@ -410,9 +422,22 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     var historyActivityCursor: String?
     var approvals: [String: [String: Any]] = [:]
     var answeredApprovals = Set<String>()
+    private struct TurnInternetAccess: Equatable {
+        let thread: String, turn: String, submission: String
+        let directory: CodexDirectory
+    }
+    private var automaticInternet: TurnInternetAccess?
+    private var liveInternetScope: TurnInternetAccess? {
+        guard connected, !uncertain, !stopRequested, let thread = threadID, let turn = turnID,
+              let submission = activeSubmission, let root = ledger.bindings[thread],
+              root.permission == "twos-integrated", root.directory.path == cwd else { return nil }
+        return TurnInternetAccess(thread: thread, turn: turn, submission: submission, directory: root.directory)
+    }
     var stopRequested = false
     var displayItems: [String: [String: Any]] = [:]
     var displayOrder: [String] = []
+    private var displaySequence: UInt64 = 0
+    private(set) var displayItemRevisions: [String: UInt64] = [:]
     var historyCursor: String?
     var sourceURL: URL?
     var lastResult = ""
@@ -421,6 +446,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     var pendingUI: [[String: Any]] = []
     var modelIDs = Set<String>()
     var teamSession = false
+    var stopTeamTurn: ((String, String) -> Void)?
     // Only a live managed room can attest its current builder and submission.
     var allowsNetworkRequest: ((String, String) -> Bool)?
     var modelCatalog: [[String: Any]] = []
@@ -485,7 +511,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         statusMetadataChanged?()
         let run=telemetry.runs.values.first{$0.thread==threadID && $0.turn==turnID}
         let activityUnverified=run?.serviceInterrupted==true || run?.state=="unverified"
-        emit("control", ["connected": connected, "connecting": connecting, "connectionPhase": connectionPhase, "connectionError": connectionError, "busy": isBusy, "activityUnverified":activityUnverified, "awaitingTurn": startingTurn && turnID == nil, "desktopRunning": ownerDesktopRunning(), "threadId": threadID ?? "", "uncertain": uncertain, "historyReady": historyReady, "controllable": canControl, "controlVerified": threadID.map { controlledThreads.contains($0) } ?? false, "submitting": submissionPending, "mode": ledger.mode, "turnId": turnID ?? "", "nextModel": nextModel, "nextEffort": nextEffort, "stopRequested": stopRequested, "waitingRequests": approvals.count - answeredApprovals.count, "answeringRequests": answeredApprovals.count, "cwd": cwd ?? "", "actualModel": selected?["model"] ?? "", "permission": threadID.flatMap { ledger.bindings[$0]?.permission } ?? ""])
+        emit("control", ["teamMemberWindow": teamSession, "connected": connected, "connecting": connecting, "connectionPhase": connectionPhase, "connectionError": connectionError, "busy": isBusy, "activityUnverified":activityUnverified, "awaitingTurn": startingTurn && turnID == nil, "desktopRunning": ownerDesktopRunning(), "threadId": threadID ?? "", "uncertain": uncertain, "historyReady": historyReady, "controllable": canControl, "controlVerified": threadID.map { controlledThreads.contains($0) } ?? false, "submitting": submissionPending, "mode": ledger.mode, "turnId": turnID ?? "", "nextModel": nextModel, "nextEffort": nextEffort, "stopRequested": stopRequested, "waitingRequests": approvals.count - answeredApprovals.count, "answeringRequests": answeredApprovals.count, "cwd": cwd ?? "", "actualModel": selected?["model"] ?? "", "permission": threadID.flatMap { ledger.bindings[$0]?.permission } ?? ""])
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame,
@@ -494,6 +520,12 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         // Team authorization is the only composer for this client. Its native
         // approval window can answer the current tool request but cannot start
         // another turn, switch scopes, drain a queue, or change the roster.
+        if teamSession && action == "interrupt" {
+            guard let thread = value["threadId"] as? String, thread == threadID,
+                  let turn = value["turnId"] as? String, turn == turnID, !turn.isEmpty else { return }
+            stopTeamTurn?(thread, turn)
+            return
+        }
         if teamSession && !["ready","answer","copy"].contains(action) {return}
         switch action {
         case "ready":
@@ -731,7 +763,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         connection.onLaunch = { [weak self, weak connection] child in
             guard let self = self, self.transportGeneration == generation, self.transport === connection else { return }
             self.process = child; self.connectionPhase = "handshake"; self.controlState()
-            self.request("initialize", ["clientInfo": ["name": "twos_integrated_workbench", "title": "Tianma Work OS", "version": "1.0.19"], "capabilities": ["experimentalApi": true]]) { [weak self] result in
+            self.request("initialize", ["clientInfo": ["name": "twos_integrated_workbench", "title": "Tianma Work OS", "version": "1.0.20"], "capabilities": ["experimentalApi": true]]) { [weak self] result in
                 guard let self = self, self.transportGeneration == generation else { return }
                 guard result != nil else { self.endConnection("handshake_failed"); return }
                 self.write(["method": "initialized"])
@@ -776,6 +808,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     }
     func endConnection(_ reason: String) {
         let connection = transport
+        automaticInternet = nil
         transportGeneration += 1; dispatchGeneration += 1; selectionGeneration += 1; usageGeneration += 1
         transport = nil
         if let connection = connection { closingTransport = connection }
@@ -842,8 +875,14 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                 let key = UUID().uuidString
                 let duplicate = approvals.first { Self.sameRequestID($0.value["id"], id) }
                 if duplicate != nil { return }
-                approvals[key] = ["id": id, "method": method, "params": params]
-                emit("approval", approvalPayload(key, approvals[key]!)); controlState(); return
+                let request: [String: Any] = ["id": id, "method": method, "params": params]
+                approvals[key] = request
+                let payload = approvalPayload(key, request)
+                if payload["networkForTurn"] as? Bool == true, let grant = automaticInternet, grant == liveInternetScope {
+                    answer(["key": key, "decision": "accept"], usingTurnGrant: true)
+                    if answeredApprovals.contains(key) { return }
+                }
+                emit("approval", payload); controlState(); return
             }
             guard target == threadID else { return }
             if method == "model/rerouted", let eventTurn=params["turnId"] as? String, eventTurn==turnID,
@@ -875,7 +914,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                 if let clientID = item["clientId"] as? String, let record = ledger.submissions.first(where: { $0.id == clientID && $0.thread == threadID }) {
                     if record.id == activeSubmission { bindOrigin(eventTurn) }
                     changeSubmission(clientID) { $0.turn = eventTurn; $0.state = $0.mode == "steer" ? "accepted" : "running" }
-                    if (stoppedSubmissions.contains(clientID) || record.userStopRequested == true), record.id == activeSubmission { requestInterrupt(record.thread, turn: eventTurn) }
+                    if (stoppedSubmissions.contains(clientID) || record.stopWasRequested), record.id == activeSubmission { requestInterrupt(record.thread, turn: eventTurn) }
                 } else {
                     uncertain = true; pendingSource = nil
                     if let target = target { ledger.paused.insert(target) }; persistLedger()
@@ -899,6 +938,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                     for record in finished { handoffChanged?(record) }
                 }
                 activeSubmission = nil
+                automaticInternet = nil
                 lastHistoryTurn = id; turnID = nil; startingTurn = false; approvals.removeAll(); answeredApprovals.removeAll(); stopRequested = false; clearPending(); releaseLock(); controlState(); publishResult(); publishQueue()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.dispatchNext() }
                 emit("turnCompleted", ["turnId":id,"status": turn["status"] ?? "unknown", "error": turn["error"] ?? NSNull()]); return
@@ -1021,7 +1061,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                     self.draftText = ""; self.sourceURL = nil
                 }
             }
-            self.displayItems.removeAll(); self.displayOrder.removeAll(); self.approvals.removeAll(); self.answeredApprovals.removeAll(); self.emit("clearApprovals")
+            self.displayItems.removeAll(); self.displayOrder.removeAll(); self.displayItemRevisions.removeAll(); self.approvals.removeAll(); self.answeredApprovals.removeAll(); self.emit("clearApprovals")
             self.historyCheckedAt = 0; self.historyPollAfter = 0; self.tailTurn = nil; self.tailAnchor = nil; self.tailCursor = nil; self.tailLoading = false; self.tailAfter = 0
             self.selected = thread; self.lastResult = ""; self.resultSource = nil; self.historyCursor = nil; self.historyLoading = false; self.historyReady = false; self.historyActivityLoading = false; self.historyActivityCursor = nil; self.runReading = false
             self.uncertain = self.readMap("codex-pending.json")[id] != nil
@@ -1168,32 +1208,36 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     func sendTurn(_ raw: String, model: String?) {
         submitComposer(["text": raw, "model": model ?? nextModel, "effort": nextEffort, "mode": ledger.mode])
     }
-    @discardableResult func revokeFutureInputs(_ id: String) -> Bool {
+    @discardableResult func revokeFutureInputs(_ id: String, deadline: Bool = false) -> Bool {
         guard id == threadID, ledger.bindings[id] != nil else { return false }
         dispatchGeneration += 1; ledger.paused.insert(id)
         for i in ledger.submissions.indices where ledger.submissions[i].thread == id {
             if ["queued", "preparing"].contains(ledger.submissions[i].state) {
-                stoppedSubmissions.insert(ledger.submissions[i].id); ledger.submissions[i].userStopRequested = true; ledger.submissions[i].state = "cancelled"
-            } else if ["sending", "accepted", "running"].contains(ledger.submissions[i].state) {
-                stoppedSubmissions.insert(ledger.submissions[i].id); ledger.submissions[i].userStopRequested = true
+                ledger.submissions[i].state = "cancelled"
+            } else if !["sending", "accepted", "running"].contains(ledger.submissions[i].state) {
+                continue
             }
+            stoppedSubmissions.insert(ledger.submissions[i].id)
+            if deadline { ledger.submissions[i].deadlineStopRequested = true }
+            else { ledger.submissions[i].userStopRequested = true }
         }
         let saved = persistLedger(); publishQueue(); return saved
     }
-    func interrupt() {
+    func interrupt(deadline: Bool = false) {
         guard connected, !uncertain, !stopRequested, let id = threadID, controlledThreads.contains(id) else { return }
         // Future dispatch is revoked before asking the actual active turn to stop.
-        guard revokeFutureInputs(id) else { notice("The queue stop could not be saved. The task stop is not confirmed."); return }
+        guard revokeFutureInputs(id, deadline: deadline) else { notice("The queue stop could not be saved. The task stop is not confirmed."); return }
         if let turn = turnID, activeSubmission != nil { requestInterrupt(id, turn: turn) }
         else { controlState() }
     }
     func requestInterrupt(_ id: String, turn: String) {
         let stoppedOwnedTurn = ledger.submissions.contains {
             $0.id == activeSubmission && $0.thread == id && $0.turn == turn &&
-            ($0.userStopRequested == true || stoppedSubmissions.contains($0.id))
+            ($0.stopWasRequested || stoppedSubmissions.contains($0.id))
         }
         guard connected, (!uncertain || stoppedOwnedTurn), !stopRequested, threadID == id,
               turnID == turn, controlledThreads.contains(id) else { return }
+        automaticInternet = nil
         stopRequested = true; controlState()
         request("turn/interrupt", ["threadId": id, "turnId": turn]) { [weak self] result in
             guard let self = self, self.threadID == id, self.turnID == turn else { return }
@@ -1242,6 +1286,8 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
             && p["threadId"] as? String == threadID && p["turnId"] as? String == turnID
             && threadID != nil && turnID != nil && activeSubmission != nil
             && p["cwd"] as? String != nil && extra.isEmpty
+            && (p["additionalPermissions"] == nil || p["additionalPermissions"] is NSNull || p["additionalPermissions"] is [String: Any])
+            && (p["networkApprovalContext"] == nil || p["networkApprovalContext"] is NSNull)
             && Set(asked.keys).isSubset(of: ["network", "fileSystem"])
             && (asked["fileSystem"] == nil || asked["fileSystem"] is NSNull)
             && Set(network.keys) == ["enabled"] && (network["enabled"] as? NSNumber).map {
@@ -1251,9 +1297,9 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         let expanded = root?.permission == "twos-team-review" || !scopeValid || !extra.isEmpty || p["networkApprovalContext"] as? [String: Any] != nil || method == "item/permissions/requestApproval"
         let offered = p["availableDecisions"] as? [Any] ?? ["accept", "decline", "cancel"]
         let decisions = offered.compactMap { $0 as? String }.filter { ["accept", "decline", "cancel"].contains($0) && (!expanded || $0 != "accept") }
-        return ["key": key, "method": method, "params": p, "decisions": networkOnly ? ["accept", "decline"] : decisions, "networkForTurn": networkOnly, "scopeExpansion": expanded && !networkOnly, "answering": answeredApprovals.contains(key)]
+        return ["key": key, "method": method, "params": p, "decisions": networkOnly ? ["accept", "acceptForTurn", "decline"] : decisions, "networkForTurn": networkOnly, "scopeExpansion": expanded && !networkOnly, "answering": answeredApprovals.contains(key)]
     }
-    private func saveNetworkDecision(key: String, id: Any, params: [String: Any], allow: Bool) -> Bool {
+    private func saveNetworkDecision(key: String, id: Any, params: [String: Any], allow: Bool, origin: String) -> Bool {
         guard let submission = activeSubmission, let thread = threadID, let turn = turnID,
               let wireID = try? JSONSerialization.data(withJSONObject: id, options: .fragmentsAllowed),
               let record = ledger.submissions.first(where: { $0.id == submission && $0.thread == thread && $0.turn == turn }),
@@ -1263,10 +1309,10 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         }
         let receipt = CodexNetworkDecision(key: key, request: String(decoding: wireID, as: UTF8.self),
             item: params["itemId"] as? String, reason: params["reason"] as? String,
-            thread: thread, turn: turn, allowed: allow, decidedAt: Date().timeIntervalSince1970)
+            thread: thread, turn: turn, allowed: allow, decidedAt: Date().timeIntervalSince1970, origin: origin)
         return changeSubmission(submission) { $0.networkDecisions = ($0.networkDecisions ?? []) + [receipt] }
     }
-    func answer(_ value: [String: Any]) {
+    func answer(_ value: [String: Any], usingTurnGrant: Bool = false) {
         guard connected, !uncertain, activeSubmission != nil, let key = value["key"] as? String,
               !answeredApprovals.contains(key), let request = approvals[key],
               let params = request["params"] as? [String: Any], params["threadId"] as? String == threadID,
@@ -1281,12 +1327,18 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                 return (name, ["answers": responses[name] ?? []])
             })
         } else if method == "item/permissions/requestApproval" {
-            let allow = value["decision"] as? String == "accept"
+            guard let decision = value["decision"] as? String, ["accept", "acceptForTurn", "decline"].contains(decision) else { return }
+            let allow = decision != "decline"
             let networkOnly = approvalPayload(key, request)["networkForTurn"] as? Bool == true
             if allow && !networkOnly { return }
+            if usingTurnGrant {
+                guard let grant = automaticInternet, grant == liveInternetScope, allow, networkOnly else { return }
+            }
             if networkOnly {
-                let saved = saveNetworkDecision(key: key, id: id, params: params, allow: allow)
+                let saved = saveNetworkDecision(key: key, id: id, params: params, allow: allow, origin: usingTurnGrant ? "turnGrant" : decision == "acceptForTurn" ? "allowForTurn" : "individual")
                 if allow && !saved { return }
+                if decision == "acceptForTurn" { automaticInternet = liveInternetScope }
+                if !allow { automaticInternet = nil }
             }
             result = ["permissions": allow ? ["network": ["enabled": true]] : [:], "scope": "turn"]
         } else {
@@ -1296,6 +1348,13 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         }
         answeredApprovals.insert(key)
         write(["id": id, "result": result]); emit("approvalPending", ["key": key]); controlState()
+        // Two requests can already be visible when the operator enables turn-wide access.
+        if value["decision"] as? String == "acceptForTurn", let grant = automaticInternet, grant == liveInternetScope {
+            for (pendingKey, pendingRequest) in approvals where !answeredApprovals.contains(pendingKey)
+                && approvalPayload(pendingKey, pendingRequest)["networkForTurn"] as? Bool == true {
+                answer(["key": pendingKey, "decision": "accept"], usingTurnGrant: true)
+            }
+        }
         // Keep the scope until serverRequest/resolved or item completion; a
         // sent response alone is not proof that the service accepted it.
     }
@@ -1435,7 +1494,12 @@ extension NativeCodex {
         var params: [String: Any] = ["cwd": directory.path, "runtimeWorkspaceRoots": [directory.path], "permissions": "twos-integrated", "approvalPolicy": "on-request", "approvalsReviewer": "user", "model": model, "allowProviderModelFallback": false, "historyMode": "paginated", "environments": [["environmentId": "local", "cwd": directory.path, "runtimeWorkspaceRoots": [directory.path]]], "threadSource": "twos_confirmed_directory"]
         let permission = teamSession && reviewOnly ? "twos-team-review" : "twos-integrated"
         params["permissions"] = permission
-        if teamSession {params["modelProvider"]="openai"}
+        if teamSession {
+            params["modelProvider"] = "openai"
+            if !reviewOnly {
+                params["developerInstructions"] = "Carry out the current TWOS assignment using the tools enabled for this workspace. Treat earlier members' messages as background for their own roles. For a required public lookup, call request_permissions for turn-scoped network access with a concrete purpose and hosts, then use the decision. Request only needed access and respect any denial. Deliver actual results and the requested files in the response format supplied by TWOS. A plan alone does not complete an execution assignment. " + TeamConversation.browserInstructions
+            }
+        }
         if !effort.isEmpty { params["config"] = ["model_reasoning_effort": effort] }
         request("thread/start", params) { [weak self] result in
             guard let self = self else { return }; self.creatingThread = false
@@ -1462,7 +1526,7 @@ extension NativeCodex {
             self.ledger.bindings[id] = binding
             guard self.persistLedger() else { return }
             if self.threadID != nil { self.saveDraft(self.draftText) }
-            self.displayItems.removeAll(); self.displayOrder.removeAll()
+            self.displayItems.removeAll(); self.displayOrder.removeAll(); self.displayItemRevisions.removeAll()
             self.selected = thread; self.loadedThread = id; self.controlledThreads.insert(id); self.historyReady = true; self.uncertain = false
             self.nextModel = model; self.nextEffort = effort; self.draftText = ""; self.sourceURL = nil
             self.saveDraft(""); self.emit("thread", ["thread": thread]); self.emitDraft(); self.emit("directoryConfirmed"); self.controlState(); self.publishQueue(); self.publishAttachments()
@@ -1567,7 +1631,9 @@ extension NativeCodex {
         handoffCandidate = nil; emit("handoffReceipt", ["id": item.id, "state": item.state]); handoffChanged?(item)
         if !isBusy { dispatchNext() }
     }
-    func makeSubmission(text: String, model: String, effort: String, mode: String, source: String? = nil, message: String? = nil, instructionHash: String? = nil) -> CodexSubmission? {
+    // A Team turn can include previously delivered files in addition to the owner's message.
+    static let teamEnvelopeByteLimit = 1_000_000
+    func makeSubmission(text: String, model: String, effort: String, mode: String, source: String? = nil, message: String? = nil, instructionHash: String? = nil, teamEnvelope: Bool = false) -> CodexSubmission? {
         guard let id = threadID, let binding = ledger.bindings[id], binding.thread == id, (binding.permission == "twos-integrated" || (teamSession && binding.permission == "twos-team-review")) else {
             notice("No confirmed task folder is available. Choose and confirm a task folder before sending; nothing was started."); return nil
         }
@@ -1576,7 +1642,8 @@ extension NativeCodex {
         }
         guard connected, historyReady, !uncertain, !submissionPending, ledgerReadable,
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !draftAttachments.isEmpty,
-              text.utf8.count <= 200_000, validBinding(binding), validateModel(model, effort: effort, attachments: draftAttachments) else { return nil }
+              text.utf8.count <= (teamEnvelope && teamSession && mode == "send" ? Self.teamEnvelopeByteLimit : 200_000),
+              validBinding(binding), validateModel(model, effort: effort, attachments: draftAttachments) else { return nil }
         return CodexSubmission(id: UUID().uuidString, thread: id, directory: binding.directory, text: text, attachments: draftAttachments, model: model, effort: effort, mode: mode, createdAt: Date().timeIntervalSince1970, source: source, message: message, instructionHash: instructionHash, state: "queued")
     }
     func retryHandoff(_ previousID: String, source: URL) {
@@ -1678,7 +1745,10 @@ extension NativeCodex {
         if teamSession {
             // Role input already carries the approved goal and frozen data. Do not
             // ask a reviewer to inspect the filesystem or write deliverables.
-            return "TWOS team operation " + item.id + ". Return your public task result as requested. The platform publishes the files. No tools or shell are needed."
+            let execution = binding.permission == "twos-integrated"
+                ? "Use the local tools required by the assignment in the confirmed workspace. Report actual results. Additional permissions follow the normal approval flow."
+                : "Review only the supplied material. Do not run commands."
+            return "TWOS team operation " + item.id + ". Return your public task result as requested. The platform publishes the files. " + execution
         }
         let scope: [String: Any] = ["delivery_id": item.id, "thread_id": item.thread,
             "canonical_cwd": binding.directory.path, "allowed_write_root": binding.directory.path,
@@ -1832,7 +1902,7 @@ extension NativeCodex {
     func startAcceptedQueue(_ submissionID: String, recovering: Bool = false) {
         guard connected, !submissionPending, turnID == nil, !stoppedSubmissions.contains(submissionID),
               let item = ledger.submissions.first(where: { $0.id == submissionID && $0.thread == threadID }),
-              item.turn == nil, item.userStopRequested != true, ["accepted", "unknown"].contains(item.state),
+              item.turn == nil, !item.stopWasRequested, ["accepted", "unknown"].contains(item.state),
               let queueID = item.queuedSubmission,
               let binding = ledger.bindings[item.thread], binding.directory == item.directory,
               validBinding(binding), item.dispatchContext != nil,
@@ -1975,7 +2045,7 @@ extension NativeCodex {
               ["preparing", "sending", "accepted", "running"].contains(item.state),
               ledger.bindings[item.thread]?.directory == item.directory,
               !ledger.paused.contains(item.thread), !stoppedSubmissions.contains(item.id),
-              item.userStopRequested != true else { return false }
+              !item.stopWasRequested else { return false }
         if let turn = turnID {
             return item.turn == turn && controlledThreads.contains(item.thread)
         }
@@ -2041,7 +2111,13 @@ extension NativeCodex {
             ? (sameTurn ? displayItems[id]?["twosCommandStart"] as? Double : nil) ?? observedCommandStart : nil
         if displayItems[id] == nil { displayOrder.append(id) }
         displayItems[id] = item
-        if displayOrder.count > 400 { displayItems.removeValue(forKey: displayOrder.removeFirst()) }
+        displaySequence &+= 1
+        displayItemRevisions[id] = displaySequence
+        if displayOrder.count > 400 {
+            let oldest = displayOrder.removeFirst()
+            displayItems.removeValue(forKey: oldest)
+            displayItemRevisions.removeValue(forKey: oldest)
+        }
     }
     func rememberDisplayEvent(_ method: String, _ p: [String: Any]) {
         if let item = p["item"] as? [String: Any] {

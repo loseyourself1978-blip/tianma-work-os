@@ -3,6 +3,7 @@
  const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const post=(action,extra={})=>window.webkit.messageHandlers.twosCodex.postMessage({action,...extra});
  let controllable=false, controlVerified=false, submitting=false, catalog=[], folderToken='', handoffHash='', composing=false, compositionEndedAt=-Infinity, desiredModel='', desiredEffort='';
+ let teamMemberWindow=false;
  let connecting=false,connectionPhase='disconnected',connectionError='';
  let historyActivity={};
  let retryNotice=false,resultReceipt={};
@@ -78,10 +79,12 @@
   $('confirm-result').hidden=checked;
   $('result-confirmation-note').textContent=checked?t('Your check is recorded for this result. The executor report is preserved.','已记录你对本次结果的确认，执行器原回报保留。'):t('Optional, after you have checked the result. Does not start another run.','检查结果后可选确认，不会开始新的执行。');
   const available=id=>catalog.some(x=>x.model===$(id).value&&!x.hidden);
-  $('send').disabled=!connected||!selected||!historyReady||!controllable||uncertain||submitting||(awaitingTurn&&$('mode').value==='steer')||!available('model')||(!$('draft').value.trim()&&!$('attachments').children.length);
+  $('send').disabled=teamMemberWindow||!connected||!selected||!historyReady||!controllable||uncertain||submitting||(awaitingTurn&&$('mode').value==='steer')||!available('model')||(!$('draft').value.trim()&&!$('attachments').children.length);
   document.querySelectorAll('[data-chat-id]').forEach(b=>b.disabled=busy||submitting||connecting);updateHistorySync();$('model').disabled=false;$('refresh').disabled=busy||submitting||connecting;$('reconnect').hidden=!uncertain;$('stop').hidden=!busy||uncertain||awaitingTurn;$('stop').disabled=stopRequested;$('stop').textContent=stopRequested?t('Stopping…','正在停止…'):t('Stop','停止');$('return').hidden=!resultAvailable;
   $('draft').disabled=false;$('workspace').hidden=!selected;$('files').hidden=!selected||!controllable;$('session-details').hidden=!selected;$('new-task').disabled=!connected||connecting;
-  $('next-turn').hidden=!busy;$('next-turn').textContent=t('Model and reasoning changes apply to the next turn. Steer keeps this turn’s settings.','模型和推理档位变更在下一轮生效；Steer 保持当前轮设置。');
+  for(const id of ['draft','attach','send','model','effort','mode'])$(id).hidden=teamMemberWindow;
+  if(teamMemberWindow)$('keyboard-help').textContent=t('Return to the group and @mention this member to add to the current task.','返回群聊并 @ 这位成员，即可补充当前任务。');
+  $('next-turn').hidden=!busy||teamMemberWindow;$('next-turn').textContent=t('Model and reasoning changes apply to the next turn. Steer keeps this turn’s settings.','模型和推理档位变更在下一轮生效；Steer 保持当前轮设置。');
   $('status').textContent=stopRequested?t('Stop requested · waiting for the actual turn to end','已请求停止 · 等待当前轮实际结束'):waitingRequests?t('Waiting for your decision','等待你的决定'):answeringRequests?t('Response sent · waiting for service confirmation','回答已发送 · 等待服务确认'):uncertain?t('Delivery needs verification · input retained','送达状态待核验 · 输入已保留'):activityUnverified?t('Service connection interrupted · task state needs verification; no automatic restart','服务连接中断 · 任务状态待核验，不会自动重启'):awaitingTurn?t('Input accepted · waiting for the actual turn to start','输入已接收 · 等待实际轮次开始'):busy?t('Codex is working · you can keep typing','Codex 正在执行 · 可以继续输入'):selected&&!controllable?t('History only · control is not shared with the official App. Create an independent task to work here.','仅查看历史 · 未取得官方 App 会话控制权。可新建独立任务在此执行。'):outcomeLabel()?outcomeLabel():selected?(controlVerified?t('Folder-bound task · execution controlled by this connection','目录已绑定 · 本连接控制执行'):t('Folder confirmed · control will be verified before sending','目录已确认 · 发送前核验执行控制权')):'';
   $('task-busy').hidden=!busy;$('task-busy').textContent=t('You can prepare this folder now. Confirm after the current task finishes; it will not be interrupted.','可以先准备目录，当前任务完成后再确认；不会中断当前执行。');
   $('confirm-folder').disabled=!folderToken||busy||!connected||connecting||!available('task-model');
@@ -328,15 +331,16 @@
    const reason=document.createElement('p');reason.textContent=params.reason||t('Codex requests your decision.','Codex 请求你的决定。');box.append(reason);
    if(p.scopeExpansion){const boundary=document.createElement('p');boundary.textContent=t('This request expands the task permissions. This workbench keeps the confirmed folder and network boundary.','此请求扩大任务权限；工作台保持已确认目录和网络边界。');box.append(boundary);}
    const command=document.createElement('pre');command.textContent=params.command||params.grantRoot||JSON.stringify(params.permissions||params.networkApprovalContext||{},null,2);box.append(command);
-   if(p.networkForTurn){const details=document.createElement('p');details.textContent=t('Allow this builder internet access until this turn ends. Files stay limited to its task workspace.','允许这位执行者在本轮结束前访问互联网。文件权限仍限于任务工作目录。');box.append(details);}
-   const decisions=p.method==='item/permissions/requestApproval'?(p.networkForTurn?['accept','decline']:['decline']):(p.decisions||['accept','decline','cancel']);
-   for(const decision of decisions){const button=document.createElement('button');button.textContent=({accept:p.networkForTurn?t('Allow internet for this turn','仅本轮允许联网'):t('Approve once','允许本次'),decline:t('Reject','拒绝'),cancel:t('Reject and stop','拒绝并停止')})[decision];button.onclick=()=>post('answer',{key:p.key,decision,accept:decision==='accept'});box.append(button);}
+   if(p.networkForTurn){const details=document.createElement('p');details.textContent=t('Turn-wide access automatically answers further internet-only requests for any host until this member turn ends. Command and file permissions are separate.','本执行轮可自动同意访问任意网站的后续纯联网请求。命令和文件权限另行决定。');box.append(details);}
+   const decisions=p.method==='item/permissions/requestApproval'?(p.networkForTurn?(p.decisions||['accept','decline']):['decline']):(p.decisions||['accept','decline','cancel']);
+   for(const decision of decisions){const button=document.createElement('button');button.textContent=({acceptForTurn:t('Allow internet without asking again this turn','本执行轮联网不再询问'),accept:p.networkForTurn?t('Allow internet for this turn','仅本轮允许联网'):t('Approve once','允许本次'),decline:t('Reject','拒绝'),cancel:t('Reject and stop','拒绝并停止')})[decision];button.onclick=()=>post('answer',{key:p.key,decision,accept:decision==='accept'});box.append(button);}
   }
   box.append(scope);const waiting=document.createElement('p');waiting.className='approval-wait';waiting.hidden=!p.answering;waiting.textContent=t('Response sent · waiting for service confirmation','回答已发送 · 等待服务确认');box.append(waiting);
   if(p.answering)box.querySelectorAll('button,input,textarea').forEach(x=>x.disabled=true);
   $('approvals').append(box);
  }
  window.twosReceive=({kind,payload:p})=>{
+  if(kind==='focusApproval'){const card=$('approvals').querySelector('.approval');card?.scrollIntoView({block:'start'});card?.querySelector('button:not(:disabled),textarea,input')?.focus({preventScroll:true});return;}
   if(kind==='telemetry'){window.twosTelemetry.receive(p);return;}
   if(kind==='attachmentParsing'){$('attachment-parsing').hidden=!p.parsing;$('attachment-parsing').textContent=t('Reading locally, not sent: ','正在本机读取，尚未发送：')+p.name;return;}
   if(kind==='locale'){
@@ -356,7 +360,7 @@
    for(const button of document.querySelectorAll('[data-file]'))button.textContent=({view:t('View file','查看文件'),save:t('Save as…','另存为…'),reveal:t('Show in Finder','在 Finder 显示'),browser:t('Open webpage','打开网页')})[button.dataset.operation];
   }
   else if(kind==='directoryCleared'){folderToken='';$('folder-path').textContent='';$('folder-scope').textContent='';updateControls();}
-  else if(kind==='control'){window.twosTelemetry?.selectThread(p.threadId||'');connected=p.connected;connecting=!!p.connecting;connectionPhase=p.connectionPhase||(connected?'connected':'disconnected');connectionError=p.connectionError||'';busy=p.busy;activityUnverified=!!p.activityUnverified;awaitingTurn=!!p.awaitingTurn;stopRequested=!!p.stopRequested;waitingRequests=p.waitingRequests||0;answeringRequests=p.answeringRequests||0;actualCwd=p.cwd||actualCwd;actualModel=p.actualModel||actualModel;activeTurn=p.turnId||'';sessionFacts(p);uncertain=!!p.uncertain;historyReady=!!p.historyReady;desktop=p.desktopRunning;selected=p.threadId||'';controllable=!!p.controllable;controlVerified=!!p.controlVerified;submitting=!!p.submitting;if(p.mode)$('mode').value=p.mode;if(p.nextModel){desiredModel=p.nextModel;desiredEffort=p.nextEffort||'';if(catalog.length){fillModels('model',desiredModel);fillEfforts('effort',desiredModel,desiredEffort);}}updateControls();}
+  else if(kind==='control'){teamMemberWindow=!!p.teamMemberWindow;window.twosTelemetry?.selectThread(p.threadId||'');connected=p.connected;connecting=!!p.connecting;connectionPhase=p.connectionPhase||(connected?'connected':'disconnected');connectionError=p.connectionError||'';busy=p.busy;activityUnverified=!!p.activityUnverified;awaitingTurn=!!p.awaitingTurn;stopRequested=!!p.stopRequested;waitingRequests=p.waitingRequests||0;answeringRequests=p.answeringRequests||0;actualCwd=p.cwd||actualCwd;actualModel=p.actualModel||actualModel;activeTurn=p.turnId||'';sessionFacts(p);uncertain=!!p.uncertain;historyReady=!!p.historyReady;desktop=p.desktopRunning;selected=p.threadId||'';controllable=!!p.controllable;controlVerified=!!p.controlVerified;submitting=!!p.submitting;if(p.mode)$('mode').value=p.mode;if(p.nextModel){desiredModel=p.nextModel;desiredEffort=p.nextEffort||'';if(catalog.length){fillModels('model',desiredModel);fillEfforts('effort',desiredModel,desiredEffort);}}updateControls();}
   else if(kind==='newTask'){folderToken='';$('folder-path').textContent='';$('folder-scope').textContent='';$('task-panel').hidden=false;$('task-panel').scrollIntoView({block:'nearest'});updateControls();}
   else if(kind==='directory'){folderToken=p.token;$('folder-path').textContent=p.path;$('folder-scope').textContent=p.scope;$('task-panel').hidden=false;updateControls();}
   else if(kind==='directoryConfirmed'){folderToken='';$('task-panel').hidden=true;$('notice').hidden=true;}
@@ -459,7 +463,7 @@
  $('retry-connection').onclick=()=>post('connect');$('cancel-connection').onclick=()=>post('cancelConnection');$('reconnect').onclick=()=>post('reconnect');$('more-threads').onclick=()=>post('moreThreads');$('refresh').onclick=()=>post('refresh');$('more-projects').onclick=()=>post('moreProjects');$('conversation-search').oninput=renderNavigation;
  $('navigation-toggle').onclick=()=>{const open=$('navigation-toggle').getAttribute('aria-expanded')!=='true';$('navigation-toggle').setAttribute('aria-expanded',String(open));document.body.classList.toggle('navigation-collapsed',!open);};
  $('history-activity-load').onclick=()=>post('historyActivity',{threadId:selected,older:false});$('history-activity-more').onclick=()=>post('historyActivity',{threadId:selected,older:true});
- $('workspace').onclick=()=>post('workspace');$('more').onclick=()=>post('more');$('return').onclick=()=>post('return');$('stop').onclick=()=>post('interrupt');
+ $('workspace').onclick=()=>post('workspace');$('more').onclick=()=>post('more');$('return').onclick=()=>post('return');$('stop').onclick=()=>post('interrupt',{threadId:selected,turnId:activeTurn});
  $('draft').addEventListener('input',()=>{resizeDraft();updateControls();clearTimeout(draftTimer);draftTimer=setTimeout(()=>post('draft',{threadId:selected,text:$('draft').value}),180);});
  $('draft').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!composing&&e.keyCode!==229&&performance.now()-compositionEndedAt>50){e.preventDefault();if(!$('send').disabled)$('composer').requestSubmit();}});
  $('composer').onsubmit=e=>{e.preventDefault();if($('send').disabled)return;clearTimeout(draftTimer);post('draft',{threadId:selected,text:$('draft').value});post('send',{threadId:selected,text:$('draft').value,...inputSettings(),mode:$('mode').value});};

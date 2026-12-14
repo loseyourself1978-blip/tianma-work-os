@@ -351,9 +351,19 @@
   return choices.find(v=>pattern.test(v))||(allowMode?choices.find(v=>!/[\r\n]/.test(v)):'')||'';
  }
  // Positive, public UI evidence only. A guest may also have a composer.
+ // Classify only the blocking account sheet. Never collect field values,
+ // reasons, payment instruments, prices or account data from a billing UI.
+ function accountNotice(){
+  if(selectedProvider()!=='ChatGPT')return false;
+  return [...document.querySelectorAll('[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]')]
+   .filter(d=>visible(d)&&!d.closest(history+',article,[data-twos-native-card]'))
+   .some(d=>[...d.querySelectorAll('h1,h2,h3,[role=heading]')].some(h=>
+     visible(h)&&/(?:\bplan failed to renew\b|renewal (?:payment )?(?:failed|declined)|(?:订阅|套餐|方案)?.{0,10}续[费订]失败|无法续[费订])/i.test(h.textContent||'')));
+ }
  function teamConnection(beforeDispatch=false){
   const controls=s=>[...document.querySelectorAll(s)].filter(e=>visible(e)&&!e.closest(history+',article,[data-twos-native-card]'));
   if(!selectedProvider())return {state:'webUnavailable'};
+  if(accountNotice())return {state:'webAccountNotice'};
   if(document.querySelector('#challenge-running,#challenge-stage,iframe[src*="challenges.cloudflare.com"]')||controls('h1,h2').some(e=>/security verification|verify you are human|安全验证|验证您是真人/i.test(e.textContent)))return {state:'webVerification'};
   if(controls('a,button,[role=button]').some(e=>e.matches('[data-testid="login-button"]')||/^(log in|sign in|登录|登入)$/i.test((e.getAttribute('aria-label')||e.textContent).trim()))||controls('input[autocomplete="current-password"]').length)return {state:'webLogin'};
   const field=composerSelection().element;
@@ -367,6 +377,17 @@
     const marker=/^\[TWOS handoff ([A-Fa-f0-9-]{36})\] /.exec(draft);
     return marker?{state:'webDraft',handoff:marker[1]}:{state:'webDraft'};
    }
+   // Claude can restore a home-page attachment before restoring its cover text.
+   // Report that held draft before dispatch can add a second room's file.
+   if(selectedProvider()==='Claude'&&location.pathname==='/new'&&!location.search&&!location.hash){
+    const labels=controls('button,[role=button]').filter(e=>!e.closest('nav,aside,[role=menu],[role=dialog]'))
+     .map(e=>(e.getAttribute('aria-label')||e.title||'').trim())
+     .filter(name=>/^(?:Remove(?: attachment| file)?|移除(?:附件)?)\s+/i.test(name));
+    if(labels.length){
+     const own=labels.length===1&&/ TWOS-instruction-([A-Fa-f0-9-]{36})\.txt$/.exec(labels[0]);
+     return own?{state:'webDraft',handoff:own[1]}:{state:'webDraft'};
+    }
+   }
   }
   const model=teamModel(true);
   if(model)return {state:'webReady',model};
@@ -377,8 +398,73 @@
   if((!pickers.length||effortOnly)&&profile.length)return {state:'webDefault'};
   return {state:'webSelection'};
  }
- // Release only the identical, recoverable plain-text TWOS wire on this new-chat page.
+ // Claude persists its new-chat draft across member windows. Match the saved
+ // cover and the bytes shown in the file preview before releasing this copy.
+ async function savedClaudeFileDraft(id,hash,release){
+  const page=()=>selectedProvider()==='Claude' && location.pathname==='/new' && !location.search && !location.hash;
+  const field=composerSelection().element;
+  if(!page()||!field)return false;
+  const read=()=>field instanceof HTMLTextAreaElement?field.value:field.innerText||'';
+  const name='TWOS-instruction-'+id+'.txt',prefix='[TWOS handoff '+id+'] Read '+name+' in full and follow its instructions. SHA-256 ';
+  const initial=read(),fileHash=initial.slice(prefix.length);
+  const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');
+  if(initial!=='' && (!initial.startsWith(prefix)||!/^[a-f0-9]{64}$/.test(fileHash)||await digest(initial)!==hash))return false;
+  const same=()=>page()&&composerSelection().element===field&&read()===initial;
+  const label=e=>(e.getAttribute('aria-label')||e.getAttribute('title')||e.innerText||'').trim();
+  const buttons=()=>all('button,[role=button]').filter(e=>!e.closest('aside,nav,[role=dialog],[data-twos-native-card]'));
+  const controls=()=>{
+   if(!same())return null;
+   const allButtons=buttons(),remove=allButtons.filter(b=>/^(?:Remove(?: attachment| file)?|移除(?:附件)?)\s+/i.test(label(b)));
+   const cards=allButtons.filter(b=>label(b).split(/[,，\n]/)[0].trim()===name);
+   if(remove.length!==1||cards.length!==1||label(remove[0]).replace(/^(?:Remove(?: attachment| file)?|移除(?:附件)?)\s+/i,'')!==name)return null;
+   return {preview:cards[0],remove:remove[0]};
+  };
+  const original=controls();if(!original)return false;
+  if(!release)return true;
+  // Claude renders the file preview in a portal outside the composer and may
+  // nest its named dialog inside a dialog shell. Resolve the visible overlay
+  // itself, including when the page behind it becomes inert.
+  const dialogs=()=>[...document.querySelectorAll('[role=dialog],dialog[open],.cds-dialog-regions')].filter(visible);
+  const preview=()=>{
+   const ds=dialogs(),named=ds.filter(d=>[...d.querySelectorAll('h1,h2,h3,[role=heading]')].some(h=>h.textContent.trim()===name));
+   const inner=named.filter(d=>!named.some(other=>other!==d&&d.contains(other)));
+   return inner.length===1&&ds.every(d=>d.contains(inner[0])||inner[0].contains(d))?inner[0]:null;
+  };
+  if(dialogs().length)return false;
+  const wait=async f=>{for(let i=0;i<40;i++){const v=f();if(v)return v;await new Promise(r=>setTimeout(r,100));}return null;};
+  original.preview.click();
+  const dialog=await wait(preview);
+  if(!dialog)return 'previewUnavailable';
+  const content=await wait(()=>[...dialog.querySelectorAll('pre,code,.whitespace-pre-wrap,[role=document]')].some(e=>e.textContent.length>0));
+  let matches=false;
+  if(content)for(const node of dialog.querySelectorAll('pre,code,.whitespace-pre-wrap,[role=document]')){
+   for(const s of new Set([node.textContent,node.innerText])){
+    if(!s||s.length>12000000)continue;
+    const actual=await digest(s);
+    // For an attachment-only draft the saved native cover commits to the file hash.
+    if(initial ? actual===fileHash : await digest(prefix+actual)===hash){matches=true;break;}
+   }
+   if(matches)break;
+  }
+  const close=[...dialog.querySelectorAll('button,[role=button]')].filter(b=>visible(b)&&
+   [b.getAttribute('aria-label'),b.getAttribute('title'),b.textContent,...[...b.querySelectorAll('svg title')].map(t=>t.textContent)]
+    .some(t=>/^(?:close(?: preview)?|关闭(?:预览)?)$/i.test((t||'').trim())));
+  if(close.length!==1)return 'previewCloseUnavailable';
+  close[0].click();
+  if(!await wait(()=>!dialogs().length))return 'previewCloseUnavailable';
+  if(!matches)return 'previewMismatch';
+  const current=controls();
+  if(!current||current.remove!==original.remove||current.preview!==original.preview)return 'draftChanged';
+  current.remove.click();
+  if(!await wait(()=>same()&&!buttons().includes(current.remove)&&!buttons().includes(current.preview)))return false;
+  if(initial==='')return same();
+  field.focus();if(!same())return false;
+  if(field instanceof HTMLTextAreaElement)field.select();
+  else{const range=document.createRange();range.selectNodeContents(field);const s=getSelection();s.removeAllRanges();s.addRange(range);}
+  return document.execCommand('delete',false)&&!read().trim();
+ }
  async function savedHomeDraftMatches(id,hash,release=false){
+  if(selectedProvider()==='Claude')return savedClaudeFileDraft(id,hash,release);
   const onHome=()=>selectedProvider()==='ChatGPT' && location.pathname==='/' && !location.search && !location.hash &&
    teamConnection(true).handoff===id;
   if(!onHome())return false;
@@ -403,7 +489,7 @@
   else{const r=document.createRange();r.selectNodeContents(field);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);}
   return document.execCommand('delete',false) && !read().trim();
  }
- window.twosProviderDOM={savedHomeDraftMatches,conversationScope,conversationURL,discussionUserBodies,teamModel,teamConnection,activityIdentity,observe,latest,resolvedLatest,seedSnapshot,selectedOrLatest,replies,text,navigationSafety,composerSelection,replyState,identity,previousRenderedIdentity,isStop,deepSeekControl,interrupted,speaker,headings,stoppedAfter};
+ window.twosProviderDOM={accountNotice,savedHomeDraftMatches,conversationScope,conversationURL,discussionUserBodies,teamModel,teamConnection,activityIdentity,observe,latest,resolvedLatest,seedSnapshot,selectedOrLatest,replies,text,navigationSafety,composerSelection,replyState,identity,previousRenderedIdentity,isStop,deepSeekControl,interrupted,speaker,headings,stoppedAfter};
  // Only a genuine user activation of a recognized native Stop control signals
  // the host. Isolated-world handler + native frame/origin checks stay in force.
  if(!window.twosNativeStopListener){

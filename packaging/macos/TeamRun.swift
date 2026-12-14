@@ -70,11 +70,13 @@ struct TeamActivity: Codable, Equatable {
   // assertions, while exit diagnostics and summaries are often at the end.
   static func commandReceipt(command: String, exitCode: Int?, output: String, directory: String) -> String {
     func excerpt(_ text: String, limit: Int) -> String {
-      let value = text.replacingOccurrences(of: directory, with: ".")
+      var value = text.replacingOccurrences(of: directory, with: ".")
         .replacingOccurrences(of: FileManager.default.homeDirectoryForCurrentUser.path + "/", with: "~/")
-      guard value.count > limit else { return value }
+      value.makeContiguousUTF8()
+      let count = value.count
+      guard count > limit else { return value }
       let half = limit / 2
-      return String(value.prefix(half)) + "\n[… " + String(value.count - 2 * half) + " characters omitted …]\n" + String(value.suffix(half))
+      return String(value.prefix(half)) + "\n[… " + String(count - 2 * half) + " characters omitted …]\n" + String(value.suffix(half))
     }
     var parts = [excerpt(command, limit: 1200)]
     if let exitCode { parts.append("exit " + String(exitCode)) }
@@ -90,6 +92,9 @@ struct TeamAttempt: Codable {
   var assignment: TeamAssignment?, memberSnapshot: TeamMember?
   var observedWebSelection: String?, transportState: String?
   var reviewChecksVersion: Int?
+  // Receipt metadata only. Never a permission for a later dispatch, command or network request.
+  var localCheckDispatched: Bool?
+  var deliveryIncomplete: Bool?
   var approvalSince: Double?, approvalWait: Double?, approvalEnded: Double?
   var originalIncompleteReply: String?
   var originalIncompleteTurn: String?
@@ -100,9 +105,13 @@ struct TeamAttempt: Codable {
   // Compare the UTF-8 digest in WebKit before releasing a copy in another room.
   func hasSavedHomeInstruction(in room: String) -> Bool {
     guard let w = web, let member = memberSnapshot else { return false }
-    return member.role == role && member.service == "ChatGPT" && w.provider == member.service &&
-      w.sharedBrowserProfile == true && w.teamWireVersion == 1 && (w.files ?? []).isEmpty &&
-      w.instructionFile == nil && w.targetURL == TeamMember.homes[member.service] &&
+    let plain = member.service == "ChatGPT" && w.teamWireVersion == 1 && w.instructionFile == nil
+    let attachment = member.service == "Claude" && w.instructionFile != nil &&
+      ((w.hasRetainedDraft && w.resolvedURL == nil) ||
+       (state == "completed" && w.state == "sent" && w.resolvedURL != nil && thread == w.resolvedURL))
+    return member.role == role && w.provider == member.service && (plain || attachment) &&
+      w.sharedBrowserProfile == true && (w.files ?? []).isEmpty &&
+      w.targetURL == TeamMember.homes[member.service] &&
       (w.resolvedURL == nil || (state == "completed" && w.state == "sent" && thread == w.resolvedURL)) &&
       w.source == "team:" + room && w.binding == room && w.message == id &&
       UUID(uuidString: w.id) != nil && w.hash == inputHash
@@ -110,21 +119,31 @@ struct TeamAttempt: Codable {
 
   func savedHomeDraft(in room: String) -> String? {
     guard hasSavedHomeInstruction(in: room), let w = web,
-      NativeCodex.digest(Data(w.text.utf8)) == inputHash,
-      let data = try? JSONSerialization.data(withJSONObject: ["instruction": w.text], options: [.withoutEscapingSlashes]),
+      NativeCodex.digest(Data(w.text.utf8)) == inputHash else { return nil }
+    if let file = w.instructionFile {
+      return "[TWOS handoff " + w.id + "] Read " + file.name + " in full and follow its instructions. SHA-256 " + w.hash
+    }
+    guard let data = try? JSONSerialization.data(withJSONObject: ["instruction": w.text], options: [.withoutEscapingSlashes]),
       let json = String(data: data, encoding: .utf8) else { return nil }
     return "[TWOS handoff " + w.id + "] " + json
   }
 
-  func observationExpired(at now: Double, lastBuildActivity: Double? = nil) -> Bool {
+  func observationExpired(at now: Double, lastBuildActivity: Double? = nil,
+                          observedActiveSeconds: Double? = nil) -> Bool {
     // File-producing group turns can take longer than a short web exchange.
     // Extend only a bound, running Codex build. Startup and unknown deliveries
     // retain their original deadline. Group turns always have a finite limit.
     if ["build", "verify"].contains(assignment?.kind ?? ""), memberSnapshot?.service == "Codex",
        thread != nil, clientID != nil, transportState == "running" {
       let elapsed = now - started - max(0, approvalWait ?? 0)
+      // Keep the outer deadline even across an outage. A live provider retry,
+      // sleep or a long host sampling gap is not time spent making the files.
+      if elapsed >= 5400 { return true }
       if elapsed < 1800 { return false }
-      guard elapsed < 5400, let activity = [lastBuildActivity, approvalEnded].compactMap({ $0 }).max(),
+      if let active = observedActiveSeconds, active.isFinite, active >= 0, active < 1800 {
+        return false
+      }
+      guard let activity = [lastBuildActivity, approvalEnded].compactMap({ $0 }).max(),
             activity >= started, activity <= now else { return true }
       return now - activity >= 600
     }
@@ -282,7 +301,8 @@ struct TeamRun: Codable {
     return a
   }
   mutating func receive(
-    id: String, text: String, actual: String?, source: String?, thread: String, turn: String
+    id: String, text: String, actual: String?, source: String?, thread: String, turn: String,
+    buildFolder: CodexDirectory? = nil
   ) throws {
     guard let a = pending, a.id == id, next == a.role, !thread.isEmpty, !turn.isEmpty,
       text.utf8.count <= 180000
@@ -296,7 +316,7 @@ struct TeamRun: Codable {
     attempts[i].finished = Date().timeIntervalSince1970
     attempts[i].replyText = text
     attempts[i].resultHash = NativeCodex.digest(Data(text.utf8))
-    if conversation != nil {try receiveChat(attempts[i],text);return}
+    if conversation != nil {try receiveChat(attempts[i],text,buildFolder:buildFolder);return}
     switch a.role {
     case "Planner":
       let p = try a.web == nil ? TeamFiles.decode(TeamPlan.self, text) : TeamFiles.decodeWebContent(TeamPlan.self, text)
@@ -374,8 +394,21 @@ struct TeamRun: Codable {
       next = ""
     }
   }
+  var unappliedLocalDelivery: TeamAttempt? {
+    guard ["blocked", "paused"].contains(state), ["fileConflict","deliveryTooLarge"].contains(reason),
+          stopRequested != true, pending == nil, let c = conversation, !c.stoppedByUser,
+          let a = attempts.last, a.state == "completed", a.web == nil,
+          a.memberSnapshot?.service == "Codex", let step = a.assignment, step.kind == "build",
+          step.round == c.round, step.member == c.plans.last?.builder,
+          !c.answers.contains(where: { $0.attemptID == a.id }),
+          !c.revisions.contains(where: { $0.attempt == a.id }),
+          let reply = a.replyText, NativeCodex.digest(Data(reply.utf8)) == a.resultHash,
+          let data = try? TeamFiles.decodeWebContent([String: TeamJSON].self, reply),
+          data["stagedFiles"]?.stringMap?.isEmpty == false || data["stagedPaths"]?.strings?.isEmpty == false else { return nil }
+    return a
+  }
   var unappliedWebReply: TeamAttempt? {
-    guard state == "blocked", ["invalidReply", "invalidReview"].contains(reason), stopRequested != true,
+    guard state == "blocked", ["invalidReply", "invalidReview", "invalidRoster"].contains(reason), stopRequested != true,
           let c = conversation, !c.stoppedByUser, pending == nil,
           let a = attempts.last, let w = a.web, a.state == "completed", a.role == next,
           a.assignment != nil, a.memberSnapshot?.service == w.provider,

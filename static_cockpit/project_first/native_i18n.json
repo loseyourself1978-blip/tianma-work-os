@@ -1,4 +1,12 @@
 {
+  "Stop and Quit": {
+    "en-US": "Stop and Quit",
+    "zh-CN": "停止并退出"
+  },
+  "TWOS can save these conversations, stop its current local turns and quit. On reopening, unfinished work will need to be resumed.": {
+    "en-US": "TWOS can save these conversations, stop its current local turns and quit. On reopening, unfinished work will need to be resumed.",
+    "zh-CN": "TWOS 将保存群聊，停止自己发起的本机执行并退出。下次打开可查看原记录，继续未完成的工作。"
+  },
   "About Tianma Work OS": {
     "en-US": "About Tianma Work OS",
     "zh-CN": "关于 Tianma Work OS"

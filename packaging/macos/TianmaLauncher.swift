@@ -468,19 +468,18 @@ final class NativeWorkbench: NSWindowController, WKNavigationDelegate, WKUIDeleg
         scheduledHandoff = nil
         restoreHandoffScheduling = nil
     }
-    private func beginHandoffScheduling(_ request: [String: Any]) -> UUID? {
-        guard #available(macOS 14.0, *), request["allowTeamMode"] as? Bool == true,
-              request["inspectOnly"] as? Bool == false else { return nil }
-        // A member page may be offscreen while a user is in the group. Keep
-        // its current file/draft operation scheduled and restore the exact
-        // previous preference even if WebKit never calls its completion.
+    // Loading a member conversation and finding its composer also require the
+    // website's scripts to run while the group window is in front.
+    @discardableResult
+    func scheduleTeamPage(for seconds: TimeInterval) -> UUID? {
+        guard #available(macOS 14.0, *) else { return nil }
         finishHandoffScheduling(scheduledHandoff)
         let prefs = web.configuration.preferences, prior = prefs.inactiveSchedulingPolicy
         let id = UUID()
         prefs.inactiveSchedulingPolicy = .none
         scheduledHandoff = id
         restoreHandoffScheduling = { prefs.inactiveSchedulingPolicy = prior }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in self?.finishHandoffScheduling(id) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in self?.finishHandoffScheduling(id) }
         return id
     }
     // A first ChatGPT send can live on a local-only route until the service accepts it.
@@ -504,7 +503,8 @@ final class NativeWorkbench: NSWindowController, WKNavigationDelegate, WKUIDeleg
               let file = handoffResources?.appendingPathComponent("native_codex/web_handoff.js"),
               let script = try? String(contentsOf: file, encoding: .utf8) else { completion(["state": "target_changed"]); return }
         let observer = (try? String(contentsOf: file.deletingLastPathComponent().appendingPathComponent("provider_dom.js"), encoding: .utf8)) ?? ""
-        let scheduled = beginHandoffScheduling(request)
+        let scheduled = request["allowTeamMode"] as? Bool == true && request["inspectOnly"] as? Bool == false
+            ? scheduleTeamPage(for: 45) : nil
         web.callAsyncJavaScript(observer + "\n" + script, arguments: ["request": request], in: nil, in: Self.handoffWorld) { [weak self] result in
             self?.finishHandoffScheduling(scheduled)
             switch result {
@@ -689,6 +689,7 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var output: Pipe?
     var readyURL: URL?
     var nativeWorkbench: IntegratedWorkbench?
+    private var quitPending = false
     var expectedStop = false
     var starting = false
     var errorCode = ""
@@ -1246,12 +1247,7 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if nativeWorkbench?.codex?.isBusy == true || nativeWorkbench?.teamPanel?.hasActiveCodexTurn == true {
-            let alert = NSAlert(); alert.messageText = localized("Codex is still working")
-            alert.informativeText = localized("Return to the workbench and finish or stop the current turn before quitting.")
-            alert.addButton(withTitle: localized("Return to workbench")); alert.runModal(); return .terminateCancel
-        }
-        nativeWorkbench?.codex?.disconnect()
+        if quitPending { return .terminateLater }
         if recoveryActive {
             let alert = NSAlert()
             alert.messageText = localized("Account recovery is open")
@@ -1259,22 +1255,47 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
             alert.addButton(withTitle: localized("Return to recovery")); alert.runModal()
             return .terminateCancel
         }
-        if let auth = authProcess, auth.isRunning { auth.terminate() }
-        if let child = service, child.isRunning {
+        var clients = nativeWorkbench?.teamPanel?.codexClients ?? []
+        if let workspace = nativeWorkbench?.codex { clients.append(workspace) }
+        let working = clients.contains { $0.isBusy || $0.submissionPending }
+        if working {
+            let alert = NSAlert()
+            alert.messageText = localized("Codex is still working")
+            alert.informativeText = localized("TWOS can save these conversations, stop its current local turns and quit. On reopening, unfinished work will need to be resumed.")
+            alert.addButton(withTitle: localized("Keep Open"))
+            alert.addButton(withTitle: localized("Stop and Quit"))
+            guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        } else if service?.isRunning == true && !CommandLine.arguments.contains("--diagnostic-root") {
             let alert = NSAlert()
             alert.messageText = localized("Quit Tianma Work OS?")
             alert.informativeText = localized("Finish active deliveries before quitting. Saved projects remain on this Mac. Detached executions may need reconciliation when you return.")
             alert.addButton(withTitle: localized("Quit"))
             alert.addButton(withTitle: localized("Keep Open"))
-            if !CommandLine.arguments.contains("--diagnostic-root") && alert.runModal() != .alertFirstButtonReturn { return .terminateCancel }
-            stopOwnedService()
-            DispatchQueue.global().async {
-                child.waitUntilExit()
-                DispatchQueue.main.async { NSApp.reply(toApplicationShouldTerminate: true) }
-            }
-            return .terminateLater
+            guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
         }
-        return .terminateNow
+
+        quitPending = true
+        for client in clients {
+            client.connectAfterClosing = false
+            if client.isBusy || client.submissionPending { client.interrupt() }
+        }
+        nativeWorkbench?.teamPanel?.shutdown()
+        stopOwnedService()
+        let deadline = Date().addingTimeInterval(4)
+        func finishQuit() {
+            for client in clients where client.transport != nil {
+                if (!client.isBusy && !client.submissionPending) || Date() >= deadline {
+                    client.endConnection("cancelled")
+                }
+            }
+            if clients.contains(where: { $0.transport != nil || $0.closingTransport != nil }) || self.service?.isRunning == true {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { finishQuit() }
+            } else {
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+        }
+        DispatchQueue.main.async { finishQuit() }
+        return .terminateLater
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool { NSApp.terminate(nil); return false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

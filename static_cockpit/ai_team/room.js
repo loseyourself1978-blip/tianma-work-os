@@ -21,11 +21,14 @@ const terms={
   coordinate:['Planning','规划'],direct:['Direct reply','定向回复'],consult:['Consultation','协作'],build:['Production','制作'],
   review:['Independent review','独立审核'],strategy:['Reviewing the approach','调整方案'],
   approve:['Reviewed','已审核'],revise:['Changes requested','需要修改'],identityPending:['Model identity unconfirmed','模型身份待核实'],
-  reviewIdentityPending:['Review received · model identity unverified','已收到审核意见 · 模型身份待核实'],
+  reviewIdentityPending:['Content approved · model identity unverified','内容审核通过 · 逐次型号未核实'],
   verify:['Local verification','本机验证'],
   localChecksUnavailable:['Local verification needs an assigned Codex builder and local checks enabled for this chat.','本机验证需要一位负责制作的 Codex 成员，并在本群开启本机验证。'],
   verificationCopyChanged:['A check changed a staged deliverable. Its result cannot verify the frozen files.','验证时临时副本中的交付文件发生了变化，本次结果无法验证冻结文件。'],
+  productionIncomplete:['Production still lacks the requested file or source lookup after replanning. See Activity for the attempts.','调整方案后仍未交付所需文件或完成资料查询。请在执行过程查看各次尝试。'],
   noCommandEvidence:['No completed local command was recorded for this check.','本轮未收到本机命令完成记录。'],
+  localServiceInterrupted:['Codex reported a connection problem. TWOS is following the original turn. No need to resend.','Codex 服务连接中断。TWOS 正在跟进原执行轮，无需重发。'],
+  localUpdateDelayed:['No new progress from Codex in ten minutes. TWOS is still following the original turn.','Codex 已有十分钟没有新的进度。TWOS 仍在跟进原执行轮。'],
   approvalRequired:['A local action is waiting for your decision in Codex.','Codex 有一项本机操作等待你决定。'],
   invalidReply:['The reply could not be applied to this task.','回复格式不完整或无法用于本轮任务。'],
   invalidReview:['The review could not be applied to this revision.','审核回复未满足当前版本的要求。'],
@@ -36,6 +39,11 @@ const terms={
   needs_evidence:['Evidence needed','等待证据'],decision:['Waiting for your reply','等待你回复'],
   identity:['The provider did not confirm the model used. Independent approval is pending.','提供方尚未确认实际模型，独立审核结论待核实。'],
   outputNeeded:['Choose where to save the files.','请选择成果保存位置。'],fileConflict:['The file changed or already belongs to someone else. Inspect it before continuing.','文件已变化或存在同名文件，请核对后再继续。'],
+  deliveryTooLarge:['The files selected by the builder exceed the 8 MiB delivery limit for one revision. Ask the builder to split the delivery.','本轮制作的文件合计超过 8 MiB，请制作成员分批交付。'],
+  previewUnavailable:['The website did not show the named attachment preview. The saved draft is intact.','网页未显示对应的附件预览，原草稿已保留。'],
+  previewCloseUnavailable:['Open the member window and close the attachment preview, then check the connection.','请在成员窗口关闭附件预览，然后返回群聊检查连接。'],
+  previewMismatch:['The preview did not show the complete saved instruction. Open the member window to inspect it.','附件预览未显示与原指令一致的完整内容，请打开成员窗口查看。'],
+  draftChanged:['The attachment controls changed during the check. Refresh the connection to inspect the current draft.','核对期间附件控件发生了变化，请刷新连接以检查当前草稿。'],
   changedDirectory:['The selected folder is unavailable or changed.','所选目录不可用或已变化。'],
   restart:['The app restarted. Check the existing dispatch to continue.','应用已重启，请核对已有派发以继续。'],
   unconfirmed:['Delivery is uncertain. Reconcile the original request.','送达情况待确认，请核对原请求。'],
@@ -78,10 +86,11 @@ function actionLink(t,fn){return btn(t,fn,'inline');}
 function chooseTab(t,a=''){tab=t;focusAttempt=a;edit=null;sideStamp='';$('inspector').classList.add('open');renderSide();}
 function saveDraft(){if(!room||!currentKey||sending===currentKey)return;post('draft',{key:currentKey,text:$('message').value,recipients:[...recipients]});}
 function updateSend(){$('message').readOnly=!!sending&&sending===currentKey;$('send').disabled=!state.writable||!room||room.processing||sending===currentKey||(!$('message').value.trim()&&!(room.draft.attachments||[]).length);}
-function send(){
+function send(action='send'){
+  if(typeof action!=='string')action='send';
   if(composing||$('send').disabled)return;
   sending=currentKey;updateSend();mentions=false;paintMentions();
-  post('send',{key:currentKey,text:$('message').value,recipients:[...recipients]});
+  post(action,{key:currentKey,text:$('message').value,recipients:[...recipients],revision:room.supplementRevision||''});
 }
 function attachment(ref){return actionLink('▤ '+ref.name,()=>post('attachment',{attachment:ref.id}));}
 function chips(){
@@ -125,6 +134,7 @@ function cardEntry({m,name,text,time,owner=false,tag='',key,extra}){
   content.append(meta);if(text)content.append(textBlock(text,key));if(extra)content.append(extra);return box;
 }
 function attemptStatus(a){
+  if(a.deliveryIncomplete)return tr('Deliverable missing','未交付成果');
   if(room?.unappliedReply===a.id || a.state==='completed' && a.text && !room.answers.some(x=>x.attemptID===a.id))return tr('Reply received · not applied','已收到回复 · 未能用于任务');
   if(a.state==='intent'||a.state==='sent'){
     if(a.transport==='completed')return tr('Reply received · verifying','已收到回复 · 核对中');
@@ -133,11 +143,26 @@ function attemptStatus(a){
   }
   return label(a.state);
 }
+// A permission card or evidence request can resize the log without changing
+// any message. Keep following the last reply unless the reader scrolled up.
+let followLatest=true;
+function positionFeed(){
+  const log=$('feed');
+  if(followLatest)log.scrollTop=log.scrollHeight;
+  $('latest').hidden=!room||log.scrollHeight-log.scrollTop-log.clientHeight<30;
+}
+$('feed').addEventListener('scroll',()=>{
+  const log=$('feed');
+  followLatest=log.scrollHeight-log.scrollTop-log.clientHeight<30;
+  $('latest').hidden=!room||followLatest;
+},{passive:true});
+$('latest').onclick=()=>{followLatest=true;positionFeed();$('feed').focus({preventScroll:true});};
+new ResizeObserver(positionFeed).observe($('feed'));
 function renderFeed(){
   const log=$('feed');if(!room){log.replaceChildren();return;}
   const key=JSON.stringify([state.zh,room.id,room.unappliedReply,room.inputs,room.answers,room.attempts,room.queue,room.supplements,room.undelivered,room.historyRows,room.rosterChanges,room.skippedCopies]);
   if(feedStamp===key)return;feedStamp=key;
-  const nearEnd=log.scrollHeight-log.scrollTop-log.clientHeight<90,oldTop=log.scrollTop,rows=[];
+  const oldTop=log.scrollTop,rows=[];
   for(const a of room.historyRows||[])rows.push([a.time,cardEntry({name:a.member==="Owner"?tr("You","你"):a.member,text:a.text,tag:tr('Earlier round','历史轮次')+' · '+label(a.state),time:a.time,key:'old'+a.time})]);
   for(const change of room.rosterChanges||[])rows.push([change.time,cardEntry({name:'TWOS',text:change.members.map(m=>display(m)+' · '+(m.duties||[m.role]).map(label).join(', ')).join('\n'),tag:tr('Team updated','团队已更新'),time:change.time,key:'roster'+change.time})]);
   for(const m of room.inputs){
@@ -149,7 +174,8 @@ function renderFeed(){
     if(room.skippedCopies?.[m.id])extra.append(el('small',tr('Duplicate kept in history · skipped','重复消息已保留 · 已跳过派发')));
     for(const entry of (room.undelivered||[]).filter(x=>x.message===m.id))extra.append(el('small',(display(m.members.find(x=>x.role===entry.member))||entry.member)+' · '+tr('Member removed before delivery','成员已移除，消息未派发')));
     for(const s of room.supplements.filter(s=>s.message===m.id))extra.append(el('small',(display(member(s.member))||s.member)+' · '+label(s.state)));
-    rows.push([m.time,cardEntry({name:tr('You','你'),text:m.text,owner:true,tag:tags.join(' '),time:m.time,key:m.id,extra})]);
+    const safari=m.senderLabel==='TWOS Safari';
+    rows.push([m.time,cardEntry({name:safari?tr('TWOS · Safari observations','TWOS · Safari 实测'):tr('You','你'),text:m.text,owner:!safari,tag:tags.join(' '),time:m.time,key:m.id,extra})]);
   }
   for(const a of room.attempts){
     const reply=room.answers.find(x=>x.attemptID===a.id),m=reply?.member||a.snapshot||member(a.member);
@@ -158,7 +184,8 @@ function renderFeed(){
   }
   if(rows.length)log.replaceChildren(...rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1]));
   else {const center=el('div',undefined,'welcome');center.append(row(...room.members.slice(0,6).map(face)),el('h2',tr('What are we working on?','今天一起做什么？')));log.replaceChildren(center);}
-  log.scrollTop=nearEnd||formRoom!==room.id ? log.scrollHeight:oldTop;
+  if(!followLatest)log.scrollTop=oldTop;
+  positionFeed();
 }
 function field(title,control){const wrap=el('label',title);wrap.append(control);return wrap;}
 function selectBox(items,selected,change){
@@ -202,7 +229,7 @@ function rosterEditor(){
 function startEdit(m){edit={value:JSON.parse(JSON.stringify(m))};tab='members';$('inspector').classList.add('open');renderSide(true);}
 function renderSide(force=false){
   const detail=$('detail');if(!room){detail.replaceChildren();return;}
-  const summary=JSON.stringify([room.id,state.zh,tab,focusAttempt,room.members,room.attempts,room.plans,room.allowLocalChecks,room.files,room.path,room.fileRevision,room.fileVerdict,room.verdict,room.revision,room.mismatch,room.state,room.catalog]);
+  const summary=JSON.stringify([room.id,state.zh,tab,focusAttempt,room.members,room.attempts,room.plans,room.allowLocalChecks,room.autoHTML,room.canArmHTML,room.files,room.path,room.fileRevision,room.fileVerdict,room.verdict,room.revision,room.mismatch,room.state,room.catalog]);
   if(!force&&(summary===sideStamp||edit&&detail.querySelector('.editor')?.contains(document.activeElement)))return;
   sideStamp=summary;detail.replaceChildren();
   for(const id of ['members','activity','files'])$(id+'Tab').setAttribute('aria-selected',String(id===tab));
@@ -241,6 +268,11 @@ function renderSide(force=false){
       detail.append(el('p',tr('Local Codex checks use a temporary copy of this room’s files. The review receives the command, exit status and a short output excerpt. Internet access requires your approval for each turn.','允许本地 Codex 在本群文件的临时副本中运行命令和测试。命令、退出状态及部分终端输出会交给审核者，需要联网时，由你按轮次批准。'),'details'),
         btn(room.allowLocalChecks?tr('Disable local checks for future turns','关闭后续轮次的本机验证'):tr('Allow local build and verification','允许本群在本机制作和验证'),()=>post('localChecks',{enabled:!room.allowLocalChecks})));
     }
+    if(room.autoHTML||room.canArmHTML){
+      detail.append(el('p',tr('For the next message only, if review needs a browser check of a single HTML delivery, let TWOS open it in Safari, try internal links and return counts, time and file digest to this coordinator and reviewer. Requires Accessibility access. If you leave TWOS, the check waits for this chat to return to the foreground. Changing chats cancels it.',
+        '仅对下一条消息生效。审核单份 HTML 需要浏览器实测时，允许 TWOS 在 Safari 打开文件、点击页内链接，把统计、时间和文件摘要交回原协调人和审核者。需要辅助功能权限。切到其他应用时会等你回到本群再开始，切换群聊会取消预约。'),'details'),
+        btn(room.autoHTML?tr('Cancel automatic Safari check','取消自动 Safari 实测'):tr('Allow one automatic Safari check','允许一次自动 Safari 实测'),()=>post('htmlPermission',{enabled:!room.autoHTML,key:room.draft.key,path:room.path})));
+    }
     if(room.path)detail.append(btn(tr('Show folder in Finder','在访达中查看目录'),()=>post('openFolder')));
     if(room.updated)detail.append(el('p',new Date(room.updated*1000).toLocaleString(state.zh?'zh-CN':'en-US'),'small'));
     for(const path of room.files){
@@ -260,6 +292,7 @@ const connectionCopy={
   reviewerUnavailable:['Check this member’s connection before continuing.','请先检查这位成员的连接。'],
   reviewerChanged:['The website selection differs from the member settings.','网页当前选择与成员设置不一致。'],
   checkingConnection:['Checking the connection…','正在检查连接…'],
+  webAccountNotice:['A ChatGPT renewal notice is covering the conversation. Open the member window. You can close the notice and return to try your existing access. TWOS will not make a payment.','ChatGPT 的续订提示挡住了对话。可以打开成员窗口，关闭提示后返回，继续尝试使用现有套餐。TWOS 不会代为付款。'],
   webLogin:['Sign in in this member’s window. Then return here to continue.','请在这位成员的窗口登录，完成后回到群聊继续。'],
   webVerification:['Complete the website verification, then return here.','请在成员窗口完成网站验证，再回到群聊。'],
   webLoading:['The member’s page is loading. Check again when it opens.','成员网页正在加载，打开后请重新检查。'],
@@ -283,6 +316,7 @@ function recoveryNotice(target,recovery){
       checkingConnection:['Checking the original conversation…','正在核对原会话…'],
       draftPreparationDelayed:['TWOS is waiting for the member page to confirm the draft and its attachments. Check the original conversation to continue.','成员网页尚未确认草稿及附件。点「核对原会话」查看原草稿并继续。'],
       attachmentControlUnavailable:['The member page could not attach the file. Check the original draft to retry the upload.','成员网页还未附上文件。请核对原草稿，再重试上传。'],
+      attachmentPreviewPending:['TWOS has not sent the message. TWOS could not see the attachment preview. If it appears in the member window, choose “Back to chat · Check and continue”. Do not attach a second copy.','消息尚未发出，TWOS 暂时看不到附件预览。打开成员窗口，看到预览后点「返回群聊，检查并继续」，无需重复添加附件。'],
       uploadOriginal:['The original text matches. Retry the attachment here. TWOS will send once the website confirms the file.','原草稿已核对。请在这里重试上传，网页确认附件后会发送一次。'],
       retainedExact:['The original draft matches. Send it once here, or send it in the member window and return to check.','已核对原草稿。可在这里发送一次，也可在成员窗口发送后返回核对。'],
       sendControlUnavailable:['Your draft is saved. Open the member window and TWOS will send it once when the website’s Send button is ready.','原草稿已保留。点「打开成员窗口并继续发送」，网页的发送按钮就绪后，TWOS 会发送这条草稿一次。'],
@@ -310,9 +344,11 @@ function recoveryNotice(target,recovery){
       retainedCheck:['Could not verify delivery on this page. Open the original conversation and check again.','当前页面无法核实送达。请打开原成员会话后再核对。']
     };
     const confirmedCopy = recovery.state === 'checkingConnection' ? copy.checkingConnection :
+      recovery.checked ? ['The request was sent. TWOS has not found its reply on this page yet. Open the original conversation, let the messages load, then return to the team chat.','原请求已送达。TWOS 在当前页面还未找到对应回复。打开原会话，等历史消息加载后再返回群聊。'] :
       ['The member received this message. Check the original conversation for its reply.','成员已收到消息。可在原会话中核对对应回复。'];
-    const sessionStatus=['webLogin','webVerification','webBusy','preserveMemberWindow'].includes(recovery.state);
-    const message=sessionStatus?connectionCopy[recovery.state]:recovery.confirmedSent?confirmedCopy:recovery.uncertain?(uncertainCopy[recovery.state]||uncertainCopy.unconfirmed):(recovery.requiresUpload&&recovery.state==='retainedExact'?copy.uploadOriginal:(copy[recovery.state]||copy.retainedDraft));
+    const sessionStatus=['webLogin','webAccountNotice','webVerification','webBusy','preserveMemberWindow'].includes(recovery.state);
+    const message=recovery.canUseText && ['retainedExact','retainedEmpty'].includes(recovery.state)?
+      ['The file control was unavailable. TWOS can send the same instruction as text. There are no user attachments.','上传控件不可用。这条指令没有用户附件，可以在原会话发送完整文字。']:sessionStatus?connectionCopy[recovery.state]:recovery.confirmedSent?confirmedCopy:recovery.uncertain?(uncertainCopy[recovery.state]||uncertainCopy.unconfirmed):(recovery.requiresUpload&&recovery.state==='retainedExact'?copy.uploadOriginal:(copy[recovery.state]||copy.retainedDraft));
     target.append(el('strong',name+' · '+recovery.provider),el('span',tr(...message)));
     if(recovery.state==='sendControlUnavailable'){
       const explanation={
@@ -326,15 +362,17 @@ function recoveryNotice(target,recovery){
     const actions=row();
     if(recovery.retained && recovery.state==='sendControlUnavailable')
       actions.append(btn(tr('Open member window and continue sending','打开成员窗口并继续发送'),()=>post('continueInMemberWindow',{step:recovery.step}),'primary'));
+    if(recovery.reviewSourceOnly)
+      target.append(el('p',tr('Keep the encoded media local. Send the source, command receipts and file hashes to the same reviewer.','编码素材保留在本机，只向原审核者提交源码、命令回执和文件摘要。')));
     if((recovery.retained && recovery.state==='retainedExact') || recovery.state==='rejectedDraftReady')
-      actions.append(btn(recovery.requiresUpload?tr('Retry attachment and send','重试上传并发送'):tr('Send verified draft','发送已核对的草稿'),()=>post('sendRetained',{step:recovery.step}),'primary'));
+      actions.append(btn(recovery.reviewSourceOnly?tr('Send source review','发送源码审核件'):recovery.canUseText?tr('Continue with original text','用原文继续'):recovery.requiresUpload?tr('Retry attachment and send','重试上传并发送'):tr('Send verified draft','发送已核对的草稿'),()=>post('sendRetained',{step:recovery.step}),'primary'));
     if(recovery.retained && recovery.state==='retainedEmpty')
-      actions.append(btn(tr('I have not sent it · restore draft','确认未发送，恢复草稿'),()=>post('restoreDraft',{step:recovery.step}),'primary'));
+      actions.append(btn(recovery.reviewSourceOnly?tr('Not sent · send source review','确认未发，发送源码审核件'):recovery.canUseText?tr('Not sent · continue with original text','确认未发送，用原文继续'):tr('I have not sent it · restore draft','确认未发送，恢复草稿'),()=>post('restoreDraft',{step:recovery.step}),'primary'));
     if(recovery.nextInstruction){
       actions.append(btn(tr('Keep original unconfirmed · check next instruction','保留原请求为未确认，核对下一条指令'),
         ()=>post('leaveUnconfirmedPlanning',{step:recovery.step,next:recovery.nextInstruction})));
     }
-    const check=btn(tr('Check original conversation','核对原会话'),()=>post('checkConnection',{step:recovery.step}));
+    const check=btn(recovery.confirmedSent?tr('Open and check original reply','打开并核对原回复'):tr('Check original conversation','核对原会话'),()=>post('checkConnection',{step:recovery.step}));
     check.disabled=recovery.state==='checkingConnection';
     actions.append(check,actionLink(tr('Open member window','打开成员窗口'),()=>post('channel',{member:recovery.member})));
     target.append(actions);
@@ -343,7 +381,8 @@ function recoveryNotice(target,recovery){
   }
   const m=member(recovery.member), message=connectionCopy[recovery.state]||connectionCopy.webUnavailable;
   target.hidden=false;
-  target.append(el('strong',(display(m)||recovery.member)+' · '+recovery.provider),el('span',tr(...message)));
+  target.append(el('strong',(display(m)||recovery.member)+' · '+recovery.provider),el('span',recovery.checkQueuedHome && recovery.state==='webDraft'?
+    tr('This task was saved before sending. TWOS will check for a leftover copy of a completed instruction and preserve any other draft.','任务已保存，尚未发送。TWOS 会检查是否留有已完成指令的副本，保留其他草稿。'):tr(...message)));
   const actions=row();
   if(recovery.state==='webReady'){
     const copies=recovery.duplicates||0;
@@ -351,6 +390,8 @@ function recoveryNotice(target,recovery){
       ()=>post('continueConnection',{step:recovery.step,skipCopies:copies>0}),'primary'));
     if(copies)actions.append(actionLink(tr('Keep and send all','保留并继续全部'),()=>post('continueConnection',{step:recovery.step,skipCopies:false})));
   }else{
+    if(recovery.checkQueuedHome)
+      actions.append(btn(tr('Resume queued task','接着处理原待办'),()=>post('resumeUnsentHomeStep',{step:recovery.step}),'primary'));
     if(recovery.state==='otherRoomDraft')
       actions.append(btn(tr('Keep original and continue this chat','保留原指令，继续本群'),()=>post('continuePastSavedDraft',{step:recovery.step}),'primary'));
     if(recovery.state==='reviewerChat' && recovery.hasBoundChat)
@@ -373,10 +414,53 @@ function recoveryNotice(target,recovery){
   target.append(actions);
   if(recovery.checked && recovery.state!=='webReady')target.append(el('small',tr('Last checked ','上次检查 ')+new Date(recovery.checked*1000).toLocaleTimeString()));
 }
+let decisionStamp='';
 function notice(){
-  const target=$('notice');target.replaceChildren();
+  const target=$('notice');
+  const stamp=room?.localDecisions?.length?JSON.stringify([room.id,state.zh,room.localDecisions,state.error,errorLocal]):'';
+  // Preserve command scrolling and keyboard focus while the same decision is pending.
+  if(stamp&&stamp===decisionStamp)return;
+  decisionStamp=stamp;
+  target.replaceChildren();target.scrollTop=0;
+  target.classList.toggle('deciding',!!stamp);
   const recovery=room?.recovery;
   target.classList.toggle('recovery',!!recovery?.step);
+  if(room?.localDecisions?.length){
+    target.hidden=false;
+    for(const request of room.localDecisions){
+      const params=request.params||{};
+      const panel=el('section'),details=el('div',undefined,'decision-details');panel.append(el('strong',tr('Local Codex decision','本机 Codex · 待决定操作')));
+      if(params.reason)details.append(el('p',String(params.reason)));
+      if(params.command||params.grantRoot||params.permissions||params.networkApprovalContext){
+        const scope=params.command||params.grantRoot||params.permissions||params.networkApprovalContext;
+        details.append(el('pre',typeof scope==='string'?scope:JSON.stringify(scope,null,2)));
+      }
+      if(details.childElementCount){details.tabIndex=0;panel.append(details);}
+      if(request.answering)panel.append(el('p',tr('Decision sent. Waiting for Codex to confirm.','决定已发送，正在等待 Codex 确认。')));
+      else if(request.method==='item/tool/requestUserInput'){
+        const q=params.questions?.[0];
+        if(q?.question)panel.append(el('p',q.question));
+        const pending=room.attempts.find(a=>a.id===request.attempt);
+        if(pending)panel.append(btn(tr('Answer in Codex','在 Codex 中回答'),()=>post('channel',{member:pending.member})));
+      }else{
+        if(request.scopeExpansion&&!(request.decisions||[]).includes('accept'))
+          panel.append(el('p',tr('This operation exceeds the permissions for this local task. Declining and stopping ends this member turn. The chat and previously delivered files are kept.','此操作超出了本机任务当前的权限。「拒绝并停止」会结束本次成员调用，群聊和已交付文件会保留。')));
+        else if(request.method==='item/commandExecution/requestApproval'&&!request.networkForTurn)
+          panel.append(el('small',tr('This decision covers the command shown above. A request for network access has its own turn-specific approval.','本次决定只针对上面的命令。需要开放网络时，Codex 会另行申请本轮网络权限。')));
+        const approve=request.method==='item/commandExecution/requestApproval'?tr('Approve this command once','允许执行这条命令一次'):tr('Approve once','允许本次');
+        if(request.networkForTurn)panel.append(el('small',tr('Turn-wide access automatically answers further internet-only requests for any host in this member turn. Command and file permissions are separate.','本执行轮可自动同意访问任意网站的后续纯联网请求。命令和文件权限另行决定。')));
+        const titles={acceptForTurn:tr('Allow internet without asking again this turn','本执行轮联网不再询问'),accept:request.networkForTurn?tr('Allow internet for this turn','仅本轮允许联网'):approve,decline:tr('Decline','拒绝'),cancel:tr('Decline and stop','拒绝并停止')};
+        const choices=el('div',undefined,'decision-choices');
+        for(const decision of request.decisions||[]){
+          if(titles[decision])choices.append(btn(titles[decision],()=>post('decideLocal',{step:request.attempt,key:request.key,decision})));
+        }
+        panel.append(choices);
+      }
+      target.append(panel);
+    }
+    if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
+    return;
+  }
   if(room?.channelNotice==='reconnectingLocal'){
     target.hidden=false;
     target.append(el('span',tr('Connecting to local Codex to check the original task…','正在连接本机 Codex，连接后会自动核对原任务。')));
@@ -387,14 +471,20 @@ function notice(){
     if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
     return;
   }
+  if(room?.queuedAfterInterruption){
+    target.hidden=false;
+    target.append(el('span',tr('The local operation ended. Your next message is saved in this chat.','本机操作已结束。你的下一条消息已保存在本群。')),
+      btn(tr('Continue with queued message','继续处理已排队的消息'),()=>post('reconcile')));
+    return;
+  }
   if(room?.timedOutBuild){
     const attempt=room.timedOutBuild;
     target.hidden=false;
     if(room.completedBuild){
       target.append(el('span',tr('The member finished production. Its saved result is ready to recover.','成员已完成制作，可恢复已保存的原始结果。')),
         btn(tr('Recover files and continue to review','恢复文件并继续审核'),()=>post('recoverCompletedBuild',{step:attempt})));
-    } else target.append(el('span',tr('Production reached its time limit. The plan is saved. Starting again uses another member turn.','制作达到时限。规划已保留，重新制作将使用一次成员调用。')),
-      btn(tr('Retry production with this plan','沿用规划重新制作'),()=>post('retryTimedOutBuild',{step:attempt})));
+    } else target.append(el('span',room.quotaLimitedBuild?tr('Codex reached the plan usage limit. When your allowance renews, continue the saved work here.','Codex 本轮套餐额度已用完。额度恢复后可在这里接着做，原规划和工作文件已保留。'):room.interruptedVerification?tr('The local check was interrupted. Its files and review are saved.','本机检查已中断，文件和审核意见已保存。'):room.interruptedLocalBuild?tr('The local work was interrupted. Continue the saved plan in a new member turn.','本机制作已中断。可以用一次新的成员调用继续原规划。'):tr('Production timed out. Continue the saved plan in a new turn using any recoverable source files.','制作已超时。可沿用原规划，在新一轮接续可恢复的源文件。')),
+      btn(room.interruptedVerification?tr('Continue the local check','继续本机检查'):room.interruptedLocalBuild?tr('Continue production','继续制作'):tr('Continue production','继续制作'),()=>post('retryTimedOutBuild',{step:attempt})));
     if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
     return;
   }
@@ -407,8 +497,20 @@ function notice(){
     if(room.channelNotice||state.error)target.append(el('small',label(room.channelNotice||state.error)));
     return;
   }
+  if(room?.unappliedLocalDelivery){
+    target.hidden=false;
+    target.append(el('span',tr('Codex finished the files. TWOS still needs to read them from the original build and deliver them to this chat.','Codex 已完成制作，TWOS 还需从原工作目录读取文件并交付到本群。')),
+      btn(tr('Deliver the saved files and continue','交付已制作的文件并继续'),()=>post('reconcile')));
+    if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
+    return;
+  }
   if(room?.reason==='decision' && !room.reviewNeedingFileEvidence){
     target.hidden=false;
+    if(room.issue==='localBuildPermission'){
+      target.append(el('span',tr('This task needs local execution or current public sources. Codex can work on a temporary copy of the group’s files and share command results with the reviewer. You decide separately on internet access for each turn.','这项任务需要实际运行或查阅最新公开资料。Codex 可以在群文件的临时副本上执行命令，把结果交给审核者。每轮联网会单独征求你的同意。')),
+        btn(tr('Allow this builder to run local checks for this round','允许制作成员在本轮执行和补证'),()=>post('allowBuildAssignment',{step:room.queue[0]?.id})));
+      return;
+    }
     if(room.planAwaitingContinuation){
       const step=room.planAwaitingContinuation;
       target.append(el('span',tr('The team saved this plan while work was stopped.','工作停止期间，团队已保存这份计划。')),
@@ -418,21 +520,71 @@ function notice(){
       return;
     }
     if(room.displayState==='reviewIdentityPending'){
-      target.append(el('span',tr('TWOS could not verify that the builder and reviewer used different models. You can inspect the review and files or continue working in this chat.','TWOS 尚未核实制作和审核是否使用了不同模型。你可以查看审核意见和成果，也可以在本群继续工作。')));
+      target.append(el('span',tr('The reviewer approved the content. No reply is required. TWOS could not verify that the two models were different.','审核者已同意这版内容，无需回复。TWOS 尚未核实制作和审核是否使用了不同模型。')));
       if(room.remainingLocalCheck)target.append(btn(tr('Check delivered files locally and request a new review','运行本机验证并重新审核'),()=>post('verifyRemainingEvidence',{step:room.remainingLocalCheck})));
       if(room.reviewAttempt)target.append(actionLink(tr('Read review','查看审核意见'),()=>chooseTab('activity',room.reviewAttempt)));
       if(room.files?.length)target.append(actionLink(tr('View files','查看成果文件'),()=>chooseTab('files')));
       if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
       return;
     }
-    target.append(el('strong',room.verdict==='needs_evidence'?label('needs_evidence'):label('decision')));
+    target.append(el('strong',room.needsBrowser?tr('Safari evidence · TWOS workbench','Safari 实测 · TWOS 工作台'):room.verdict==='needs_evidence'?label('needs_evidence'):label('decision')));
+    if(room.safariState==='safariObserving'){
+      target.append(el('p',room.runningSite?tr('Operate the approved local site in Safari. Return to this chat when the walkthrough is complete.','请在 Safari 中操作获准的本机网站，完成后回到本群。'):tr('TWOS is observing the approved local document in Safari.','TWOS 正在 Safari 中读取已获准的本机文档。')),
+        btn(tr('Cancel observation','取消观察'),()=>post('cancelBrowserEvidence')));
+      return;
+    }
+    if(room.checkInvite){
+      const grant=room.checkInvite, name=display(grant.member)||grant.member.role;
+      target.append(el('p',tr(name+' can run commands on a temporary copy of this delivery. Command receipts and results go to the original reviewer. Internet access is separate.',
+        name+' 可以在本次成果的临时副本上运行命令。结果和命令记录将交给原审核者，联网需另行允许。')),
+        btn(tr('Allow '+name+' to gather this evidence','允许 '+name+' 补充本次证据'),()=>post('grantEvidenceCheck',{grant}),'primary'));
+    }
+    if(room.needsBrowser){
+      if(room.safariPage || room.runningSite){
+        const visit=room.safariState;
+        const info={
+          safariObserving:tr('Reading the approved page in Safari. Leave it in front.','正在读取获准的 Safari 页面，请暂时保留在前台。'),
+          safariPermission:tr('Safari observations require macOS Accessibility permission for TWOS. You can instead send a written observation below.','读取 Safari 需要在 macOS「隐私与安全性 → 辅助功能」中允许 TWOS。也可以直接提交下方的实测记录。'),
+          safariUnreadable:tr('The approved page could not be observed. No evidence was sent.','未能读取指定页面，未发送证据。'),
+          safariUnavailable:tr('Safari could not open this page. No evidence was sent.','Safari 未能打开指定页面，未发送证据。')
+        };
+        if(visit)target.append(el('p',info[visit]||label(visit)));
+      }
+      if(room.safariPage){
+        target.append(el('p',tr('Browser step assigned to TWOS. Open the delivered file in Safari and try up to 32 links within that page. Send the observed result, element counts, time and file digest to the original coordinator and reviewer. No page text or screenshots.','浏览器步骤已分配给 TWOS。在 Safari 打开此本地文件，尝试点击最多 32 个页内链接。只将实测结果、元素数量、时间和文件摘要交给原协调人及审核者，不发送正文或截图。')+' '+room.safariPage));
+        const step=room.reviewAttempt,revision=room.supplementRevision,path=room.safariPage;
+        const action=btn(tr('Allow Safari and submit observations','允许 Safari 实测并提交结果'),()=>post('collectSafariEvidence',{step,revision,path}),'primary');
+        target.append(action);
+      }
+      if(room.runningSite){
+        target.append(el('p',tr("This site includes a local server. Use its launch instructions in Files and visit the running address in Safari. Report only the steps you observed below.","这份网站包含本机服务。按成果文件中的启动说明运行，在 Safari 打开实际地址，再提交下面这些操作的实测结果。")),
+          actionLink(tr('View launch files','查看启动文件'),()=>chooseTab('files')));
+        if(room.supplementRevision && !room.browserObserved){
+          const step=room.reviewAttempt,revision=room.supplementRevision;
+          target.append(btn(tr('Observe a running site in Safari…','在 Safari 观察运行中的网站…'),()=>post('observeSite',{step,revision}),'primary'));
+        }
+      }else if(!room.safariPage || room.browserObserved){
+        target.append(el('p',tr('The workbench needs an actual browser interaction. Review the missing step below. A local command cannot confirm what appeared in Safari.','需要工作台实际操作浏览器。下方列出缺少的步骤，本机命令不能证明 Safari 上出现的结果。')));
+      }
+      if(room.issue)target.append(textBlock(label(room.issue),'browser-'+room.reviewAttempt));
+      if(room.browserObserved)target.append(el('small',tr('The team already received a Safari observation for this version. Send only new findings below.','这版成果已提交过浏览器观察。请只补充尚缺的实际结果。')));
+    }
+    if(room.supplementRevision){
+      target.append(btn(tr('Submit evidence text only','只提交这段补证'),()=>{
+        if(!$('message').value.trim()){$('message').focus();return;}
+        if(recipients.length || room.draft.attachments?.length){
+          errorLocal=tr('Remove attachments and @mentions to submit this note.','请移除附件和 @成员后提交文字补证。');notice();return;
+        }
+        send('sendReviewEvidence');
+      }),el('small',tr('Goes to the original coordinator and reviewer in their existing conversations.','仅向原协调人和审核者的原会话发送输入框里的文字。')));
+    }
     if(room.remainingLocalCheck){
       const step=room.remainingLocalCheck;
       target.append(btn(tr('Run the remaining checks','运行剩余验证'),()=>post('verifyRemainingEvidence',{step})));
     }
-    if(room.verdict==='needs_evidence' && !room.allowLocalChecks && room.members.some(m=>m.product==='Codex' && (m.duties||[m.role]).includes('Builder')))
+    if(room.verdict==='needs_evidence' && !room.needsBrowser && !room.allowLocalChecks && room.members.some(m=>m.product==='Codex' && (m.duties||[m.role]).includes('Builder')))
       target.append(actionLink(tr('Set up local Codex checks','设置 Codex 本机验证'),()=>chooseTab('files')));
-    if(room.issue){const details=el('details');details.append(el('summary',tr('View the request','查看需要补充的内容')),el('p',label(room.issue)));target.append(details);}
+    if(room.issue&&!room.needsBrowser){const details=el('details');details.append(el('summary',tr('View the request','查看需要补充的内容')),el('p',label(room.issue)));target.append(details);}
     target.append(actionLink(tr('Reply to the team','回复团队'),()=>$('message').focus()));
     if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
     return;
@@ -445,6 +597,11 @@ function notice(){
     const pending=room.attempts.find(a=>a.id===room.pending);
     if(pending)target.append(btn(tr('Review local action','查看待批准的操作'),()=>post('channel',{member:pending.member})));
   }
+  if(msgs.includes('changedDirectory')){
+    target.append(btn(tr('Choose output folder…','选择成果目录…'),()=>post('directory')),
+      actionLink(tr('Check original folder and continue','核对原目录并继续'),()=>post('reconcile')));
+    return;
+  }
   if(msgs.includes('outputNeeded'))target.append(actionLink(tr('Choose folder','选择目录'),()=>post('directory')));
   if(room?.reviewNeedingFileEvidence){
     const step=room.reviewNeedingFileEvidence;
@@ -453,15 +610,18 @@ function notice(){
     target.append(actionLink(tr('Reconcile','核对状态'),()=>post('reconcile')));
 }
 window.renderTeam=next=>{
-  const prevRoom=room?.id;state=next;room=next.room;
+  const prevRoom=room?.id,previousInput=room?.inputs.at(-1)?.id;
+  state=next;room=next.room;
+  const lastInput=room?.inputs.at(-1);
+  if(prevRoom!==room?.id||(lastInput&&previousInput!==lastInput.id&&lastInput.senderLabel!=='TWOS Safari'))followLatest=true;
   document.documentElement.lang=state.zh?'zh-CN':'en';
-  const text={new:tr('＋ New task','＋ 新建任务'),import:tr('Load earlier chats','载入旧版群聊'),stop:tr('Stop','停止'),settings:tr('Details','详情'),
+  const text={latest:tr('Latest messages ↓','回到最新消息 ↓'),new:tr('＋ New task','＋ 新建任务'),import:tr('Load earlier chats','载入旧版群聊'),stop:tr('Stop','停止'),settings:tr('Details','详情'),
     membersTab:tr('Members','成员'),activityTab:tr('Activity','执行过程'),filesTab:tr('Files','成果文件'),send:tr('Send ↑','发送 ↑')};
   for(const [id,v] of Object.entries(text))$(id).textContent=v;
   $('search').placeholder=tr('Find a chat','查找群聊');$('search').setAttribute('aria-label',$('search').placeholder);
   $('message').placeholder=tr('Tell your team what you want to accomplish','告诉团队你想完成什么');$('message').setAttribute('aria-label',$('message').placeholder);
   $('attach').setAttribute('aria-label',tr('Attach files','添加附件'));$('mention').setAttribute('aria-label',tr('Mention members','提及成员'));
-  $('new').disabled=!state.writable;$('stop').hidden=!room||!['running','paused','stopping'].includes(room.state);$('stop').disabled=room?.state==='stopping';
+  $('new').disabled=!state.writable;$('stop').hidden=!room||(room.displayState==='reviewIdentityPending'&&!room.pending&&!room.queue?.length)||!['running','paused','stopping'].includes(room.state);$('stop').disabled=room?.state==='stopping';
   $('title').textContent=room?.goal||tr('New task','新建任务');$('roomLabel').textContent=room?label(room.displayState||room.state):'AI Team';
   const l=$('language');l.setAttribute('aria-label',tr('Output language','输出语言'));l.replaceChildren(...[['auto',tr('Auto language','自动语言')],['zh-CN','简体中文'],['en','English']].map(([v,t])=>new Option(t,v)));l.value=room?.language||'auto';
   const m=room?.members[0];$('config').textContent=m?[m.product,m.model,m.effort].filter(Boolean).join(' · '):'';$('config').title=tr('Coordinator settings','协调者设置');
@@ -469,7 +629,7 @@ window.renderTeam=next=>{
   if(room && (formRoom!==room.id || currentKey!==room.draft.key)){
     $('message').value=room.draft.text||'';recipients=[...room.draft.recipients];currentKey=room.draft.key;sending='';mentions=false;
   }else if(state.error&&sending){sending='';}
-  historyList();renderFeed();renderSide();chips();paintMentions();notice();updateSend();formRoom=room?.id||'';
+  historyList();renderFeed();renderSide();chips();paintMentions();notice();updateSend();formRoom=room?.id||'';positionFeed();
 };
 $('new').onclick=()=>{saveDraft();post('new');};$('import').onclick=()=>post('import');$('search').oninput=historyList;
 $('stop').onclick=()=>post('stop');$('settings').onclick=()=>chooseTab(tab);$('config').onclick=()=>{if(room)startEdit(room.members[0]);};

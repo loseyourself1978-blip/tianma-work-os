@@ -4,7 +4,7 @@ import Foundation
 enum TeamError: String, Error {
   case invalidInput, invalidReply, invalidReport, invalidReview, missingIdentity, wrongVersion
   case outputNeeded, attachmentUnsupported, invalidRoster, contextTooLarge, fileConflict, memberUnavailable
-  case budgetExceeded, changedDirectory, alreadyExported, storage, busy, unavailable
+  case budgetExceeded, deliveryTooLarge, changedDirectory, alreadyExported, storage, busy, unavailable
 }
 
 struct TeamText: Codable, Equatable {
@@ -58,10 +58,31 @@ enum TeamFiles {
   // Review decisions are still validated against the assignment and frozen files.
   static func decodeWebContent<T: Decodable>(_ type: T.Type, _ text: String, reviewProse: Bool = false) throws -> T {
     if let strict = try? decode(type, text) { return strict }
-    guard text.utf8.count <= 180_000, text.contains("“") || text.contains("”") else {
-      throw TeamError.invalidReply
+    guard text.utf8.count <= 180_000 else { throw TeamError.invalidReply }
+    var content = text
+    if reviewProse {
+      // A rendered Claude answer may put its introductory sentence and the
+      // code block's language label before the actual review. Only unwrap a
+      // single labelled object. The decoder still rejects extra JSON or prose.
+      let lines = text.components(separatedBy: .newlines)
+      if let label = lines.firstIndex(where: {
+        ["json", "```json"].contains($0.trimmingCharacters(in: .whitespaces).lowercased())
+      }) {
+        let prefix = lines[..<label].joined(separator: "\n")
+        let fenced = lines[label].trimmingCharacters(in: .whitespaces).hasPrefix("```")
+        var body = lines.dropFirst(label + 1).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        if fenced, body.hasSuffix("\n```") {
+          body = String(body.dropLast(4)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if prefix.utf8.count <= 1024, !prefix.contains(where: { "{}[]`".contains($0) }),
+           body.first == "{", body.last == "}" {
+          content = body
+          if let object = try? decode(type, content) { return object }
+        }
+      }
     }
-    let chars = Array(text)
+    guard content.contains("“") || content.contains("”") else { throw TeamError.invalidReply }
+    let chars = Array(content)
     var result = "", inside = false, escaped = false
     var previous: Character?
     var containers: [Character] = []
