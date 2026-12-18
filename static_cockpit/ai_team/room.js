@@ -10,6 +10,7 @@ const expanded=new Set();
 const tr=(en,zh)=>state.zh?zh:en;
 const terms={
   contribute:['Independent work and review','独立执行与复核'],
+  memberNeedsAttention:['A member needs attention','有成员需要处理'],
   parallel:['Working in parallel','并行执行'],
   superseded:['Original request retained · excluded from merge','原请求已保留 · 不计入汇总'],
   sharedWorkNeedsCodex:['The independent results are saved. Assign a Codex member for local production or research.','各成员的独立结果已保存。请指定一位 Codex 成员完成本机制作或资料检索。'],
@@ -336,6 +337,7 @@ function recoveryNotice(target,recovery){
       retainedPartial:['This conversation contains the request marker. TWOS is checking the complete text before linking its reply.','已在原会话找到这条请求的标记。TWOS 需要核实完整正文，才能关联回复。'],
       retainedAttachment:['The member website has a pasted-text attachment. Open the member window to inspect it, then check the original conversation again.','成员网页中有一个粘贴文本附件。请打开成员窗口核对该附件，再回来核对原会话。'],
       retainedCheck:['Open the original conversation to locate the draft or the sent message, then check again.','请打开成员窗口找到原草稿或已发送消息，再回来核对。'],
+      uploadControlChanged:['The upload control changed before the file was attached. Nothing was sent. Check the original conversation here before retrying.','上传控件变化，文件还未附上，消息未发送。请点「核对原会话」，核对后可在这里重试。'],
       retainedDraft:['The website did not send this draft.','这份网页草稿尚未发送。']
     };
     target.hidden=false;

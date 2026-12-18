@@ -685,6 +685,12 @@ struct TeamConversation: Codable {
 
 extension TeamRun {
   var roomDisplayState: String {
+    // A parent may still be running while one contributor needs intervention.
+    // Change only the visible status, never the queue or another worker.
+    if state == "running", stopRequested != true, let parts = participants,
+       parts.values.contains(where: { $0.state == "paused" || $0.state == "blocked" }) {
+      return "memberNeedsAttention"
+    }
     guard state == "paused", reason == "decision", let c = conversation,
           c.issue == "identity", c.revisions.last?.verdict == "identityPending"
     else { return state }

@@ -762,6 +762,18 @@ return await (async () => {
   }
   if(!previous){
    if(chips().length)return {state:'draft_conflict',reason:'EXISTING_WEBSITE_ATTACHMENTS_PRESERVED'};
+   // Hash before locating any upload control. The website can replace its
+   // input while digest() yields. Never keep that old handle across the hash.
+   const transfer=new DataTransfer();
+   for(const f of files){
+    const bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0));
+    const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(v=>v.toString(16).padStart(2,'0')).join('');
+    if(bytes.length!==f.size||hash!==f.hash)return {state:'unsupported',reason:'ATTACHMENT_BYTES_CHANGED'};
+    transfer.items.add(new File([bytes],f.name,{type:f.mime}));
+   }
+   if(!targetCurrent()&&!(await waitForTeamPicker()))return {state:'target_changed'};
+   if(!bindExactComposer()||busy()||chips().length)
+    return {state:'draft_conflict',reason:'EXISTING_WEBSITE_ATTACHMENTS_PRESERVED'};
    // Claude's file picker is a portal. Only use the dialog opened from
    // this exact composer during this operation; never search other dialogs.
    let uploadDialog=null,dropArea=null;
@@ -868,13 +880,6 @@ return await (async () => {
     inputs=uploadInputs();
    }
    if(inputs.length!==1&&!useDrop())return {state:'unsupported',uploadStage,reason:'EXACT_FILE_UPLOAD_CONTROL_UNAVAILABLE · eligible='+inputs.length+' · total='+scope.querySelectorAll('input[type=file]').length+' · UPLOAD_CONTROL_SHAPE '+JSON.stringify(uploadShape())};
-   const transfer=new DataTransfer();
-   for(const f of files){
-    const bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0));
-    const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(v=>v.toString(16).padStart(2,'0')).join('');
-    if(bytes.length!==f.size||hash!==f.hash)return {state:'unsupported',reason:'ATTACHMENT_BYTES_CHANGED'};
-    transfer.items.add(new File([bytes],f.name,{type:f.mime}));
-   }
    if(!inBoundDialog()&&!targetCurrent()&&!(await waitForTeamPicker()))return {state:'target_changed'};
    if(!(uploadDialog?draftUnchanged():bindExactComposer()))return {state:'draft',reason:'UPLOAD_CONTROL_CHANGED_NO_MESSAGE_SENT'};
    if(inputs.length===1&&inputs[0].isConnected&&uploadInputs().length===1&&uploadInputs()[0]===inputs[0]){

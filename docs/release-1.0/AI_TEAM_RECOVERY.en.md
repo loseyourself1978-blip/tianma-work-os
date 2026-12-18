@@ -8,6 +8,8 @@ The next two sections apply from 1.0.20 RC2 (101.69) onward. They are unavailabl
 
 **Resuming after reopening in RC3 (101.70)**  A signed-in ChatGPT page can show the composer before the selected model. TWOS briefly waits for the selector. High and 高 on the same supported model keep the queued task on that setting. A change of model or effort still requires a decision. Use the unfinished member’s controls to continue without asking everyone else to repeat their work.
 
+**RC4 (101.71) long instructions**  The chat title and list flag a paused member while others can continue. If Claude replaces its upload control before receiving a generated instruction file, TWOS checks the original chat and draft. It can try once more only for an exact, unsent draft without user attachments. If a draft remains, check the original conversation and use the action offered there. Avoid resending the group task.
+
 1. In the Codex pane, type your draft and attach any files. If the conversation is read-only, click **Continue** or press Enter to preview the new task. Shift+Enter adds a line break.
 2. Review the draft and attachments. The previous reply stays out by default. To add it, preview the reply and select **Include the previous Codex reply as context**. Choose a working folder, model and reasoning level. If the original model is unavailable, select another one.
 3. Click **Create task and send** to submit the selected content in a separate task. The original conversation and its draft remain available. Canceling the preview sends nothing.

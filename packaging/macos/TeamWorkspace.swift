@@ -1555,6 +1555,14 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   private func inlineTeamText(_ w: WebHandoffReceipt) -> Bool {
     managed && w.provider == "ChatGPT" && (w.files ?? []).isEmpty && w.text.utf8.count <= 24 * 1024
   }
+  // Both JS returns with this reason are strictly before file dispatch.
+  // A missing preview *after* dispatch still requires a live upload receipt.
+  private func changedBeforeFirstUpload(_ w: WebHandoffReceipt) -> Bool {
+    managed && w.provider == "Claude" && w.state == "draft" && w.mayHaveSent == false &&
+      w.dispatchReason == "UPLOAD_CONTROL_CHANGED_NO_MESSAGE_SENT" &&
+      w.resumeDraft != true && w.instructionFile != nil && (w.files ?? []).isEmpty &&
+      w.resolvedURL == nil && w.result == nil
+  }
   private func missingGeneratedFile(_ w: WebHandoffReceipt) -> Bool {
     inlineTeamText(w) && w.teamWireVersion == 2 && w.instructionFile != nil &&
       w.needsAttachmentControl && w.resolvedURL == nil && w.result == nil
@@ -1900,7 +1908,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
           // This probe saw the original unsent marker. The send path still
           // requires the upload receipt, exact file, target and enabled control.
           do { try self.submitVerifiedDraft(id, original, repairFile: true,
-                                            existingUploadOnly: !original.needsAttachmentControl) }
+                                            existingUploadOnly: !original.needsAttachmentControl && !self.changedBeforeFirstUpload(original)) }
           catch { self.fail("storage") }
           return
         }
@@ -2068,6 +2076,16 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         self.invokeWeb(id, original, inspect: true, checkDraft: true, continueOriginalUpload: true)
       } else if !inspect && state == "draft" {
         self.fail("reviewerDraft")
+        // The chooser changed before it ever received a file. Probe only the
+        // original unsent marker. submitVerifiedDraft journals resumeDraft,
+        // preventing another automatic attempt if this one also stops.
+        if !continueOriginalUpload, w.resumeDraft != true, self.run?.stopRequested != true,
+           self.retainedAttempt?.id == id, let original = self.retainedAttempt?.web,
+           original.id == w.id, self.changedBeforeFirstUpload(original),
+           self.canFinishOnReturn(a, original, reviewer), reviewer.window?.isKeyWindow != true {
+          self.invokeWeb(id, original, inspect: true, checkDraft: true, continueOriginalUpload: true)
+          return
+        }
         if response["reason"] as? String == "EXACT_SEND_CONTROL_NOT_READY_NO_MESSAGE_SENT",
            w.instructionFile == nil, ["disabled", "hidden", "missing"].contains(response["sendControlStatus"] as? String ?? "") {
           self.inspectUnsentDraftOnce(id)
@@ -2543,6 +2561,7 @@ extension TeamWorkspace {
               ["UPLOAD_NOT_CONFIRMED_NO_MESSAGE_SENT", "UPLOADED_FILE_NOT_VISIBLE_NO_MESSAGE_SENT"].contains(w.dispatchReason ?? "") {
         state = "attachmentPreviewPending"
       }
+      else if w.dispatchReason == "UPLOAD_CONTROL_CHANGED_NO_MESSAGE_SENT" && !uncertain { state = "uploadControlChanged" }
       else if w.dispatchReason == "EXACT_SEND_CONTROL_NOT_READY_NO_MESSAGE_SENT" { state = "sendControlUnavailable" }
       else { state = w.dispatchReason == "DRAFT_CHECK_TIMED_OUT_NO_MESSAGE_SENT" ? "draftPreparationDelayed" : "retainedDraft" }
       return ["confirmedSent":sent, "step":a.id, "member":a.role, "provider":w.provider, "retained":!uncertain,
