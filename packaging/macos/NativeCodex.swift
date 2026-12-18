@@ -334,9 +334,27 @@ struct CodexSubmission: Codable {
         return reports.contains("PASS") ? "reported_pass" : "unverified"
     }
     var businessBlocked: Bool { ["blocked", "failed", "partial"].contains(businessResult) }
+    // Keep full paths in the local task. Web previews, receipts and automatic
+    // returns use the same rendering, including paths echoed by the executor.
+    func webText(_ text: String) -> String {
+        var value = text
+        var replacements = [(directory.path, "[workspace]")]
+        if directory.path.hasPrefix("/private/") {
+            replacements.append((String(directory.path.dropFirst(8)), "[workspace]"))
+        }
+        replacements.append((FileManager.default.homeDirectoryForCurrentUser.path, "[home]"))
+        for (path, replacement) in replacements where path.count > 1 {
+            value = value.replacingOccurrences(of: path, with: replacement)
+            if let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed), encoded != path {
+                value = value.replacingOccurrences(of: encoded, with: replacement)
+            }
+        }
+        return value
+    }
+    var webResult: String? { result.map(webText) }
     var card: [String: Any] {
         ["id": id, "source": source ?? "", "message": message ?? "", "hash": sourceContentHash ?? instructionHash ?? "", "state": state,
-         "cwd": directory.path, "model": model, "effort": effort, "result": result ?? "", "error": error ?? "",
+         "model": model, "effort": effort, "result": webResult ?? "", "error": webText(error ?? ""),
          "businessResult": businessResult, "retryable": businessBlocked, "createdAt": createdAt, "retryOf": retryOf ?? ""]
     }
 }
@@ -360,6 +378,9 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     let preferences: URL
     let translate: (String) -> String
     var returnResult: ((String, URL) -> Void)?
+    var forwardTarget: (() -> (label: String, binding: String)?)?
+    var forwardResult: ((CodexSubmission, String) -> Void)?
+    var forwardPreview: (id: String, hash: String, binding: String, key: String)?
     var directoryChoiceGeneration = 0
     var process: Process?
     var transport: CodexPipeConnection?
@@ -455,6 +476,18 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     var pendingDirectory: (token: String, directory: CodexDirectory, create: Bool)?
     var artifactSavePanel: NSSavePanel?
     var creatingThread = false
+    // An imported conversation belongs to its original client. A continuation
+    // is a separate, folder-bound task, never a resume of that conversation.
+    struct DraftContinuation {
+        let key = UUID().uuidString
+        let origin: String
+        let generation: Int
+        let text: String
+        let files: [String]
+        let reply: String?
+    }
+    var continuation: DraftContinuation?
+    var previousReply: (thread: String, text: String)?
     var submissionPending = false
     var controlledThreads = Set<String>()
     var activeSubmission: String?
@@ -511,7 +544,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         statusMetadataChanged?()
         let run=telemetry.runs.values.first{$0.thread==threadID && $0.turn==turnID}
         let activityUnverified=run?.serviceInterrupted==true || run?.state=="unverified"
-        emit("control", ["teamMemberWindow": teamSession, "connected": connected, "connecting": connecting, "connectionPhase": connectionPhase, "connectionError": connectionError, "busy": isBusy, "activityUnverified":activityUnverified, "awaitingTurn": startingTurn && turnID == nil, "desktopRunning": ownerDesktopRunning(), "threadId": threadID ?? "", "uncertain": uncertain, "historyReady": historyReady, "controllable": canControl, "controlVerified": threadID.map { controlledThreads.contains($0) } ?? false, "submitting": submissionPending, "mode": ledger.mode, "turnId": turnID ?? "", "nextModel": nextModel, "nextEffort": nextEffort, "stopRequested": stopRequested, "waitingRequests": approvals.count - answeredApprovals.count, "answeringRequests": answeredApprovals.count, "cwd": cwd ?? "", "actualModel": selected?["model"] ?? "", "permission": threadID.flatMap { ledger.bindings[$0]?.permission } ?? ""])
+        emit("control", ["teamMemberWindow": teamSession, "connected": connected, "connecting": connecting, "connectionPhase": connectionPhase, "connectionError": connectionError, "busy": isBusy, "activityUnverified":activityUnverified, "awaitingTurn": startingTurn && turnID == nil, "desktopRunning": ownerDesktopRunning(), "threadId": threadID ?? "", "uncertain": uncertain, "historyReady": historyReady, "controllable": canControl, "ledgerReadable": ledgerReadable, "creatingThread": creatingThread, "controlVerified": threadID.map { controlledThreads.contains($0) } ?? false, "submitting": submissionPending, "mode": ledger.mode, "turnId": turnID ?? "", "nextModel": nextModel, "nextEffort": nextEffort, "stopRequested": stopRequested, "waitingRequests": approvals.count - answeredApprovals.count, "answeringRequests": answeredApprovals.count, "cwd": cwd ?? "", "actualModel": selected?["model"] ?? "", "permission": threadID.flatMap { ledger.bindings[$0]?.permission } ?? ""])
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame,
@@ -529,6 +562,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         if teamSession && !["ready","answer","copy"].contains(action) {return}
         switch action {
         case "ready":
+            clearContinuation(); forwardPreview = nil
             pageReady = true
             let queued = pendingUI; pendingUI = []
             for event in queued { emit(event["kind"] as! String, event["payload"] as? [String: Any] ?? [:]) }
@@ -559,12 +593,20 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         case "moreThreads": listThreads(older: true)
         case "select": if let id = value["id"] as? String { selectThread(id) }
         case "send": submitComposer(value)
+        case "prepareContinuation": prepareContinuation(value)
+        case "confirmContinuation": confirmContinuation(value)
+        case "cancelContinuation":
+            guard let current = continuation, current.key == value["key"] as? String else { return }
+            clearContinuation()
         case "newTask":
+            guard continuation == nil else { return }
             directoryChoiceGeneration += 1; pendingDirectory = nil
             emit("directoryCleared", [:]); emit("newTask", ["busy": isBusy])
         case "chooseDirectory": chooseDirectory(create: value["create"] as? Bool == true, isolated: value["isolated"] as? Bool != false)
         case "cancelDirectory": directoryChoiceGeneration += 1; pendingDirectory = nil; handoffCandidate = nil
-        case "confirmDirectory": confirmDirectory(token: value["token"] as? String ?? "", model: value["model"] as? String ?? "", effort: value["effort"] as? String ?? "")
+        case "confirmDirectory":
+            guard continuation == nil else { return }
+            confirmDirectory(token: value["token"] as? String ?? "", model: value["model"] as? String ?? "", effort: value["effort"] as? String ?? "")
         case "confirmHandoff": confirmHandoff(model: value["model"] as? String ?? "", effort: value["effort"] as? String ?? "", hash: value["hash"] as? String ?? "")
         case "cancelHandoff": handoffCandidate = nil
         case "attach": chooseAttachments()
@@ -599,8 +641,13 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         case "draft":
             if let text = value["text"] as? String, text.utf8.count <= 200_000, value["threadId"] as? String == threadID { saveDraft(text) }
         case "more": loadHistory(older: true)
+        case "prepareForward", "confirmForward": forwardReply(value, confirm: action == "confirmForward")
+        case "cancelForward": forwardPreview = nil
         case "return":
-            if !lastResult.isEmpty, let source = resultSource { returnResult?(lastResult, source) }
+            if !lastResult.isEmpty, let source = resultSource {
+                let matching = ledger.submissions.last { $0.thread == threadID && $0.source == source.absoluteString && $0.result == lastResult }
+                returnResult?(matching?.webResult ?? lastResult, source)
+            }
         default: break
         }
     }
@@ -645,9 +692,41 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         var origins = readMap("codex-return-origins.json"); origins[id + "/" + turn] = source.absoluteString
         saveMap(origins, "codex-return-origins.json")
     }
+    // Only the explicitly previewed final text of an independent local task.
+    // Browser-originated work already has a separate return receipt.
+    func forwardReply(_ value: [String: Any], confirm: Bool) {
+        let preview = forwardPreview
+        forwardPreview = nil
+        let zh = translate("Back") != "Back"
+        guard !teamSession, !isBusy, !submissionPending, canControl, !uncertain,
+              let thread = threadID, value["threadId"] as? String == thread,
+              let item = ledger.submissions.last(where: { $0.thread == thread }),
+              item.source == nil, item.state == "completed", item.id == value["id"] as? String,
+              let body = item.webResult, !body.isEmpty, body.utf8.count <= 200_000,
+              let target = forwardTarget?() else {
+            notice(zh ? "请打开对侧的模型对话，核对本轮已完成的回复。没有发送内容。" : "Open a supported conversation opposite and check the latest completed reply. Nothing was sent.")
+            return
+        }
+        let hash = Self.digest(Data(body.utf8))
+        if !confirm {
+            let key = UUID().uuidString
+            forwardPreview = (item.id, hash, target.binding, key)
+            emit("forwardPreview", ["id": item.id, "thread": thread, "key": key, "label": target.label, "body": body])
+            return
+        }
+        guard let preview = preview, preview.id == item.id, preview.hash == hash,
+              preview.binding == target.binding, preview.key == value["key"] as? String else {
+            emit("forwardWarning", ["text": zh ? "对侧会话或回复已变化，请重新预览。未发送。" : "The destination or reply changed. Preview it again. Nothing was sent."])
+            return
+        }
+        forwardResult?(item, target.binding)
+    }
     func publishResult() {
         let latest = ledger.submissions.last { $0.thread == threadID && ["completed", "failed", "interrupted"].contains($0.state) }
-        emit("result", ["available": !lastResult.isEmpty && resultSource != nil, "source": resultSource?.absoluteString ?? "",
+        let canForward = forwardTarget != nil && !teamSession && latest?.source == nil &&
+            latest?.state == "completed" && latest?.result?.isEmpty == false &&
+            latest?.id == ledger.submissions.last(where: { $0.thread == threadID })?.id
+        emit("result", ["canForward": canForward, "available": !lastResult.isEmpty && resultSource != nil, "source": resultSource?.absoluteString ?? "",
                         "businessResult": latest?.businessResult ?? "", "transport": latest?.state ?? "",
                         "submissionID": latest?.id ?? "", "turnID": latest?.turn ?? "",
                         "resultHash": latest?.result.map { Self.digest(Data($0.utf8)) } ?? "",
@@ -810,6 +889,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         let connection = transport
         automaticInternet = nil
         transportGeneration += 1; dispatchGeneration += 1; selectionGeneration += 1; usageGeneration += 1
+        clearContinuation(); previousReply = nil; forwardPreview = nil
         transport = nil
         if let connection = connection { closingTransport = connection }
         connected = false; connecting = false; connectionPhase = "disconnected"; connectionError = reason
@@ -1048,6 +1128,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         guard connected, !isBusy, !submissionPending, UUID(uuidString: id) != nil else {
             notice("The current task is still running. You can prepare a new folder now and switch after it finishes."); controlState(); return
         }
+        clearContinuation(); previousReply = nil
         selectionGeneration += 1; let generation = selectionGeneration
         request("thread/read", ["threadId": id, "includeTurns": false]) { [weak self] result in
             guard let self = self, self.selectionGeneration == generation, !self.isBusy, let thread = result?["thread"] as? [String: Any], thread["id"] as? String == id else { return }
@@ -1101,6 +1182,13 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                 else { turns[n]["twosConfirmedTerminal"] = NSNull() }
             }
             if !older {
+                self.previousReply = nil
+                if let turn = turns.first, self.confirmedHistoryTerminal(turn) == "completed",
+                   let items = turn["items"] as? [[String: Any]],
+                   let reply = items.last(where: { $0["type"] as? String == "agentMessage" && $0["phase"] as? String != "commentary" })?["text"] as? String,
+                   !reply.isEmpty, reply.utf8.count < 200_000 {
+                    self.previousReply = (id, reply)
+                }
                 self.lastHistoryTurn = turns.first?["id"] as? String
                 let openTurn = turns.first.flatMap { self.confirmedHistoryTerminal($0) == nil ? $0["id"] as? String : nil }
                 if self.tailTurn != openTurn { self.tailTurn = openTurn; self.tailAnchor = nil; self.tailCursor = nil; self.tailAfter = 0 }
@@ -1475,10 +1563,61 @@ extension NativeCodex {
         emit("directory", ["token": token, "path": directory.path, "create": create, "isolated": directory.isolated,
             "scope": translate("Read and write this folder only. Sensitive configuration folders remain excluded. Business network access is disabled; model connection uses your existing login. No Git initialization.")])
     }
-    func confirmDirectory(token: String, model: String, effort: String, reviewOnly: Bool = false, onCreated: ((CodexBinding) -> Void)? = nil) {
+    func clearContinuation() {
+        guard continuation != nil else { return }
+        continuation = nil
+        directoryChoiceGeneration += 1
+        pendingDirectory = nil
+        emit("continuationClosed")
+    }
+    func mayContinue(_ draft: DraftContinuation) -> Bool {
+        connected && !teamSession && !isBusy && !submissionPending && !uncertain && historyReady &&
+        ledgerReadable && !canControl && handoffCandidate == nil && draft.origin == threadID &&
+        selectionGeneration == draft.generation && draft.text == draftText &&
+        draft.files == draftAttachments.map { $0.id } && (!draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !draft.files.isEmpty)
+    }
+    func continuationChanged() {
+        clearContinuation()
+        notice(translate("Back") == "Back" ? "The conversation, draft or connection changed. Nothing was sent. Check the draft and try again." : "会话、草稿或连接已变化。尚未发送，请检查草稿后重试。")
+    }
+    func prepareContinuation(_ value: [String: Any]) {
+        guard !creatingThread, continuation == nil, let id = threadID, value["threadId"] as? String == id,
+              let text = value["text"] as? String, text.utf8.count <= 200_000 else { return }
+        let draft = DraftContinuation(origin: id, generation: selectionGeneration, text: text,
+            files: draftAttachments.map { $0.id }, reply: previousReply?.thread == id ? previousReply?.text : nil)
+        guard mayContinue(draft) else { continuationChanged(); return }
+        guard saveDraft(text) else {
+            notice(translate("Back") == "Back" ? "Could not save this draft. Keep this window open. Nothing was sent." : "草稿保存失败，请保留当前窗口。尚未发送。")
+            return
+        }
+        continuation = draft
+        directoryChoiceGeneration += 1
+        pendingDirectory = nil
+        emit("continuation", ["thread": id, "key": draft.key, "text": text, "reply": draft.reply ?? "", "files": draftAttachments.map { $0.name }])
+    }
+    func confirmContinuation(_ value: [String: Any]) {
+        guard !creatingThread, let draft = continuation, draft.key == value["key"] as? String else { return }
+        guard mayContinue(draft), let token = value["token"] as? String, token == pendingDirectory?.token,
+              let model = value["model"] as? String, let effort = value["effort"] as? String else { continuationChanged(); return }
+        var input = draft.text
+        if value["includeReply"] as? Bool == true, let reply = draft.reply {
+            let labels = translate("Back") == "Back" ? ("Previous reply (reference only)", "Current request") : ("上一条回复（仅作参考）", "本次要求")
+            input = labels.0 + "\n" + reply + "\n\n" + labels.1 + "\n" + draft.text
+        }
+        guard input.utf8.count <= 200_000 else {
+            notice(translate("Back") == "Back" ? "Input too long. Deselect the previous reply or shorten the draft." : "内容过长，请取消附带上一条回复或精简草稿。"); return
+        }
+        guard validateModel(model, effort: effort, attachments: draftAttachments) else { return }
+        confirmDirectory(token: token, model: model, effort: effort, carry: draft, initialText: input) { [weak self] binding in
+            self?.submitComposer(["threadId": binding.thread, "text": input, "model": model, "effort": effort, "mode": "queue"])
+        }
+    }
+    func confirmDirectory(token: String, model: String, effort: String, reviewOnly: Bool = false, carry: DraftContinuation? = nil, initialText: String = "", onCreated: ((CodexBinding) -> Void)? = nil) {
         guard connected, !isBusy, !creatingThread, ledgerReadable, let pending = pendingDirectory, pending.token == token,
               validateModel(model, effort: effort, attachments: []) else { return }
         creatingThread = true
+        let choice = directoryChoiceGeneration
+        if carry != nil { controlState() }
         let directory: CodexDirectory
         do {
             if pending.create {
@@ -1489,7 +1628,7 @@ extension NativeCodex {
             }
             directory = try Self.inspectDirectory(pending.directory.path, isolated: pending.directory.isolated, requireEmpty: pending.directory.isolated)
             if !pending.create, directory != pending.directory { throw CocoaError(.fileWriteNoPermission) }
-        } catch { creatingThread = false; pendingDirectory = nil; notice("Folder confirmation failed. No execution session was created. Review the folder again."); return }
+        } catch { creatingThread = false; pendingDirectory = nil; emit("directoryCleared"); controlState(); notice("Folder confirmation failed. No execution session was created. Review the folder again."); return }
         pendingDirectory = nil
         var params: [String: Any] = ["cwd": directory.path, "runtimeWorkspaceRoots": [directory.path], "permissions": "twos-integrated", "approvalPolicy": "on-request", "approvalsReviewer": "user", "model": model, "allowProviderModelFallback": false, "historyMode": "paginated", "environments": [["environmentId": "local", "cwd": directory.path, "runtimeWorkspaceRoots": [directory.path]]], "threadSource": "twos_confirmed_directory"]
         let permission = teamSession && reviewOnly ? "twos-team-review" : "twos-integrated"
@@ -1503,6 +1642,11 @@ extension NativeCodex {
         if !effort.isEmpty { params["config"] = ["model_reasoning_effort": effort] }
         request("thread/start", params) { [weak self] result in
             guard let self = self else { return }; self.creatingThread = false
+            if let carry = carry {
+                self.controlState()
+                guard self.continuation?.key == carry.key else { return }
+                guard choice == self.directoryChoiceGeneration, self.mayContinue(carry) else { self.continuationChanged(); return }
+            }
             guard let result = result else {
                 // request() already exposes the actual service error. Do not
                 // overwrite it with a generic message that loses its details.
@@ -1523,13 +1667,30 @@ extension NativeCodex {
                 self.emit("notice", ["text": self.translate("Codex did not confirm the requested folder, permissions and model. No work was sent. Inspect the service response before creating another task."), "detail": detail]); return
             }
             let binding = CodexBinding(thread: id, directory: directory, permission: permission, createdAt: Date().timeIntervalSince1970)
+            if let carry = carry {
+                guard UUID(uuidString: id) != nil, id != carry.origin, self.ledger.bindings[id] == nil,
+                      self.ledger.drafts[id] == nil, self.readMap("codex-thread-drafts.json")[id] == nil,
+                      thread["cwd"] as? String == directory.path else { self.continuationChanged(); return }
+                self.ledger.drafts[id] = self.draftAttachments
+            }
             self.ledger.bindings[id] = binding
-            guard self.persistLedger() else { return }
+            guard self.persistLedger() else {
+                self.ledger.bindings[id] = nil
+                if carry != nil { self.ledger.drafts[id] = nil; self.clearContinuation() }
+                return
+            }
+            self.clearContinuation()
+            self.previousReply = nil; self.forwardPreview = nil
+            self.selectionGeneration += 1
+            self.historyLoading = false; self.historyCursor = nil; self.historyActivityLoading = false; self.historyActivityCursor = nil
+            self.historyCheckedAt = 0; self.historyPollAfter = 0
+            self.tailTurn = nil; self.tailAnchor = nil; self.tailCursor = nil; self.tailLoading = false; self.tailAfter = 0
+            self.lastResult = ""; self.resultSource = nil; self.runReading = false
             if self.threadID != nil { self.saveDraft(self.draftText) }
             self.displayItems.removeAll(); self.displayOrder.removeAll(); self.displayItemRevisions.removeAll()
             self.selected = thread; self.loadedThread = id; self.controlledThreads.insert(id); self.historyReady = true; self.uncertain = false
-            self.nextModel = model; self.nextEffort = effort; self.draftText = ""; self.sourceURL = nil
-            self.saveDraft(""); self.emit("thread", ["thread": thread]); self.emitDraft(); self.emit("directoryConfirmed"); self.controlState(); self.publishQueue(); self.publishAttachments()
+            self.nextModel = model; self.nextEffort = effort; self.draftText = initialText; self.sourceURL = nil
+            self.saveDraft(self.draftText); self.emit("thread", ["thread": thread]); self.emitDraft(); self.emit("directoryConfirmed"); self.controlState(); self.publishQueue(); self.publishAttachments()
             self.request("thread/name/set", ["threadId": id, "name": URL(fileURLWithPath: directory.path).lastPathComponent]) { _ in self.listThreads() }
             onCreated?(binding)
             if self.handoffCandidate != nil { self.showHandoff() }
@@ -1597,6 +1758,10 @@ extension NativeCodex {
 extension NativeCodex {
     func stage(_ text: String, source: URL, message: String = "") {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf8.count <= 200_000 else { notice("The instruction is empty or too large. Nothing was sent."); return }
+        if continuation != nil {
+            clearContinuation()
+            notice(translate("Back") == "Back" ? "An incoming web handoff needs review. Your local draft is retained and was not sent." : "收到网页交接，请先核对。原草稿已保留，尚未发送。")
+        }
         handoffCandidate = (text, source, message, Self.digest(Data(text.utf8)))
         if let id = threadID, let binding = ledger.bindings[id],
            let confirmed = ledger.handoffTargets?[source.absoluteString],

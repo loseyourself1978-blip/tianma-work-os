@@ -7,6 +7,29 @@ import WebKit
 // their views, drafts and permissions while the owner changes views.
 final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
   let managed: Bool
+  private weak var contributionHost: TeamWorkspace?
+  private var contributorID: String?
+  private var workers = [String: TeamWorkspace]()
+  var memberClients: [NativeCodex] { [codex] + workers.values.map(\.codex) }
+  func recipientSession(member: String?, step: String?) -> TeamWorkspace {
+    if let member, let worker = workers[member] { return worker }
+    if let step, !step.isEmpty, let worker = workers.values.first(where: {
+      $0.run?.pending?.id == step || $0.run?.conversation?.queue.first?.id == step ||
+      $0.run?.attempts.last?.id == step
+    }) { return worker }
+    return self
+  }
+  var participantProgress: [[String: Any]] {
+    guard let current = run, let parts = current.participants else { return [] }
+    return current.members.compactMap { m -> [String:Any]? in
+      guard let p = parts[m.role] else { return nil }
+      return ["member":m.role, "state":p.state, "reason":p.reason,
+        "attempt":p.pending?.id ?? p.conversation?.queue.first?.id ?? p.attempts.last?.id ?? "",
+        "notice":workers[m.role]?.roomNotice ?? "", "recovery":workers[m.role]?.roomRecovery ?? [:],
+        "unapplied":p.unappliedWebReply?.id ?? "", "retryLocal":p.retryableContribution?.id ?? ""]
+    }
+  }
+  var workerApprovals: [[String:Any]] { workers.values.flatMap(\.roomApprovalRequests) }
   var roomChanged: (() -> Void)?
   var showRoom: (() -> Void)?
   var isForegroundRoom: (() -> Bool)?
@@ -168,10 +191,11 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         guard let current = run, current.id == id else { throw TeamError.storage }
         if managed {
           let outputRecovered = run?.conversation?.reconnectOutput(room: current.folder, at: directory) == true
+          let observation = run?.restoreWebObservationAfterTimeout() == true
           let routeRecovered = run?.recoverUnsentRouteChange() == true
           let draftRecovered = run?.recoverTimedOutDraft() == true
           let preparedRecovered = run?.recoverPreparedUnsentDraft() == true
-          if outputRecovered || routeRecovered || draftRecovered || preparedRecovered { try persist() }
+          if observation || outputRecovered || routeRecovered || draftRecovered || preparedRecovered { try persist() }
         }
         remember(run ?? current)
         if current.pendingDecision != nil {
@@ -193,6 +217,8 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     if !managed { web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent()) }
   }
   func shutdown() {
+    for worker in workers.values { worker.shutdown() }
+    workers.removeAll()
     safariVisit = nil
     repairingDraft = nil
     reconnectingLocalAttempt = nil
@@ -207,7 +233,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       NotificationCenter.default.removeObserver(token)
       terminationObserver = nil
     }
-    if run?.state == "running" || run?.state == "stopping" {
+    if contributorID == nil || contributionHost?.run?.participants != nil, run?.state == "running" || run?.state == "stopping" {
       run?.state = "paused"
       run?.reason = "restart"
       try? persist()
@@ -224,7 +250,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     }
     storageOK = false
   }
-  var hasActiveCodexTurn: Bool { codex.isBusy || codex.submissionPending }
+  var hasActiveCodexTurn: Bool { memberClients.contains { $0.isBusy || $0.submissionPending } }
   private var unreadReview: TeamAttempt? {
     guard let r = run, r.state == "blocked", ["invalidReply", "invalidReview"].contains(r.reason),
       let a = r.attempts.last, a.role == "Reviewer", a.state == "completed",
@@ -510,6 +536,14 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     run?.recordState()
     guard let r = run else { throw TeamError.storage }
     do {
+      if let id = contributorID {
+        guard let host = contributionHost, host.workers[id] === self,
+              host.run?.id == r.id, host.run?.participants?[id] != nil,
+              r.participants == nil else { throw TeamError.wrongVersion }
+        host.run?.participants?[id] = r
+        try host.persist()
+        return
+      }
       let bytes=try TeamFiles.bytes(r)
       guard bytes.count<=134_217_728 else {throw TeamError.storage}
       try bytes.write(
@@ -989,6 +1023,13 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
           observedActiveSeconds: live?.activeSeconds)
       } ?? false
       if r.expired || overdue {
+        if managed, r.state == "running", let a = r.pending, a.web?.state == "sent",
+           a.state == "sent", a.web?.mayHaveSent == true, r.stopRequested != true {
+          // Preserve the ordered queue and the original operation. Resume only
+          // via the existing read-only matching echo path, never by resending.
+          fail("webReplyPending")
+          return
+        }
         if r.state == "running" { stop(reason: "timeout") }
       }
       if r.state == "stopping", let limit = observationDeadline, Date() >= limit {
@@ -1002,8 +1043,71 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     }
     publish()
   }
+  // One existing managed state machine per recipient keeps independent web
+  // probes, timeouts and Codex ledgers. Only this room writes the shared record.
+  private func advanceSharedWork() throws {
+    guard managed, contributorID == nil, var r = run, let batch = r.conversation?.queue.first,
+          batch.kind == "parallel", r.pending == nil else { throw TeamError.wrongVersion }
+    let stopping = r.state == "stopping" || r.stopRequested == true
+    if r.participants == nil {
+      guard !stopping else { return }
+      try r.prepareSharedWork()
+      observationDeadline = nil
+      run = r; try persist()
+    }
+    guard let parts = r.participants, parts.count == r.members.count else { throw TeamError.wrongVersion }
+    if stopping || parts.values.allSatisfy({ $0.state == "completed" }) {
+      if stopping && workers.values.contains(where: { $0.run?.state == "stopping" || $0.hasActiveCodexTurn }) { return }
+      try r.collectSharedWork(stopping: stopping)
+      run = r
+      try persist()
+      for worker in workers.values { worker.shutdown() }
+      workers.removeAll()
+      publish()
+      return
+    }
+    var launch = [TeamWorkspace]()
+    for m in r.members where workers[m.role] == nil {
+      guard TeamConversation.slots.contains(m.role), var part = parts[m.role],
+            part.id == r.id, part.participants == nil, part.folder == r.folder,
+            part.conversation?.output == nil, part.conversation?.allowLocalChecks != true,
+            part.conversation?.permittedBuildRound == nil, part.conversation?.plans.isEmpty == true,
+            let original = r.conversation?.inputs.first(where: { $0.id == batch.message }),
+            r.matchesSharedRoster(original), part.conversation?.inputs.first?.id == original.id
+      else { throw TeamError.wrongVersion }
+      if part.state == "completed" { continue }
+      guard let step = part.pending?.assignment ?? part.conversation?.queue.first ?? part.attempts.last?.assignment,
+            step.kind == "contribute", step.member == m.role, step.message == batch.message,
+            part.conversation?.queue.allSatisfy({ $0 == step }) == true
+      else { throw TeamError.wrongVersion }
+      let dir = directory.appendingPathComponent("member-" + m.role, isDirectory: true)
+      let worker = TeamWorkspace(root: root, preferences: dir, translate: translate, managed: true,
+                                 browserProfileDirectory: browserProfileDirectory)
+      guard worker.storageOK, worker.run == nil else { worker.shutdown(); throw TeamError.storage }
+      worker.contributionHost = self; worker.contributorID = m.role
+      worker.isForegroundRoom = isForegroundRoom; worker.showRoom = showRoom
+      worker.otherRoomHomeDraftHash = otherRoomHomeDraftHash
+      worker.roomChanged = { [weak self] in self?.publish() }
+      // A relaunched intent is read-only until its exact receipt is recovered.
+      // A worker which has not created an intent can still start normally.
+      if part.pending != nil, part.state == "running" { part.state = "paused"; part.reason = "restart" }
+      worker.run = part; workers[m.role] = worker; run?.participants?[m.role] = part
+      launch.append(worker)
+    }
+    if !launch.isEmpty {
+      try persist()
+      for worker in launch where worker.run?.state == "running" { worker.startRoomTimer() }
+    }
+    if workers.values.contains(where: { !$0.storageOK }) { throw TeamError.storage }
+  }
+
   private func advance() {
     guard storageOK, var r = run, ["running", "stopping"].contains(r.state) else { return }
+    if managed, r.pending == nil, r.participants != nil || r.conversation?.queue.first?.kind == "parallel" {
+      do { try advanceSharedWork() }
+      catch { fail((error as? TeamError)?.rawValue ?? "storage") }
+      return
+    }
     if let a = r.pending {
       if a.web != nil { pollReviewer(a) } else { pollCodex(a) }
       return
@@ -1124,6 +1228,20 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     }
   }
   private func prepareLocalCopy(_ c: TeamConversation, for step: TeamAssignment, in scope: CodexDirectory) throws {
+    let inputs = c.mergeInputs(for: step)
+    for item in inputs {
+      let body: String
+      if let ref = item.attachment {
+        let bytes = try checkedBlob(ref.id, hash: ref.hash)
+        guard let utf8 = String(data: bytes, encoding: .utf8), Data(utf8.utf8) == bytes else {
+          throw TeamError.attachmentUnsupported
+        }
+        body = utf8
+      } else if let answer = item.answer { body = answer.text }
+      else { throw TeamError.invalidInput }
+      let staged = try TeamArtifacts.stage(body, path: item.path, in: scope, previous: nil)
+      try TeamArtifacts.commit(staged, in: scope)
+    }
     let delivery = step.kind == "verify" ? c.filesForVerification(step) : c.publishedFiles
     let manifest = delivery?.deliveryManifest
     if let v = delivery, let manifest, let output = c.output, manifest.folder == output {
@@ -1148,6 +1266,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
           edits = try TeamArtifacts.unfinishedEdits(to: manifest, in: scratch)
         } else {
           edits = try TeamArtifacts.firstDraftSources(in: scratch)
+          for item in inputs { edits.removeValue(forKey: item.path) }
         }
       }
     }
@@ -1155,7 +1274,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       for (name, entry) in manifest.files {
         guard let owner = c.ownedFiles[name], owner.hash == entry.sha256 else { throw TeamError.fileConflict }
         let bytes = try TeamArtifacts.verifiedContents(name, owner: owner, in: output)
-        guard let text = TeamArtifacts.utf8FileText(bytes) else { throw TeamError.invalidInput }
+        guard let text = TeamArtifacts.storedContents(bytes, path: name) else { throw TeamError.invalidInput }
         if edits[name] == nil { edits[name] = text }
       }
     }
@@ -1408,7 +1527,8 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     }
   }
   private func lastRoomConversation(role: String, service: String, home: URL) -> URL? {
-    guard let last = run?.attempts.last(where: {
+    let history = (contributionHost?.run?.attempts ?? []) + (run?.attempts ?? [])
+    guard let last = history.last(where: {
       $0.role == role && $0.web?.provider == service && $0.web?.resolvedURL != nil
     }), let raw = last.web?.resolvedURL, let url = URL(string: raw),
       NativeWorkbench.restorableURL(url, service: home) == url, Self.conversation(url, service: service)
@@ -2931,6 +3051,13 @@ extension TeamWorkspace {
     timer=t;RunLoop.main.add(t,forMode:.common)
   }
   func stopRoom() {
+    if run?.participants != nil {
+      run?.state = "stopping"; run?.stopRequested = true; run?.reason = "stopped"
+      run?.conversation?.stoppedByUser = true
+      do { try persist() } catch { publish(); return }
+      for worker in workers.values where worker.run?.state != "completed" { worker.stopRoom() }
+      startRoomTimer(); publish(); return
+    }
     safariVisit = nil
     safariState = ""
     repairingDraft = nil
@@ -3026,7 +3153,7 @@ extension TeamWorkspace {
 
   func retryInvalidReply(_ id: String) throws {
     try changeRoom { r in
-      guard let a = r.unappliedWebReply, a.id == id, let old = a.assignment,
+      guard let a = r.unappliedWebReply ?? r.retryableContribution, a.id == id, let old = a.assignment,
             var c = r.conversation, old.round == c.round,
             !c.queue.contains(where: { $0.id == old.id }),
             c.inputs.contains(where: { $0.id == old.message }),
@@ -3039,6 +3166,12 @@ extension TeamWorkspace {
   }
 
   func resumeRoom()throws {
+    if let r = run, r.participants != nil {
+      guard r.stopRequested != true, r.conversation?.stoppedByUser == false else { throw TeamError.wrongVersion }
+      run?.state = "running"; run?.reason = ""
+      try persist(); try advanceSharedWork()
+      startRoomTimer(); publish(); return
+    }
     if managed, let current = run, current.reason == "changedDirectory",
        run?.conversation?.reconnectOutput(room: current.folder, at: directory) == true {
       try persist()
@@ -3181,7 +3314,10 @@ extension TeamWorkspace {
                                 extending prior: TeamFileRevision?,
                                 preserving frozen: TeamDeliveryManifest? = nil) throws -> TeamDeliveryManifest {
     guard let folder = c.output else { throw TeamError.outputNeeded }
-    var origins = v.files.mapValues { (NativeCodex.digest(Data($0.utf8)), v.digest) }
+    var origins = [String:(String,String)]()
+    for (path, content) in v.files {
+      origins[path] = (NativeCodex.digest(try TeamArtifacts.payload(content, path: path)), v.digest)
+    }
     if let frozen {
       for (path, entry) in frozen.files where origins[path] == nil {
         origins[path] = (entry.sha256, entry.contentRevision)
@@ -3195,7 +3331,7 @@ extension TeamWorkspace {
         }
       } else if previous == nil {
         for (path, content) in prior.files where origins[path] == nil && c.ownedFiles[path] != nil {
-          origins[path] = (NativeCodex.digest(Data(content.utf8)), prior.digest)
+          origins[path] = (NativeCodex.digest(try TeamArtifacts.payload(content, path: path)), prior.digest)
         }
       }
     }
@@ -3389,7 +3525,7 @@ extension TeamWorkspace {
       guard manifest.folder == f else { throw TeamError.changedDirectory }
       for (path, content) in v.files {
         guard let entry = manifest.files[path], entry.contentRevision == v.digest,
-              entry.sha256 == NativeCodex.digest(Data(content.utf8)) else { throw TeamError.fileConflict }
+              entry.sha256 == NativeCodex.digest(try TeamArtifacts.payload(content, path:path)) else { throw TeamError.fileConflict }
       }
       for (path, entry) in manifest.files {
         guard let owned = c.ownedFiles[path], owned.hash == entry.sha256 else { throw TeamError.fileConflict }
@@ -3399,7 +3535,7 @@ extension TeamWorkspace {
       return
     }
     for (name,text) in v.files {
-      guard let file=c.ownedFiles[name],file.hash==NativeCodex.digest(Data(text.utf8)) else {throw TeamError.fileConflict}
+      guard let file=c.ownedFiles[name],file.hash==NativeCodex.digest(try TeamArtifacts.payload(text,path:name)) else {throw TeamError.fileConflict}
       _=try TeamArtifacts.visible(name,owner:file,in:f)
     }
   }
@@ -3417,8 +3553,8 @@ extension TeamWorkspace {
       for (path, entry) in relocated.files {
         let source = c.revisions.last { $0.digest == entry.contentRevision }
         guard let body = source?.files[path],
-              body.utf8.count == entry.bytes,
-              NativeCodex.digest(Data(body.utf8)) == entry.sha256,
+              let encoded = try? TeamArtifacts.payload(body,path:path), encoded.count == entry.bytes,
+              NativeCodex.digest(encoded) == entry.sha256,
               bodies[path] == nil || (v.digest == entry.contentRevision && bodies[path] == body)
         else { throw TeamError.wrongVersion }
         bodies[path] = body
@@ -3430,7 +3566,7 @@ extension TeamWorkspace {
       try TeamArtifacts.commit(intent,in:output);c.ownedFiles[intent.path]=intent.file;c.writeIntent=nil;try record()
     }
     for (n,body) in bodies.sorted(by:{$0.key<$1.key}) {
-      if let old=c.ownedFiles[n],old.hash==NativeCodex.digest(Data(body.utf8)) {
+      if let old=c.ownedFiles[n],old.hash==NativeCodex.digest(try TeamArtifacts.payload(body,path:n)) {
         _=try TeamArtifacts.visible(n,owner:old,in:output);continue
       }
       let intent=try TeamArtifacts.stage(body,path:n,in:output,previous:c.ownedFiles[n])
@@ -3460,7 +3596,7 @@ extension TeamWorkspace {
   }
   private func checkedBlob(_ id:String,hash:String)throws->Data {
     guard UUID(uuidString:id) != nil else{throw TeamError.attachmentUnsupported}
-    let data=try WebTransferFile.read(directory.appendingPathComponent("attachments/"+id))
+    let data=try WebTransferFile.read((contributionHost?.directory ?? directory).appendingPathComponent("attachments/"+id))
     guard NativeCodex.digest(data)==hash else{throw TeamError.wrongVersion}
     return data
   }
@@ -3489,7 +3625,8 @@ extension TeamWorkspace {
       let active=r.pending,active.memberSnapshot?.service=="Codex",
       ["coordinate","direct","consult","build"].contains(active.assignment?.kind ?? ""),
       let input=c.inputs.first(where:{$0.id==key}),input.attachments.isEmpty,
-      let q=c.queue.firstIndex(where:{$0.message==key && $0.member==active.role}),
+      // A pending all-member turn must never be consumed as one Codex steer.
+      let q=c.queue.firstIndex(where:{$0.message==key && $0.member==active.role && $0.kind != "parallel"}),
       let thread=active.thread,thread==codex.threadID,let turn=codex.turnID,
       codex.controlledThreads.contains(thread),!codex.uncertain,!codex.stopRequested,
       let source=codex.ledger.submissions.first(where:{$0.id==active.clientID && $0.id==codex.activeSubmission && $0.thread==thread && $0.turn==turn}),

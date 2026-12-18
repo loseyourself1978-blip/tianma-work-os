@@ -9,6 +9,10 @@ let currentKey='', recipients=[], sending='', errorLocal='', feedStamp='', sideS
 const expanded=new Set();
 const tr=(en,zh)=>state.zh?zh:en;
 const terms={
+  contribute:['Independent work and review','独立执行与复核'],
+  parallel:['Working in parallel','并行执行'],
+  superseded:['Original request retained · excluded from merge','原请求已保留 · 不计入汇总'],
+  sharedWorkNeedsCodex:['The independent results are saved. Assign a Codex member for local production or research.','各成员的独立结果已保存。请指定一位 Codex 成员完成本机制作或资料检索。'],
   draft:['New','新建'],running:['Running','执行中'],stopping:['Stopping…','正在停止…'],stopped:['Stopped','已停止'],
   paused:['Paused','已暂停'],blocked:['Needs attention','需要处理'],awaitingOwner:['Ready for your review','等待你验收'],
   completed:['Completed','已完成'],accepted:['Accepted','已接受'],changes:['Changes requested','已要求修改'],
@@ -95,6 +99,10 @@ function send(action='send'){
 function attachment(ref){return actionLink('▤ '+ref.name,()=>post('attachment',{attachment:ref.id}));}
 function chips(){
   const nodes=[];
+  if(room?.sharedExecution&&!recipients.length){
+    nodes.push(el('small',tr('Everyone receives the task and attachments and works independently. Results are combined and reviewed. Use @ to direct a message.',
+      '全员将同时收到任务和附件，各自执行，再汇总、复核。可用 @ 指定收件人。')));
+  }
   for(const id of recipients){const b=btn('@'+(display(member(id))||id)+' ×',()=>{recipients=recipients.filter(v=>v!==id);saveDraft();chips();},'chip');nodes.push(b);}
   for(const f of room?.draft.attachments||[]){const box=el('span',undefined,'chip');const remove=actionLink('×',()=>post('detach',{attachment:f.id,key:currentKey}));remove.setAttribute('aria-label',tr('Remove ','移除 ')+f.name);box.append(attachment(f),remove);nodes.push(box);}
   $('chips').replaceChildren(...nodes);
@@ -170,6 +178,9 @@ function renderFeed(){
     const extra=el('div');
     for(const a of m.attachments)extra.append(attachment(a));
     const pending=room.queue.filter(q=>q.message===m.id&&['direct','coordinate'].includes(q.kind)).map(q=>display(member(q.member))||q.member);
+    if(room.queue.some(q=>q.kind==='parallel'&&q.message===m.id)){
+      extra.append(el('small',tr('Independent work · ','各自执行 · ')+m.members.map(display).join(' / ')));
+    }
     if(pending.length)extra.append(el('small',tr('Queued for ','待处理 · ')+pending.join(', ')));
     if(room.skippedCopies?.[m.id])extra.append(el('small',tr('Duplicate kept in history · skipped','重复消息已保留 · 已跳过派发')));
     for(const entry of (room.undelivered||[]).filter(x=>x.message===m.id))extra.append(el('small',(display(m.members.find(x=>x.role===entry.member))||entry.member)+' · '+tr('Member removed before delivery','成员已移除，消息未派发')));
@@ -278,7 +289,7 @@ function renderSide(force=false){
     for(const path of room.files){
       const c=el('div',undefined,'card');c.append(el('strong',path),el('div',!room.currentFiles.includes(path)?tr('Earlier version','较早版本'):room.mismatch===room.fileRevision?label('fileConflict'):room.fileVerdict?label(room.fileVerdict):tr('Draft · in review','草稿 · 待审核'),'small'));
       if(room.originalPaths?.[path])c.append(el('small',tr('Original filename: ','原文件名：')+room.originalPaths[path]));
-      for(const [mode,title] of [['preview',tr('Preview','预览')],['open',tr('Open','打开')],['reveal',tr('Show in Finder','在 Finder 中显示')]])c.append(actionLink(title,()=>post('file',{path,mode})));
+      for(const [mode,title] of [['preview',/\.xlsx$/i.test(path)?tr('File details','文件信息'):tr('Preview','预览')],['open',tr('Open','打开')],['reveal',tr('Show in Finder','在 Finder 中显示')]])c.append(actionLink(title,()=>post('file',{path,mode})));
       detail.append(c);
     }
     if(room.state==='awaitingOwner')detail.append(btn(tr('Accept this version','接受此版本'),()=>post('accept',{version:room.revision}),'primary'));
@@ -466,8 +477,37 @@ function notice(){
     target.append(el('span',tr('Connecting to local Codex to check the original task…','正在连接本机 Codex，连接后会自动核对原任务。')));
     return;
   }
+  if(room?.participants?.length){
+    target.hidden=false;
+    const done=room.participants.filter(p=>p.state==='completed').length;
+    target.append(el('strong',tr('Independent results','已收到独立结果')+' · '+done+'/'+room.participants.length));
+    if(room.state==='paused'&&!room.stop){
+      target.append(el('span',label(room.reason)),btn(tr('Resume remaining members','继续未完成的成员'),()=>post('reconcile')));
+    }else if(!room.stop){
+      for(const p of room.participants){
+        if(p.state==='completed')continue;
+        const panel=el('section');
+        if(p.recovery?.step)recoveryNotice(panel,p.recovery);
+        else{
+          panel.append(el('span',display(member(p.member))+' · '+label(p.notice||p.reason||p.state)));
+          if(p.state==='paused')panel.append(btn(tr('Continue this member','继续此成员'),()=>post('resumeContribution',{member:p.member,step:p.attempt})));
+          if(p.unapplied)panel.append(btn(tr('Read original answer','重读原回复'),()=>post('rereadRoomReply',{member:p.member,step:p.unapplied})));
+          if(p.unapplied||p.retryLocal)panel.append(btn(tr('Retry only this member (one new call)','仅请此成员重答一次'),()=>post('retryInvalidReply',{member:p.member,step:p.unapplied||p.retryLocal})));
+          if(p.state==='blocked'||p.reason==='invalidReply')panel.append(btn(tr('Open member','打开成员窗口'),()=>post('channel',{member:p.member})));
+        }
+        target.append(panel);
+      }
+    }
+    if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
+    return;
+  }
   if(recovery?.step){
     recoveryNotice(target,recovery);
+    if(room.sharedRestart && room.sharedRestart===recovery.step){
+      target.append(el('small',tr('Only the earlier planning request was sent. Starting over sends this task and attachments to every member, including the original recipient. The earlier request stays in history.',
+        '旧版只派发了规划。重新分派会把原任务和附件发送给每位成员，包括已收到规划的成员。原记录保留。')),
+        btn(tr('Send to all and merge results','重新发给全员并汇总'),()=>post('startSharedInstead',{step:room.sharedRestart})));
+    }
     if(state.error||errorLocal)target.append(el('small',label(state.error||errorLocal)));
     return;
   }

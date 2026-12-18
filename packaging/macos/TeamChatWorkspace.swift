@@ -199,7 +199,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       }
     }
   }
-  var codexClients: [NativeCodex] { sessions.values.map { $0.codex } }
+  var codexClients: [NativeCodex] { sessions.values.flatMap { $0.memberClients } }
   var hasActiveCodexTurn: Bool { sessions.values.contains(where: { $0.hasActiveCodexTurn }) }
   func shutdown() {
     browserGrant = nil
@@ -451,6 +451,10 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
     ]
     if let r = all[selected] {
       let c = r.conversation
+      let workers = r.members.compactMap { r.participants?[$0.role] }
+      let contributions = workers.flatMap { part in
+        (part.conversation?.answers ?? []).filter { answer in part.attempts.contains { $0.id == answer.attemptID } }
+      }
       let quotaID = sessions[selected]?.quotaLimitedBuildID
       let retryable = r.retryableLocalBuild(quotaFailureID: quotaID)
       let checkInvite = r.state == "paused" && r.reason == "decision" && r.pending == nil &&
@@ -463,7 +467,10 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           "displayState": r.roomDisplayState, "reviewAttempt": c?.revisions.last?.reviewAttempt ?? "",
           "members": jsonObject(r.members), "draft": jsonObject(c?.draft ?? TeamDraft()),
           "language": c?.language ?? "auto", "inputs": jsonObject(c?.inputs ?? []),
-          "answers": jsonObject(c?.answers ?? []),
+          "answers": jsonObject((c?.answers ?? []) + contributions),
+          "sharedRestart": r.unstartedSharedMessage ?? "",
+          "participants": sessions[selected]?.participantProgress ?? [],
+          "sharedExecution": TeamConversation.sharedExecution(r.members),
           "undelivered": jsonObject(c?.undelivered ?? []),
           "rosterChanges": jsonObject(c?.rosterChanges ?? []), "plans": jsonObject(c?.plans ?? []),
           "pending": r.pending?.id ?? "", "timedOutBuild": (r.timedOutBuild ?? retryable)?.id ?? "",
@@ -488,7 +495,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           "reviewNeedingFileEvidence": r.reviewNeedingFileEvidence?.id ?? "",
           "remainingLocalCheck": r.pending == nil && r.stopRequested != true && r.reason == "decision" && r.state == "paused" &&
             c?.localVerificationJob(members: r.members, attempts: r.attempts, includeIdentityPending: true) != nil ? c?.revisions.last?.reviewAttempt ?? "" : "",
-          "attempts": r.attempts.map { a in
+          "attempts": (r.attempts + workers.flatMap(\.attempts)).map { a in
             [
               "id": a.id, "member": a.role, "snapshot": jsonObject(a.memberSnapshot),
               "state": a.state == "intent" && a.web?.state == "draft" && a.web?.mayHaveSent == false ? "retainedDraft" : a.state, "transport": a.transportState ?? "",
@@ -515,7 +522,7 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
           "processing": processing.contains(selected),
           "catalog": sessions[selected]?.availableModels ?? [],
           "channelNotice": sessions[selected]?.roomNotice ?? "",
-          "localDecisions": sessions[selected]?.roomApprovalRequests ?? [],
+          "localDecisions": (sessions[selected]?.roomApprovalRequests ?? []) + (sessions[selected]?.workerApprovals ?? []),
         ] as [String: Any]
     }
     guard let bytes = try? JSONSerialization.data(withJSONObject: data, options: .sortedKeys),
@@ -557,7 +564,12 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
         try select(id)
         return
       }
-      let s = try editable(id)
+      let host = try editable(id)
+      let delegated: Set<String> = ["channel","adoptSelection","checkConnection","decideLocal","openAssignedConversation",
+        "restoreDraft","sendRetained","continueInMemberWindow","useCheckedSelection","continueConnection",
+        "rereadRoomReply","retryInvalidReply","continuePastSavedDraft","resumeUnsentHomeStep","resumeContribution"]
+      let s = delegated.contains(action)
+        ? host.recipientSession(member: args["member"] as? String, step: args["step"] as? String) : host
       error = ""
       switch action {
       case "htmlPermission":
@@ -750,6 +762,15 @@ final class TeamChatWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDel
       case "recheckDeliveredFiles": try s.recheckDeliveredFiles(args["step"] as? String ?? "")
       case "recoverCompletedBuild": try s.recoverCompletedBuild(args["step"] as? String ?? "")
       case "retryTimedOutBuild": try s.retryInterruptedBuild(args["step"] as? String ?? "")
+      case "startSharedInstead":
+        guard let old = args["step"] as? String, host.run?.unstartedSharedMessage == old else { throw TeamError.wrongVersion }
+        try host.changeRoom { try $0.startSharedInstead(of:old) }
+        host.startRoomTimer()
+      case "resumeContribution":
+        guard s !== host, host.run?.state == "running", let child = s.run, child.state == "paused",
+              child.stopRequested != true, let step = args["step"] as? String,
+              step == (child.pending?.id ?? child.conversation?.queue.first?.id) else { throw TeamError.wrongVersion }
+        try s.resumeRoom()
       case "stop": s.stopRoom()
       case "resumeUnsentHomeStep": try s.resumeUnsentHomeStep(args["step"] as? String ?? "")
       case "continuePastSavedDraft": try s.continuePastSavedDraft(step: args["step"] as? String ?? "")
@@ -999,7 +1020,7 @@ extension TeamChatWorkspace {
     case "reveal": NSWorkspace.shared.activateFileViewerSelecting([u])
     case "open":
       // A model-generated executable or application must never be launched by the artifact button.
-      if ["html", "htm", "md", "txt", "csv", "tsv", "json", "pdf", "png", "jpg", "jpeg"].contains(
+      if ["html", "htm", "md", "txt", "csv", "tsv", "json", "pdf", "png", "jpg", "jpeg", "xlsx"].contains(
         u.pathExtension.lowercased())
       {
         guard NSWorkspace.shared.open(u) else { throw TeamError.unavailable }
@@ -1018,6 +1039,12 @@ extension TeamChatWorkspace {
       }
     case "preview":
       let bytes = try TeamArtifacts.verifiedContents(name, owner: owner, in: folder)
+      if TeamArtifacts.workbook(name) {
+        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes.count), countStyle: .file)
+        let tip = translate("Back") == "Back" ? "Excel workbook · Use Open to view the tables." : "Excel 工作簿 · 请点击「打开」查看表格内容。"
+        showPreview(name:name, text:tip + "\n" + size + "\nSHA-256 " + owner.hash, image:nil)
+        return
+      }
       let body = String(decoding: bytes, as: UTF8.self)
       if ["html", "htm"].contains(u.pathExtension.lowercased()) {
         showHTMLPreview(name: name, body: body)

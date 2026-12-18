@@ -102,7 +102,29 @@ enum TeamArtifacts {
       data
     )
   }
-  // Deliverables are UTF-8 files, not display strings. Preserve a leading signature
+  // Only a measured local workbook may enter the binary representation.
+  // The tag lives in the JSON record, never in the published or staged file.
+  private static let workbookPrefix = "\u{0}twos-xlsx/1:"
+  static func workbook(_ path: String) -> Bool { (path as NSString).pathExtension.lowercased() == "xlsx" }
+  private static func workbookBytes(_ data: Data) -> Bool {
+    data.count <= stagedByteLimit && data.starts(with: [80,75,3,4])
+      && data.range(of: Data("[Content_Types].xml".utf8)) != nil
+      && data.range(of: Data("xl/workbook.xml".utf8)) != nil
+      && data.range(of: Data("xl/worksheets/".utf8)) != nil
+      && data.range(of: Data("vbaProject.bin".utf8)) == nil
+      && data.suffix(65557).range(of: Data([80,75,5,6])) != nil
+  }
+  static func storedContents(_ bytes: Data, path: String) -> String? {
+    if workbook(path) { return workbookBytes(bytes) ? workbookPrefix + bytes.base64EncodedString() : nil }
+    return utf8FileText(bytes)
+  }
+  static func payload(_ value: String, path: String) throws -> Data {
+    guard workbook(path), value.hasPrefix(workbookPrefix) else { return Data(value.utf8) }
+    guard let data = Data(base64Encoded: String(value.dropFirst(workbookPrefix.count))),
+          workbookBytes(data) else { throw TeamError.invalidReport }
+    return data
+  }
+  // Text deliverables are UTF-8 files, not display strings. Preserve a leading signature
   // so reopening a local CSV or Markdown file in Safari uses the author's encoding.
   static func utf8FileText(_ bytes: Data) -> String? {
     let text = String(decoding: bytes, as: UTF8.self)
@@ -120,7 +142,7 @@ enum TeamArtifacts {
       guard let (file, bytes) = try inspected(dir, name, maximum: remaining, singleLink: true) else { continue }
       remaining -= bytes.count
       if file.hash != entry.sha256 {
-        guard let text = utf8FileText(bytes) else { throw TeamError.invalidInput }
+        guard let text = storedContents(bytes, path: path) else { throw TeamError.invalidInput }
         changed[path] = text
       }
     }
@@ -130,7 +152,7 @@ enum TeamArtifacts {
   // from that same member's bound scratch directory, into a fresh private turn.
   static func firstDraftSources(in folder: CodexDirectory) throws -> [String: String] {
     let extensions: Set<String> = ["swift", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "html", "css",
-                                   "md", "txt", "csv", "svg", "toml", "sql", "sh", "rb", "go", "rs", "m", "mm", "b64",
+                                   "md", "txt", "csv", "xlsx", "svg", "toml", "sql", "sh", "rb", "go", "rs", "m", "mm", "b64",
                                    "c", "cpp", "h", "hpp", "java", "kt", "vue", "svelte"]
     let filenames: Set<String> = ["README", "LICENSE", "Makefile", "package.json", "package-lock.json", "tsconfig.json"]
     let ignored: Set<String> = ["node_modules", "vendor", "dist", "build", "target", "__pycache__", "venv"]
@@ -173,7 +195,7 @@ enum TeamArtifacts {
       let (dir, name) = try containingFolder(folder, path, create: false)
       defer { close(dir) }
       guard let (file, bytes) = try inspected(dir, name, maximum: remaining, singleLink: true),
-            expected == nil || expected?[path] == file.hash, let text = utf8FileText(bytes)
+            expected == nil || expected?[path] == file.hash, let text = storedContents(bytes, path: path)
       else { throw TeamError.fileConflict }
       remaining -= bytes.count
       files[path] = text
@@ -255,7 +277,7 @@ enum TeamArtifacts {
     guard fd >= 0 else { throw TeamError.storage }
     let h = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     do {
-      try h.write(contentsOf: Data(text.utf8))
+      try h.write(contentsOf: payload(text, path: path))
       try h.synchronize()
       try h.close()
       guard let file = try identity(dir, tmp) else { throw TeamError.storage }

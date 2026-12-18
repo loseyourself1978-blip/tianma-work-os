@@ -46,3 +46,23 @@ header{flex-wrap:wrap}#telemetry{flex-shrink:1;overflow:auto;max-height:34vh;pad
 #conversation-content{display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
 #conversation-content>.inline-panel,#conversation-content>#telemetry,#conversation-content>#approvals,#conversation-content>#result-files{flex-shrink:0}
 #conversation-content>.inline-panel{min-height:32px}#conversation-content>#approvals:not(:empty){min-height:36px}#conversation-content>#timeline{min-height:180px;overflow:auto}
+
+#composer-note{margin:0 0 7px;padding:6px 9px;border-radius:8px;background:#eaf2ef;color:#205840;font-size:12px;line-height:1.45}
+#send.carry,#continuation-dialog #confirm-folder{background:#235b45;color:white;border-radius:9px;width:auto;padding:0 12px;font-size:13px;font-weight:600}
+#continuation-dialog{padding:0;width:min(94vw,530px);border:0;border-radius:16px;box-shadow:0 12px 60px #0003}
+#continuation-dialog::backdrop{background:#10242045}
+#continuation-dialog #task-panel{margin:0;background:white;max-height:85vh;padding:18px;border:0}
+#continuation-dialog select{max-width:100%}
+#continuation-preview{font-size:13px}
+#continuation-preview details{max-width:100%;overflow-wrap:anywhere;cursor:pointer}
+#continuation-preview pre{max-height:19vh;overflow:auto;background:#f6f7f6;padding:8px}
+#reply-option{margin-top:10px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+#continuation-notice{color:#a13c17}
+#continuation-dialog .actions:last-child{position:sticky;bottom:-18px;background:white;padding:10px 0}
+#forward-dialog{width:min(90vw,520px);border:1px solid var(--line);border-radius:14px;padding:16px;overflow-wrap:anywhere}
+#forward-target,#forward-body{white-space:pre-wrap;overflow-wrap:anywhere}
+#forward-body{overflow:auto;max-height:46vh;font:inherit;background:#f5f7f5;padding:10px}
+#forward-send{background:#235b45;color:white}
+
+#forward{background:#eaf2ef;color:#205840;border:1px solid #cedfd7;font-weight:600;min-height:30px;font-size:12px;padding:4px 10px}
+#forward-state{color:#205840;overflow-wrap:anywhere}

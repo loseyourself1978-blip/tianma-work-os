@@ -3,7 +3,44 @@
  const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const post=(action,extra={})=>window.webkit.messageHandlers.twosCodex.postMessage({action,...extra});
  let controllable=false, controlVerified=false, submitting=false, catalog=[], folderToken='', handoffHash='', composing=false, compositionEndedAt=-Infinity, desiredModel='', desiredEffort='';
- let teamMemberWindow=false;
+ let forwardStatus=null;
+ let teamMemberWindow=false, ledgerReadable=true, creatingThread=false, continuation=null;
+ const taskAnchor=document.createComment('task panel');
+ $('task-panel').before(taskAnchor);
+ function closeContinuation(){
+  if(!continuation)return;
+  continuation=null;folderToken='';
+  $('task-panel').hidden=true;$('continuation-preview').hidden=true;
+  $('continuation-dialog').close();taskAnchor.after($('task-panel'));
+  for(const id of ['draft-preview','reply-preview','continuation-notice','folder-path','folder-scope'])$(id).textContent='';
+  $('include-reply').checked=false;$('model-note').hidden=true;
+  $('task-title').textContent=t('Choose the task folder','选择任务目录');
+  $('confirm-folder').textContent=t('Confirm folder and create task','确认目录并创建任务');
+  updateControls();
+ }
+ function openContinuation(p){
+  if(p.thread!==selected||p.text!==$('draft').value||controllable){post('cancelContinuation',{key:p.key});return;}
+  continuation=p;folderToken='';
+  const panel=$('task-panel'),dialog=$('continuation-dialog');
+  $('directory-mode').value='isolated';
+  $('folder-path').textContent=$('folder-scope').textContent=$('continuation-notice').textContent='';
+  $('task-title').textContent=t('Continue in a new Codex task','带草稿新建 Codex 任务');
+  $('continuation-info').textContent=t('Choose a working folder. The original conversation and draft stay intact. Only the content selected here will go to Codex.','选择工作目录。原会话和草稿都会保留。新任务只会收到下方选定的内容。');
+  $('draft-label').textContent=t('Review draft','查看草稿')+(p.files.length?' · '+p.files.join('、'):'');
+  $('draft-preview').textContent=p.text;
+  $('reply-option').hidden=!p.reply;$('include-reply').checked=false;
+  $('reply-label').textContent=t('Include the previous Codex reply as context','附带上一条 Codex 回复作为参考');
+  $('preview-label').textContent=t('Preview reply','预览回复');$('reply-preview').textContent=p.reply;
+  $('continuation-preview').querySelectorAll('details').forEach(el=>el.open=false);
+  fillModels('task-model',$('model').value);fillEfforts('task-effort',$('model').value,$('effort').value);
+  dialog.append(panel);panel.hidden=false;$('continuation-preview').hidden=false;
+  updateControls();dialog.showModal();panel.scrollTop=0;
+ }
+ function cancelFolder(){
+  if(continuation){post('cancelContinuation',{key:continuation.key});closeContinuation();$('draft').focus();return;}
+  post('cancelDirectory');folderToken='';$('task-panel').hidden=true;$('handoff-panel').hidden=true;updateControls();
+ }
+ $('continuation-dialog').oncancel=e=>{e.preventDefault();cancelFolder();};
  let connecting=false,connectionPhase='disconnected',connectionError='';
  let historyActivity={};
  let retryNotice=false,resultReceipt={};
@@ -13,7 +50,8 @@
  let zh=false, connected=false, busy=false, desktop=false, uncertain=false, historyReady=false, resultAvailable=false, selected='', savedThread='', draftTimer, lastFinal='', source='', items=new Map();
  const t=(en,cn)=>zh?cn:en;
  function showNotice(text,detail=''){
-  retryNotice=false;
+  retryNotice=false;delete $('notice').dataset.transfer;
+  if(continuation){$('continuation-notice').textContent=text;$('continuation-notice').scrollIntoView({block:'nearest'});}
   $('notice-text').textContent=text;$('notice-detail').textContent=detail;$('notice-details').hidden=!detail;$('notice').hidden=false;
  }
  const markdown=x=>window.twosMarkdown(String(x??''));
@@ -74,25 +112,60 @@
  }
  function updateControls(){
   historyActivityLabels();
+  $('forward').hidden=!resultReceipt.canForward||teamMemberWindow||!controllable||busy||uncertain||submitting;
+  const transfer=forwardStatus?.message==='codex-reply-'+resultReceipt.submissionID ? forwardStatus : null;
+  $('forward-state').hidden=$('forward').hidden||!transfer;
+  $('forward-state').textContent=transfer?.state==='draft'?t('Draft ready. Resume when the destination can send.','草稿已保留，对侧可以发送后点“继续交接”。'):(transfer?.label||'');
+  $('forward').disabled=!!transfer&&['sending','queued','sent','unknown','reply','generation_stopped'].includes(transfer.state);
+  $('forward').textContent=transfer&&['draft','queue_paused'].includes(transfer.state)?t('Resume handoff…','继续交接…'):t('Send reply to other pane…','将回复发给对侧…');
   const checked=!!resultReceipt.ownerResultConfirmed;
   $('result-confirmation').hidden=!resultReceipt.submissionID||transport!=='completed'||busy||uncertain;
   $('confirm-result').hidden=checked;
   $('result-confirmation-note').textContent=checked?t('Your check is recorded for this result. The executor report is preserved.','已记录你对本次结果的确认，执行器原回报保留。'):t('Optional, after you have checked the result. Does not start another run.','检查结果后可选确认，不会开始新的执行。');
   const available=id=>catalog.some(x=>x.model===$(id).value&&!x.hidden);
-  $('send').disabled=teamMemberWindow||!connected||!selected||!historyReady||!controllable||uncertain||submitting||(awaitingTurn&&$('mode').value==='steer')||!available('model')||(!$('draft').value.trim()&&!$('attachments').children.length);
+  const imported=!!selected&&!controllable&&!teamMemberWindow;
+  const hasInput=!!$('draft').value.trim()||!!$('attachments').children.length;
+  const tooLong=$('draft').value.length>66000&&new TextEncoder().encode($('draft').value).length>200000;
+  const reason=!ledgerReadable?t('Delivery records are unreadable. Reconnect before sending.','无法读取交付记录，请重新连接后再发送。'):
+   !connected?t('Connect to local Codex to send.','连接本机 Codex 后才能发送。'):
+   !selected?t('Choose a conversation or create a task first.','请先选择会话或新建任务。'):
+   uncertain?t('Check the previous delivery before sending.','请先核对上一条消息的送达状态。'):
+   !historyReady?t('Waiting for history. Use Refresh if this persists.','正在读取历史，若一直未完成请点刷新。'):
+   creatingThread?t('Creating task…','正在创建任务…'):
+   submitting?t('Waiting for the last submission…','正在等待上次提交的回执…'):
+   imported&&busy?t('Wait for the current turn to finish.','请等待当前轮结束。'):
+   imported&&!$('handoff-panel').hidden?t('Finish or cancel the web handoff first.','请先完成或取消网页交接。'):
+   !imported&&awaitingTurn&&$('mode').value==='steer'?t('Wait for this turn or choose Queue.','请等本轮开始，或选择排队。'):
+   !imported&&(!available('model')||$('effort').selectedOptions[0]?.disabled)?t('Choose an available model and reasoning level.','请选择可用的模型和推理档位。'):
+   tooLong?t('Draft too long. Shorten it or attach a file.','草稿过长，请精简或改用附件。'):'';
+  $('send').disabled=teamMemberWindow||!!reason||!hasInput||!!continuation;
+  $('draft').placeholder=imported?t('Write a draft for a new task…','写下要带到新任务的内容…'):t('Continue in this Codex conversation…','让 Codex 做点什么…');
+  $('send').classList.toggle('carry',imported);
+  $('send').textContent=imported?t('Continue','带草稿继续'):'↑';
+  $('composer-note').textContent=reason||(imported?t('Read-only history. Continue opens a new task and keeps this draft.','此会话只读。继续将新建独立任务，保留这里的草稿。'):'');
+  $('composer-note').hidden=teamMemberWindow||!$('composer-note').textContent||(!imported&&!hasInput);
+  $('keyboard-help').textContent=imported?t('Enter to choose a folder · Shift+Enter for a new line','Enter 选择目录 · Shift+Enter 换行'):t('Enter to send · Shift+Enter for a new line','Enter 发送 · Shift+Enter 换行');
   document.querySelectorAll('[data-chat-id]').forEach(b=>b.disabled=busy||submitting||connecting);updateHistorySync();$('model').disabled=false;$('refresh').disabled=busy||submitting||connecting;$('reconnect').hidden=!uncertain;$('stop').hidden=!busy||uncertain||awaitingTurn;$('stop').disabled=stopRequested;$('stop').textContent=stopRequested?t('Stopping…','正在停止…'):t('Stop','停止');$('return').hidden=!resultAvailable;
   $('draft').disabled=false;$('workspace').hidden=!selected;$('files').hidden=!selected||!controllable;$('session-details').hidden=!selected;$('new-task').disabled=!connected||connecting;
   for(const id of ['draft','attach','send','model','effort','mode'])$(id).hidden=teamMemberWindow;
+  if(imported)$('mode').hidden=true;
   if(teamMemberWindow)$('keyboard-help').textContent=t('Return to the group and @mention this member to add to the current task.','返回群聊并 @ 这位成员，即可补充当前任务。');
   $('next-turn').hidden=!busy||teamMemberWindow;$('next-turn').textContent=t('Model and reasoning changes apply to the next turn. Steer keeps this turn’s settings.','模型和推理档位变更在下一轮生效；Steer 保持当前轮设置。');
   $('status').textContent=stopRequested?t('Stop requested · waiting for the actual turn to end','已请求停止 · 等待当前轮实际结束'):waitingRequests?t('Waiting for your decision','等待你的决定'):answeringRequests?t('Response sent · waiting for service confirmation','回答已发送 · 等待服务确认'):uncertain?t('Delivery needs verification · input retained','送达状态待核验 · 输入已保留'):activityUnverified?t('Service connection interrupted · task state needs verification; no automatic restart','服务连接中断 · 任务状态待核验，不会自动重启'):awaitingTurn?t('Input accepted · waiting for the actual turn to start','输入已接收 · 等待实际轮次开始'):busy?t('Codex is working · you can keep typing','Codex 正在执行 · 可以继续输入'):selected&&!controllable?t('History only · control is not shared with the official App. Create an independent task to work here.','仅查看历史 · 未取得官方 App 会话控制权。可新建独立任务在此执行。'):outcomeLabel()?outcomeLabel():selected?(controlVerified?t('Folder-bound task · execution controlled by this connection','目录已绑定 · 本连接控制执行'):t('Folder confirmed · control will be verified before sending','目录已确认 · 发送前核验执行控制权')):'';
   $('task-busy').hidden=!busy;$('task-busy').textContent=t('You can prepare this folder now. Confirm after the current task finishes; it will not be interrupted.','可以先准备目录，当前任务完成后再确认；不会中断当前执行。');
-  $('confirm-folder').disabled=!folderToken||busy||!connected||connecting||!available('task-model');
+  if(continuation){
+   $('model-note').hidden=available('task-model')&&!$('task-effort').selectedOptions[0]?.disabled;
+   $('model-note').textContent=t('Select an available model and reasoning level for the new task.','原模型或推理档位不可用，请为新任务选择可用选项。');
+  }
+  if(continuation)$('confirm-folder').textContent=creatingThread?t('Creating task…','正在创建任务…'):t('Create task and send','创建任务并发送');
+  for(const id of ['directory-mode','choose-folder','create-folder','task-model','task-effort','include-reply'])$(id).disabled=creatingThread;
+  $('confirm-folder').disabled=(!!continuation&&(!!reason||!imported))||creatingThread||!!$('task-effort').selectedOptions[0]?.disabled||!folderToken||busy||!connected||connecting||!available('task-model');
   $('confirm-handoff').disabled=!connected||!controllable||uncertain||submitting||!available('model');
   $('confirm-handoff').textContent=queuePaused?t('Save to paused queue','保存到已暂停队列'):busy?t('Queue after this task','加入后续队列'):t('Send and start','交付并开始');
   connectionStatus();
   $('attach').disabled=!selected;
-  $('send').title=busy?($('mode').value==='queue'?t('Queue after this turn','排队，当前轮结束后执行'):t('Steer this turn','补充当前轮')):t('Send','发送');
+  $('send').title=reason||(imported?t('Choose a folder and continue','选择目录并继续'):busy?($('mode').value==='queue'?t('Queue after this turn','排队，当前轮结束后执行'):t('Steer this turn','补充当前轮')):t('Send','发送'));
+  $('send').setAttribute('aria-label',$('send').title);
  }
  function resizeDraft(){const field=$('draft');field.style.height='auto';field.style.height=Math.min(180,Math.max(48,field.scrollHeight))+'px';}
  function updateScroll(){const log=$('timeline');$('latest').hidden=log.scrollHeight-log.scrollTop-log.clientHeight<100;}
@@ -359,10 +432,29 @@
 
    for(const button of document.querySelectorAll('[data-file]'))button.textContent=({view:t('View file','查看文件'),save:t('Save as…','另存为…'),reveal:t('Show in Finder','在 Finder 显示'),browser:t('Open webpage','打开网页')})[button.dataset.operation];
   }
+  else if(kind==='forwardWarning'){showNotice(p.text);$('notice').dataset.transfer='true';}
+  else if(kind==='forwardStatus'){forwardStatus=p;updateControls();}
+  else if(kind==='forwardPreview'){
+   if(selected!==p.thread||resultReceipt.submissionID!==p.id||$('forward-dialog').open)return;
+   if($('notice').dataset.transfer){$('notice').hidden=true;delete $('notice').dataset.transfer;}
+   $('forward-title').textContent=t('Send this reply?','将这条回复发送到对侧？');
+   $('forward-target').textContent=p.label;
+   $('forward-body').textContent=p.body;
+   $('forward-help').textContent=t('Check for sensitive information. Only the text below is sent. The workspace path is masked.','请核对下方正文。工作目录路径已替换，不附带文件或其他消息。');
+   $('forward-cancel').textContent=t('Cancel','取消');
+   $('forward-send').textContent=t('Send to other pane','发送给对侧');
+   $('forward-send').onclick=()=>{if(!$('forward-dialog').open)return;$('forward-dialog').close();post('confirmForward',{id:p.id,threadId:p.thread,key:p.key});};
+   $('forward-dialog').showModal();$('forward-cancel').focus();
+  }
+  else if(kind==='continuation')openContinuation(p);
+  else if(kind==='continuationClosed')closeContinuation();
   else if(kind==='directoryCleared'){folderToken='';$('folder-path').textContent='';$('folder-scope').textContent='';updateControls();}
-  else if(kind==='control'){teamMemberWindow=!!p.teamMemberWindow;window.twosTelemetry?.selectThread(p.threadId||'');connected=p.connected;connecting=!!p.connecting;connectionPhase=p.connectionPhase||(connected?'connected':'disconnected');connectionError=p.connectionError||'';busy=p.busy;activityUnverified=!!p.activityUnverified;awaitingTurn=!!p.awaitingTurn;stopRequested=!!p.stopRequested;waitingRequests=p.waitingRequests||0;answeringRequests=p.answeringRequests||0;actualCwd=p.cwd||actualCwd;actualModel=p.actualModel||actualModel;activeTurn=p.turnId||'';sessionFacts(p);uncertain=!!p.uncertain;historyReady=!!p.historyReady;desktop=p.desktopRunning;selected=p.threadId||'';controllable=!!p.controllable;controlVerified=!!p.controlVerified;submitting=!!p.submitting;if(p.mode)$('mode').value=p.mode;if(p.nextModel){desiredModel=p.nextModel;desiredEffort=p.nextEffort||'';if(catalog.length){fillModels('model',desiredModel);fillEfforts('effort',desiredModel,desiredEffort);}}updateControls();}
+  else if(kind==='control'){
+   if(!p.connected&&$('forward-dialog').open)$('forward-dialog').close();
+   if(!p.connected&&continuation)closeContinuation();
+   ledgerReadable=p.ledgerReadable!==false;creatingThread=!!p.creatingThread;teamMemberWindow=!!p.teamMemberWindow;window.twosTelemetry?.selectThread(p.threadId||'');connected=p.connected;connecting=!!p.connecting;connectionPhase=p.connectionPhase||(connected?'connected':'disconnected');connectionError=p.connectionError||'';busy=p.busy;activityUnverified=!!p.activityUnverified;awaitingTurn=!!p.awaitingTurn;stopRequested=!!p.stopRequested;waitingRequests=p.waitingRequests||0;answeringRequests=p.answeringRequests||0;actualCwd=p.cwd||actualCwd;actualModel=p.actualModel||actualModel;activeTurn=p.turnId||'';sessionFacts(p);uncertain=!!p.uncertain;historyReady=!!p.historyReady;desktop=p.desktopRunning;selected=p.threadId||'';controllable=!!p.controllable;controlVerified=!!p.controlVerified;submitting=!!p.submitting;if(p.mode)$('mode').value=p.mode;if(p.nextModel){desiredModel=p.nextModel;desiredEffort=p.nextEffort||'';if(catalog.length){fillModels('model',desiredModel);fillEfforts('effort',desiredModel,desiredEffort);}}updateControls();}
   else if(kind==='newTask'){folderToken='';$('folder-path').textContent='';$('folder-scope').textContent='';$('task-panel').hidden=false;$('task-panel').scrollIntoView({block:'nearest'});updateControls();}
-  else if(kind==='directory'){folderToken=p.token;$('folder-path').textContent=p.path;$('folder-scope').textContent=p.scope;$('task-panel').hidden=false;updateControls();}
+  else if(kind==='directory'){$('continuation-notice').textContent='';folderToken=p.token;$('folder-path').textContent=p.path;$('folder-scope').textContent=p.scope;$('task-panel').hidden=false;updateControls();}
   else if(kind==='directoryConfirmed'){folderToken='';$('task-panel').hidden=true;$('notice').hidden=true;}
   else if(kind==='handoff'){
    handoffHash=p.hash;$('handoff-panel').hidden=false;$('handoff-preview').textContent=p.text;
@@ -370,7 +462,7 @@
    $('handoff-scope').textContent=t('These instructions, selected attachments and the controller-verified task folder context will be sent. Folder permissions and tool approvals remain in force.','发送这份完整指令、你选择的附件和控制端核验后的任务目录上下文。目录边界和工具批准保持有效。');
    if(!p.canControl)$('task-panel').hidden=false;updateControls();
   }
-  else if(kind==='handoffReceipt'){$('handoff-panel').hidden=true;}
+  else if(kind==='handoffReceipt'){$('handoff-panel').hidden=true;updateControls();}
   else if(kind==='queue')renderQueue(p);
   else if(kind==='attachments'){
    $('attachments').replaceChildren();
@@ -402,6 +494,7 @@
   }else if(kind==='models'){
    catalog=p.items||[];fillModels('model',desiredModel);fillEfforts('effort',$('model').value,desiredEffort);fillModels('task-model');updateControls();
   }else if(kind==='thread'){
+   if($('forward-dialog').open){post('cancelForward');$('forward-dialog').close();}
    if(selected!==p.thread.id){$('session-details').open=false;$('session-technical').open=false;}
    window.twosTelemetry?.selectThread(p.thread.id);selected=p.thread.id;rememberThread(p.thread);renderNavigation();actualCwd=p.thread.cwd||'';actualModel=p.thread.model||'';$('cwd').textContent=actualCwd;$('cwd').title=actualCwd;if(catalog.length){fillModels('model',p.thread.model||'');fillEfforts('effort',$('model').value,p.thread.reasoningEffort||'');}
    historySync={};updateHistorySync();historyActivity={};$('saved-history').hidden=false;$('history-activity-items').replaceChildren();historyActivityLabels();
@@ -466,20 +559,24 @@
  $('workspace').onclick=()=>post('workspace');$('more').onclick=()=>post('more');$('return').onclick=()=>post('return');$('stop').onclick=()=>post('interrupt',{threadId:selected,turnId:activeTurn});
  $('draft').addEventListener('input',()=>{resizeDraft();updateControls();clearTimeout(draftTimer);draftTimer=setTimeout(()=>post('draft',{threadId:selected,text:$('draft').value}),180);});
  $('draft').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!composing&&e.keyCode!==229&&performance.now()-compositionEndedAt>50){e.preventDefault();if(!$('send').disabled)$('composer').requestSubmit();}});
- $('composer').onsubmit=e=>{e.preventDefault();if($('send').disabled)return;clearTimeout(draftTimer);post('draft',{threadId:selected,text:$('draft').value});post('send',{threadId:selected,text:$('draft').value,...inputSettings(),mode:$('mode').value});};
+ $('composer').onsubmit=e=>{e.preventDefault();if($('send').disabled)return;clearTimeout(draftTimer);post('draft',{threadId:selected,text:$('draft').value});post(controllable?'send':'prepareContinuation',{threadId:selected,text:$('draft').value,...inputSettings(),mode:$('mode').value});};
  $('new-task').onclick=()=>post('newTask');$('handoff-new').onclick=()=>post('newTask');
  $('choose-folder').onclick=()=>post('chooseDirectory',{create:false,isolated:$('directory-mode').value==='isolated'});$('create-folder').onclick=()=>post('chooseDirectory',{create:true,isolated:$('directory-mode').value==='isolated'});
  $('directory-mode').onchange=()=>{post('directoryMode');folderToken='';$('folder-path').textContent='';$('folder-scope').textContent='';updateControls();};
- $('confirm-folder').onclick=()=>post('confirmDirectory',{token:folderToken,model:$('task-model').value,effort:$('task-effort').value});
- $('cancel-folder').onclick=()=>{post('cancelDirectory');folderToken='';$('task-panel').hidden=true;$('handoff-panel').hidden=true;};
- $('confirm-handoff').onclick=()=>post('confirmHandoff',{hash:handoffHash,...inputSettings()});$('cancel-handoff').onclick=()=>{post('cancelHandoff');$('handoff-panel').hidden=true;};
- $('mode').onchange=()=>{updateControls();post('mode',{mode:$('mode').value});};$('model').onchange=()=>{fillEfforts('effort',$('model').value);updateControls();post('model',inputSettings());};$('effort').onchange=()=>post('model',inputSettings());
+ $('confirm-folder').onclick=()=>post(continuation?'confirmContinuation':'confirmDirectory',{key:continuation?.key||'',includeReply:$('include-reply').checked,token:folderToken,model:$('task-model').value,effort:$('task-effort').value});
+ $('cancel-folder').onclick=cancelFolder;
+ $('confirm-handoff').onclick=()=>post('confirmHandoff',{hash:handoffHash,...inputSettings()});$('cancel-handoff').onclick=()=>{post('cancelHandoff');$('handoff-panel').hidden=true;updateControls();};
+ $('mode').onchange=()=>{updateControls();post('mode',{mode:$('mode').value});};$('model').onchange=()=>{fillEfforts('effort',$('model').value);updateControls();post('model',inputSettings());};$('effort').onchange=()=>{updateControls();post('model',inputSettings());};$('task-effort').onchange=updateControls;
  $('task-model').onchange=()=>{fillEfforts('task-effort',$('task-model').value);updateControls();};
  $('attach').onclick=()=>post('attach');$('resume-queue').onclick=()=>post('resumeQueue');$('inspect-delivery').onclick=()=>post('inspectDelivery');
  $('draft').addEventListener('compositionstart',()=>composing=true);$('draft').addEventListener('compositionend',()=>{composing=false;compositionEndedAt=performance.now();});
  $('composer').addEventListener('dragover',e=>{e.preventDefault();$('composer').classList.add('dragover');});$('composer').addEventListener('dragleave',()=>$('composer').classList.remove('dragover'));
  $('composer').addEventListener('drop',e=>{e.preventDefault();$('composer').classList.remove('dragover');acceptFiles([...e.dataTransfer.files]);});
  $('draft').addEventListener('paste',e=>{const files=[...e.clipboardData.items].filter(x=>x.kind==='file'&&x.type.startsWith('image/')).map(x=>x.getAsFile()).filter(Boolean);if(files.length){e.preventDefault();acceptFiles(files);}});
+ $('forward').onclick=()=>post('prepareForward',{id:resultReceipt.submissionID,threadId:selected});
+ $('forward-dialog').oncancel=()=>post('cancelForward');
+ $('forward-dialog').onclose=()=>{$('forward-body').textContent=$('forward-target').textContent='';$('forward-send').onclick=null;};
+ $('forward-cancel').onclick=()=>{$('forward-dialog').close();post('cancelForward');};
  $('confirm-result').onclick=()=>post('confirmResult',{threadId:selected,id:resultReceipt.submissionID,turn:resultReceipt.turnID,resultHash:resultReceipt.resultHash});
  $('files').onclick=$('artifact-refresh').onclick=()=>post('artifacts',{threadId:selected});$('artifact-close').onclick=()=>$('artifact-panel').hidden=true;$('artifact-view-close').onclick=()=>$('artifact-view').close();
  document.addEventListener('click',e=>{const button=e.target.closest('[data-file]');if(button)post('artifact',{threadId:selected,path:button.dataset.file,operation:button.dataset.operation});else if(e.target.closest('[data-more-files]'))post('artifacts',{threadId:selected});});

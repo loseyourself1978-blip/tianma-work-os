@@ -131,9 +131,9 @@ struct TeamAttempt: Codable {
   func observationExpired(at now: Double, lastBuildActivity: Double? = nil,
                           observedActiveSeconds: Double? = nil) -> Bool {
     // File-producing group turns can take longer than a short web exchange.
-    // Extend only a bound, running Codex build. Startup and unknown deliveries
+    // Extend only bound, running Codex work. Startup and unknown deliveries
     // retain their original deadline. Group turns always have a finite limit.
-    if ["build", "verify"].contains(assignment?.kind ?? ""), memberSnapshot?.service == "Codex",
+    if ["build", "verify", "contribute"].contains(assignment?.kind ?? ""), memberSnapshot?.service == "Codex",
        thread != nil, clientID != nil, transportState == "running" {
       let elapsed = now - started - max(0, approvalWait ?? 0)
       // Keep the outer deadline even across an outage. A live provider retry,
@@ -147,7 +147,10 @@ struct TeamAttempt: Codable {
             activity >= started, activity <= now else { return true }
       return now - activity >= 600
     }
-    return now - max(started, web?.updatedAt ?? 0) >= 600
+    // A delivered group request can legitimately spend many minutes generating.
+    // A read deadline is never consent to interrupt the provider.
+    let readingReply = assignment != nil && state == "sent" && web?.state == "sent" && web?.mayHaveSent == true
+    return now - max(started, web?.updatedAt ?? 0) >= (readingReply ? 1800 : 600)
   }
 }
 struct TeamVersion: Codable {
@@ -161,6 +164,9 @@ struct TeamRun: Codable {
   let csv: String, folder: CodexDirectory
   var members: [TeamMember]
   var conversation: TeamConversation?
+  // Persist each participant's in-flight intent in the room's atomic record.
+  // A contribution never has child work, a file binding or a command grant.
+  var participants: [String: TeamRun]?
   var memberSelections: [String: String]?
   var state = "running", next = "Planner", reason = "", owner = "pending", comment = ""
   var plan: TeamPlan?, versions: [TeamVersion] = [], attempts: [TeamAttempt] = []
@@ -237,6 +243,23 @@ struct TeamRun: Codable {
   var pending: TeamAttempt? {
     guard let a = attempts.last, ["intent", "sent", "unknown"].contains(a.state) else { return nil }
     return a
+  }
+  // Old builds conflated a transport deadline with an Owner stop. Only the
+  // exact two transitions of the same proven, unanswered web send are eligible.
+  mutating func restoreWebObservationAfterTimeout() -> Bool {
+    guard state == "paused", reason == "stopUnconfirmed", stopRequested == true,
+          let c = conversation, !c.stoppedByUser, pendingDecision == nil,
+          let a = pending, a.state == "sent", let w = a.web, w.state == "sent", w.mayHaveSent == true,
+          w.result == nil, w.resolvedURL != nil, w.message == a.id, w.binding == id, w.source == "team:" + id,
+          w.hash == a.inputHash, NativeCodex.digest(Data(w.text.utf8)) == a.inputHash,
+          let m = a.memberSnapshot, m.service == w.provider, members.contains(m),
+          let trail = milestones?.suffix(2), trail.count == 2,
+          trail.allSatisfy({ $0.afterAttempt == a.id && $0.attemptState == "sent" }),
+          trail.first?.state == "stopping", trail.first?.reason == "timeout",
+          trail.last?.state == "paused", trail.last?.reason == "stopUnconfirmed" else { return false }
+    stopRequested = false
+    reason = "webReplyPending"
+    return true
   }
   var expired: Bool { conversation == nil && Date().timeIntervalSince1970 - created >= 2700 }
   func prompt() throws -> String {

@@ -688,6 +688,8 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
             if codex == nil, let resource = resources {
                 codex = NativeCodex(resources: resource, preferences: preferences, translate: translate)
                 codex?.statusMetadataChanged = { [weak self] in self?.refreshNyraStatus() }
+                codex?.forwardTarget = { [weak self] in self?.codexForwardTarget() }
+                codex?.forwardResult = { [weak self] item, binding in self?.sendCodexReply(item, binding: binding) }
                 codex?.returnResult = { [weak self] text, source in self?.bringBack(text, source: source) }
                 codex?.handoffChanged = { [weak self] record in
                     self?.webCache.values.forEach { $0.showHandoffProgress(record.card) }
@@ -793,7 +795,15 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
               let pane = webPanes.values.first(where: { NativeWorkbench.restorableURL($0.web.url, service: $0.serviceHome) == source }) else { return }
         if !explicit && record.returnState != nil && !["pending", "unknown"].contains(record.returnState ?? "") { return }
         let inspectOnly = record.returnState == "unknown"
-        let summary = "Codex execution result / Codex 执行回传\n" + "Channel / 执行通道: " + record.state + "\nBusiness report / 业务回报: " + record.businessResult + "\nFolder / 目录: " + record.directory.path + "\n\n" + (record.result ?? "") + (record.error.map { "\nError / 错误: " + $0 } ?? "") + "\n\ncompleted 只代表通道结束；reported_pass 只是执行器回报，尚非独立产物验收。请结合以上真实执行结果继续讨论；不要把未完成或失败记录描述为成功，也不要自行发起新执行。"
+        let zh = translate("Back") != "Back"
+        let header = zh ? "Codex 执行回传" : "Codex execution result"
+        let scope = zh ? "执行状态" : "Execution status"
+        let report = zh ? "业务回报" : "Business report"
+        let context = zh ? "执行结束只说明本轮已结束。请按实际结果讨论，区分执行器自述和独立验收。不要自行开始下一轮执行。" :
+            "Distinguish execution status and the executor's report from independent acceptance. Discuss the evidence without starting another run."
+        let summary = [header, scope + " · " + record.state, report + " · " + record.businessResult,
+                       record.webResult ?? "", record.error.map { record.webText($0) } ?? "", context]
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
         // Save return intent before invoking the website's real Send. An
         // ambiguous website receipt is inspected, never blindly resubmitted.
         guard let index = client.ledger.submissions.firstIndex(where: { $0.id == id }) else { return }
@@ -918,6 +928,10 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
     func publishWebTransfer(_ id: String) {
         guard let record = webTransfers.first(where: { $0.id == id }) else { return }
         webCache.values.forEach { $0.showHandoffProgress(record.card) }
+        if record.fromCodex && currentCodexSource(record) {
+            codex?.emit("forwardStatus", ["message":record.message, "state":record.state,
+                "label":record.provider + " · " + translate(record.statusLabel)])
+        }
         if kinds[record.targetPane] == record.provider { webPanes[record.targetPane]?.showNotice(record.provider + " · " + translate(record.statusLabel)) }
         refreshWebHistory()
         refreshDialogueUI()
@@ -961,18 +975,23 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
     }
     @objc func historySelectionChanged() {
         historyReopenButton?.title=translate("Open bound conversations")
-        historyReopenButton?.isEnabled=selectedWebReceipt != nil && dialogue?.state != "running"
+        historyReopenButton?.isEnabled=selectedWebReceipt != nil && selectedWebReceipt?.fromCodex != true && dialogue?.state != "running"
         historyButtons.forEach { $0.0.isEnabled = false }
         guard let record = selectedWebReceipt else { handoffDetail.string = translate("No website handoffs yet."); return }
         let onTarget = currentTargetMatches(record)
+        let correctSource = !record.fromCodex || currentCodexSource(record)
         historyButtons.first?.0.isEnabled = canInspectCurrentTarget(record)
         if historyButtons.count >= 3 {
-            historyButtons[1].0.isEnabled = onTarget && record.mayHaveSent != true && ["draft", "queued", "queue_paused"].contains(record.state)
+            historyButtons[1].0.isEnabled = correctSource && onTarget && record.mayHaveSent != true && ["draft", "queued", "queue_paused"].contains(record.state)
             historyButtons[2].0.isEnabled = record.mayHaveSent != true && !["cancelled", "sent", "reply", "sending", "unknown"].contains(record.state)
         }
-        if historyButtons.count > 3 { historyButtons[3].0.isEnabled = onTarget && record.state == "reply" && record.result != nil }
+        if historyButtons.count > 3 { historyButtons[3].0.isEnabled = correctSource && onTarget && record.state == "reply" && record.result != nil }
         handoffDetail.string = record.provider + " · " + translate(record.statusLabel) + "\n\n" + record.source + "\n→ " + (record.resolvedURL ?? record.targetURL) + "\n\nID: " + record.id + "\nSHA-256: " + record.hash + "\n\n" + translate("Selected content") + "\n" + record.text + "\n\n" + translate("Website reply") + "\n" + (record.result ?? "—")
         if let inspection = record.inspection { handoffDetail.string = translate("Delivery check") + ": " + translate(inspection) + "\n\n" + handoffDetail.string }
+        if record.fromCodex && !correctSource {
+            let help = translate("Back") == "Back" ? "Open the original task in the Codex pane to continue." : "请在 Codex 栏打开原任务，再继续交接。"
+            handoffDetail.string = help + "\n\n" + handoffDetail.string
+        }
     }
     func companionTargetMatches(_ r: WebHandoffReceipt) -> Bool {
         guard let target=r.nyraTarget else{return true}
@@ -1027,11 +1046,25 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
             }
         }
     }
+    func currentCodexSource(_ record: WebHandoffReceipt) -> Bool {
+        guard record.fromCodex, kinds[1-record.targetPane] == "Codex",
+              let client = codex, client.canControl, let thread = client.threadID,
+              record.source == "codex:" + thread else { return false }
+        return client.ledger.submissions.contains {
+            $0.thread == thread && $0.state == "completed" && $0.source == nil &&
+            "codex-reply-" + $0.id == record.message && $0.webResult == record.text
+        }
+    }
+    func replyDestinationMatches(_ record: WebHandoffReceipt) -> Bool {
+        if record.fromCodex { return currentCodexSource(record) }
+        guard kinds[1-record.targetPane] != "Codex", let pane = webPanes[1-record.targetPane] else { return false }
+        return NativeWorkbench.restorableURL(pane.web.url, service: pane.serviceHome)?.absoluteString == record.source
+    }
     @objc func sendHistoryReply() { if let r = selectedWebReceipt { sendRecordedWebReply(r.id) } }
     func sendRecordedWebReply(_ id: String) {
         guard let record = webTransfers.first(where: { $0.id == id }), record.state == "reply", let reply = record.result,
               currentTargetMatches(record), let origin = webPanes[record.targetPane],
-              let target = webPanes[1-record.targetPane], NativeWorkbench.restorableURL(target.web.url, service:target.serviceHome)?.absoluteString == record.source,
+              replyDestinationMatches(record),
               let source = URL(string:record.resolvedURL ?? record.targetURL) else {
             webPanes.values.forEach { $0.showNotice("Open both original conversations and check the completed reply before sending it back. Nothing was sent.") }; return
         }
@@ -1039,10 +1072,13 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
         // A newer answer or changed conversation never substitutes for it.
         origin.webTransfer(record.request(inspectOnly:true)) { [weak self, weak origin] value in
             guard let self = self, value["state"] as? String == "reply", value["reply"] as? String == reply,
-                  self.currentTargetMatches(record), NativeWorkbench.restorableURL(target.web.url, service:target.serviceHome)?.absoluteString == record.source else {
+                  self.currentTargetMatches(record), self.webPanes[record.targetPane] === origin, self.replyDestinationMatches(record) else {
                 origin?.showNotice("The completed reply could not be reconciled. Nothing was sent; check delivery again."); return
             }
-            self.handoff(reply, source:source, from:record.targetPane, message:"reply:" + record.id + ":" + NativeCodex.digest(Data(reply.utf8)))
+            let key = "reply:" + record.id + ":" + NativeCodex.digest(Data(reply.utf8))
+            let message = record.fromCodex ? (record.replyMessage ?? key) : key
+            self.handoff(reply, source:source, from:record.targetPane, message:message)
+            if record.fromCodex { self.handoffWindow?.orderOut(nil) }
         }
     }
     @objc func cancelHistoryDelivery() {
@@ -1052,6 +1088,10 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
     }
     @objc func resumeHistoryDelivery() {
         guard let r = selectedWebReceipt, r.mayHaveSent != true, ["draft", "queued", "queue_paused"].contains(r.state), currentTargetMatches(r), let source = URL(string: r.source) else { return }
+        if r.fromCodex {
+            if resumeCodexForward(r) { handoffWindow?.orderOut(nil) }
+            return
+        }
         handoffWindow?.orderOut(nil); handoff(r.text, source: source, from: 1-r.targetPane, message: r.message)
     }
     func handoff(_ text: String, source: URL, from index: Int, message: String = "") {
@@ -1104,7 +1144,7 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
     func submitWebTransfer(_ id: String, target: NativeWorkbench) {
         guard let i = webTransfers.firstIndex(where: { $0.id == id }), webTransfers[i].state == "preparing" else { return }
         let record = webTransfers[i]
-        guard companionTargetMatches(record), kinds[record.targetPane] == record.provider, webPanes[record.targetPane] === target,
+        guard (!record.fromCodex || currentCodexSource(record)), companionTargetMatches(record), kinds[record.targetPane] == record.provider, webPanes[record.targetPane] === target,
               NativeWorkbench.restorableURL(target.web.url, service: target.serviceHome)?.absoluteString == record.targetURL else {
             webTransfers[i].state = "target_changed"; _ = persistWebTransfers(); publishWebTransfer(id); return
         }
@@ -1114,7 +1154,12 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
         webTransfers[i].state = "sending"
         webRuntimeObservations[id] = ("sending", ProcessInfo.processInfo.systemUptime)
         webTransfers[i].mayHaveSent = true // Persist before crossing the website boundary.
-        guard persistWebTransfers() else { return }
+        guard persistWebTransfers() else {
+            if record.fromCodex {
+                codex?.notice(translate("Back") == "Back" ? "Unable to save the handoff. Nothing was sent." : "交接记录保存失败，没有发送。")
+            }
+            return
+        }
         publishWebTransfer(id)
         target.webTransfer(request) { [weak self, weak target] response in
             self?.applyWebResponse(id, response: response, dispatchResponse: true)
@@ -1177,7 +1222,7 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
         transferTimers[id] = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self, weak target] timer in
             guard let self = self, let target = target, let i = self.webTransfers.firstIndex(where: { $0.id == id }), self.webTransfers[i].state == "queued", self.activeWebQueues.contains(id) else { timer.invalidate(); return }
             let record = self.webTransfers[i]; reads += 1
-            guard reads <= 100, self.companionTargetMatches(record), self.kinds[record.targetPane] == record.provider, self.webPanes[record.targetPane] === target,
+            guard reads <= 100, (!record.fromCodex || self.currentCodexSource(record)), self.companionTargetMatches(record), self.kinds[record.targetPane] == record.provider, self.webPanes[record.targetPane] === target,
                   NativeWorkbench.restorableURL(target.web.url, service: target.serviceHome)?.absoluteString == record.targetURL else {
                 timer.invalidate(); self.activeWebQueues.remove(id); self.webTransfers[i].state = "queue_paused"; if self.persistWebTransfers() { self.publishWebTransfer(id) }; return
             }
@@ -1220,6 +1265,56 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
             self.inspectWebTransfer(id, target: target)
         }
     }
+    func codexForwardTarget() -> (label: String, binding: String)? {
+        guard let index = kinds.firstIndex(of: "Codex"), let pane = webPanes[1-index],
+              ["ChatGPT", "Claude", "DeepSeek"].contains(kinds[1-index]),
+              let url = NativeWorkbench.restorableURL(pane.web.url, service: pane.serviceHome) else { return nil }
+        let side = translate("Back") == "Back" ? (index == 1 ? "Left · " : "Right · ") : (index == 1 ? "左栏 · " : "右栏 · ")
+        return (side + kinds[1-index] + " · " + (pane.web.title ?? "") + "\n" + url.absoluteString, routeSignature(index))
+    }
+    // A handoff from a local task has no source webpage. Resume the exact
+    // saved receipt only after a confirmed non-send on the same target.
+    @discardableResult func resumeCodexForward(_ record: WebHandoffReceipt) -> Bool {
+        guard !webLedgerError, dialogue?.state != "running", currentCodexSource(record),
+              currentTargetMatches(record), let target = webPanes[record.targetPane],
+              let i = webTransfers.firstIndex(where: { $0.id == record.id }),
+              webTransfers[i].mayHaveSent == false, ["draft","queued","queue_paused"].contains(webTransfers[i].state),
+              (record.files ?? []).isEmpty, record.hash == NativeCodex.digest(Data(record.text.utf8)) else { return false }
+        activeWebQueues.remove(record.id)
+        transferTimers.removeValue(forKey: record.id)?.invalidate()
+        webTransfers[i].resumeDraft = webTransfers[i].state == "draft"
+        webTransfers[i].state = "preparing"
+        guard persistWebTransfers() else { webTransfers[i] = record; return false }
+        submitWebTransfer(record.id, target: target)
+        return true
+    }
+    func sendCodexReply(_ item: CodexSubmission, binding: String) {
+        let zh = translate("Back") != "Back"
+        guard let index = kinds.firstIndex(of: "Codex"), let pane = webPanes[1-index], let body = item.webResult,
+              let url = NativeWorkbench.restorableURL(pane.web.url, service: pane.serviceHome),
+              codexForwardTarget()?.binding == binding, !webLedgerError, dialogue?.state != "running" else {
+            codex?.notice(zh ? "请核对对侧会话、交接记录及自动交流状态。未发送。" : "Check the destination, handoff history and automatic exchange. Nothing was sent.")
+            return
+        }
+        let message = "codex-reply-" + item.id
+        if let old = webTransfers.last(where: { $0.message == message && $0.source == "codex:" + item.thread &&
+            ($0.mayHaveSent == true || !["cancelled","target_changed","rejected","verification","login","not_loaded","busy","draft_conflict","unsupported"].contains($0.state)) }) {
+            if ["draft","queue_paused"].contains(old.state), resumeCodexForward(old) { return }
+            publishWebTransfer(old.id)
+            codex?.notice(zh ? "这条回复已有交接记录。请在交接历史中查看，未重复发送。" : "This reply has a handoff record. Check handoff history. Nothing was resent.")
+            return
+        }
+        let record = WebHandoffReceipt(source: "codex:" + item.thread, message: message, text: body,
+            hash: NativeCodex.digest(Data(body.utf8)), provider: kinds[1-index], targetPane: 1-index,
+            targetURL: url.absoluteString, binding: binding, files: [])
+        webTransfers.append(record)
+        guard persistWebTransfers() else {
+            webTransfers.removeLast()
+            codex?.notice(zh ? "无法保存交接记录，未发送。" : "Could not save the handoff. Nothing was sent.")
+            return
+        }
+        submitWebTransfer(record.id, target: pane)
+    }
     func bringBack(_ text: String, source: URL) {
         guard let target = webPanes.first(where: { kinds[$0.key] != "Codex" && NativeWorkbench.restorableURL($0.value.web.url, service: $0.value.serviceHome) == source })?.value else {
             codex?.notice("The original discussion is not open. Return to it in the other pane, then bring the result back."); return
@@ -1232,6 +1327,7 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
 
 // TWOS control-plane evidence; never written into provider histories/databases.
 struct WebHandoffReceipt: Codable {
+    var fromCodex: Bool { source.hasPrefix("codex:") && message.hasPrefix("codex-reply-") }
     var legacyMessageIdentity: Bool {
         message == "latest-rendered-reply" || message.range(of:"^rendered-assistant-[0-9]+$",options:.regularExpression) != nil
     }
