@@ -4,7 +4,9 @@ This guide covers the engineering candidate. See the [release guide](AI_TEAM_R2.
 
 ## Continue from a draft in a read-only conversation
 
-The next two sections apply to 1.0.20 RC2 (101.69). They are unavailable in 1.0.20 RC1 (101.68).
+The next two sections apply from 1.0.20 RC2 (101.69) onward. They are unavailable in RC1 (101.68).
+
+**Resuming after reopening in RC3 (101.70)**  A signed-in ChatGPT page can show the composer before the selected model. TWOS briefly waits for the selector. High and 高 on the same supported model keep the queued task on that setting. A change of model or effort still requires a decision. Use the unfinished member’s controls to continue without asking everyone else to repeat their work.
 
 1. In the Codex pane, type your draft and attach any files. If the conversation is read-only, click **Continue** or press Enter to preview the new task. Shift+Enter adds a line break.
 2. Review the draft and attachments. The previous reply stays out by default. To add it, preview the reply and select **Include the previous Codex reply as context**. Choose a working folder, model and reasoning level. If the original model is unavailable, select another one.

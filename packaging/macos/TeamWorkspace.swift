@@ -2572,6 +2572,10 @@ extension TeamWorkspace {
     // Observe only. Never interact with the verification control or send
     // while it is present. Keep a real challenge visible and actionable.
     if status == "webVerification" { return elapsed < 12 }
+    // After a cold reopen the signed-in composer can appear several seconds
+    // before its pinned model selector mounts. A default is never permission
+    // to send to a different model. Reobserve before offering a change.
+    if status == "webDefaultOnly" { return elapsed < 12 }
     return ["webLoading", "webComposer", "webSelection"].contains(status) && elapsed < Self.memberLoadGrace
   }
 

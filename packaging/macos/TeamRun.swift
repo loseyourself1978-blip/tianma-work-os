@@ -18,11 +18,26 @@ extension TeamMember {
   ]
   var service: String { product == "Claude web" ? "Claude" : product }
   // Match a named Claude release independently of its user-adjustable effort.
-  // All other products and unknown labels keep the original exact-match rule.
+  // For ChatGPT only translate the effort suffix on a versioned model name.
+  // Keep the actual choice intact in member preferences and delivery receipts.
   static let efforts = ["低", "中", "中等", "高", "超高", "低等", "low", "medium", "high", "extra high", "xhigh"]
   static func selectionLabels(_ approved: String, service: String) -> [String] {
     let original = approved.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     guard !original.isEmpty else { return [] }
+    if service == "ChatGPT" {
+      // Use the same exact alternatives for preflight and the check at Send.
+      // Never strip the effort or infer a model from an effort-only control.
+      let aliases = [["extra high", "xhigh", "超高", "极高"], ["high", "高"],
+                     ["medium", "中", "中等"], ["low", "低"]]
+      for group in aliases {
+        guard let suffix = group.first(where: { original.hasSuffix(" " + $0) }) else { continue }
+        let base = String(original.dropLast(suffix.count + 1))
+        guard base.range(of: #"^(?:gpt[- ]?)?[0-9]+(?:\.[0-9]+)+(?: (?:sol|astra))?$"#,
+                         options: .regularExpression) != nil else { break }
+        return group.map { base + " " + $0 }
+      }
+      return [original]
+    }
     guard service == "Claude" else { return [original] }
     var base = original
     if let effort = efforts.sorted(by: { $0.count > $1.count }).first(where: { base.hasSuffix(" " + $0) }) {
