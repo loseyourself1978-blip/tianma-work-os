@@ -1,20 +1,23 @@
 # Resuming work and supplying evidence in AI Team
 
-This guide covers the engineering candidate. See the [release guide](AI_TEAM_R2.en.md) for the published version.
+This guide covers 1.0.20 RC5 (101.72). See the [release guide](AI_TEAM_R2.en.md) for the published version.
 
-## Continue from a draft in a read-only conversation
+## Continue an existing Codex conversation
 
-The next two sections apply from 1.0.20 RC2 (101.69) onward. They are unavailable in RC1 (101.68).
+Use 1.0.20 RC5 (101.72) or later to continue in place. RC4 opens a separate task for messages from external conversations.
+
+1. Choose the original chat in the Codex pane. Press Enter or click Send to continue in that chat. Shift+Enter inserts a line break. Opening a conversation never submits a message.
+2. When TWOS first requests access to the existing project, check the folder before allowing access. If the folder is unavailable, another window is busy, or new messages have arrived, your text stays in the composer. Read the latest messages before sending. Check any uncertain delivery before trying again.
+3. Under the latest reply, choose **Send to ChatGPT**, review the text and target, then send. In the other direction, choose **Send to Codex** and confirm the first instruction and project. Enable automatic sending separately on each side. In a saved ChatGPT chat, replies to new questions you send yourself go to the selected Codex project and can run within its existing permissions. Codex forwards only final replies to new tasks after opt-in. Old messages and responses to automatic returns never start another exchange. Switching chats or reopening clears the selection.
+4. **More** contains folder, activity and usage information. The local Codex service must confirm the original thread accepts input, is idle and has the expected workspace permissions.
+
+The pane reads conversations from the local Codex service. If the original folder is unavailable or the service cannot safely resume an older chat format, the input stays with that chat. TWOS never starts a replacement task. Wait for another window using the conversation to finish. TWOS refreshes saved messages periodically and allows only one writer at a time.
+
+## Earlier AI Team updates
 
 **Resuming after reopening in RC3 (101.70)**  A signed-in ChatGPT page can show the composer before the selected model. TWOS briefly waits for the selector. High and 高 on the same supported model keep the queued task on that setting. A change of model or effort still requires a decision. Use the unfinished member’s controls to continue without asking everyone else to repeat their work.
 
 **RC4 (101.71) long instructions**  The chat title and list flag a paused member while others can continue. If Claude replaces its upload control before receiving a generated instruction file, TWOS checks the original chat and draft. It can try once more only for an exact, unsent draft without user attachments. If a draft remains, check the original conversation and use the action offered there. Avoid resending the group task.
-
-1. In the Codex pane, type your draft and attach any files. If the conversation is read-only, click **Continue** or press Enter to preview the new task. Shift+Enter adds a line break.
-2. Review the draft and attachments. The previous reply stays out by default. To add it, preview the reply and select **Include the previous Codex reply as context**. Choose a working folder, model and reasoning level. If the original model is unavailable, select another one.
-3. Click **Create task and send** to submit the selected content in a separate task. The original conversation and its draft remain available. Canceling the preview sends nothing.
-4. After the new task finishes, click **Send reply to other pane…**. Check the destination conversation and the exact text before sending. Files stay local. If the website has its own draft, handle it first. If TWOS saved the outgoing text while the website could not send, click **Resume handoff…** once the website is ready.
-5. To bring feedback back, keep both original conversations open. In the website pane, go to **More → Handoff history**, select the matching record, then click **Send reply to the other pane**. Review the preview in Codex and confirm.
 
 ## Give every member the same assignment
 

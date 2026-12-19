@@ -48,17 +48,7 @@ header{flex-wrap:wrap}#telemetry{flex-shrink:1;overflow:auto;max-height:34vh;pad
 #conversation-content>.inline-panel{min-height:32px}#conversation-content>#approvals:not(:empty){min-height:36px}#conversation-content>#timeline{min-height:180px;overflow:auto}
 
 #composer-note{margin:0 0 7px;padding:6px 9px;border-radius:8px;background:#eaf2ef;color:#205840;font-size:12px;line-height:1.45}
-#send.carry,#continuation-dialog #confirm-folder{background:#235b45;color:white;border-radius:9px;width:auto;padding:0 12px;font-size:13px;font-weight:600}
-#continuation-dialog{padding:0;width:min(94vw,530px);border:0;border-radius:16px;box-shadow:0 12px 60px #0003}
-#continuation-dialog::backdrop{background:#10242045}
-#continuation-dialog #task-panel{margin:0;background:white;max-height:85vh;padding:18px;border:0}
-#continuation-dialog select{max-width:100%}
-#continuation-preview{font-size:13px}
-#continuation-preview details{max-width:100%;overflow-wrap:anywhere;cursor:pointer}
-#continuation-preview pre{max-height:19vh;overflow:auto;background:#f6f7f6;padding:8px}
 #reply-option{margin-top:10px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
-#continuation-notice{color:#a13c17}
-#continuation-dialog .actions:last-child{position:sticky;bottom:-18px;background:white;padding:10px 0}
 #forward-dialog{width:min(90vw,520px);border:1px solid var(--line);border-radius:14px;padding:16px;overflow-wrap:anywhere}
 #forward-target,#forward-body{white-space:pre-wrap;overflow-wrap:anywhere}
 #forward-body{overflow:auto;max-height:46vh;font:inherit;background:#f5f7f5;padding:10px}
@@ -66,3 +56,35 @@ header{flex-wrap:wrap}#telemetry{flex-shrink:1;overflow:auto;max-height:34vh;pad
 
 #forward{background:#eaf2ef;color:#205840;border:1px solid #cedfd7;font-weight:600;min-height:30px;font-size:12px;padding:4px 10px}
 #forward-state{color:#205840;overflow-wrap:anywhere}
+/* Conversation first. The existing inspection and file tools belong in More. */
+header {padding:9px 12px;flex-wrap:nowrap;border-bottom:1px solid var(--line)}
+header>div {min-width:0}
+#current-chat {font:600 14px/1.5 -apple-system,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+#session-menu,#refresh,#navigation-toggle {border:0;background:transparent;color:inherit}
+#session-menu:hover,#navigation-toggle:hover {background:var(--surface)}
+#session-box {position:absolute;right:10px;top:49px;z-index:7;max-height:70vh;overflow:auto;width:min(440px,94vw);padding:10px;background:Canvas;color:CanvasText;border:1px solid var(--line);border-radius:14px;box-shadow:0px 12px 36px #0002}
+#session-box .selector {border:0;max-height:none;padding:8px}
+#session-box #telemetry {max-height:none}
+#session-box #cwd {width:100%;white-space:normal;overflow-wrap:anywhere}
+#conversation-navigation {background:var(--surface);border-right:0}
+#conversation-navigation #search-label,#keyboard-help,#binding {display:none}
+#conversation-content>.footer {padding:0 16px;min-height:0;flex:none}
+.footer #status:empty {display:none}
+#reply-actions {display:flex;flex-wrap:wrap;gap:8px 13px;align-items:center;margin:4px 0 18px;font-size:13px}
+#reply-actions label {display:flex;align-items:center;gap:6px;cursor:pointer}
+#reply-actions input {margin:0;width:16px;height:16px;accent-color:currentColor}
+#reply-actions #forward {color:inherit;font:inherit;background:transparent;border-color:var(--line);padding:6px 12px}
+#reply-actions #forward:hover {background:var(--surface)}
+#forward-state {font-size:12px}
+#composer {margin:8px 16px 14px;border-color:var(--line);border-radius:22px;box-shadow:0 2px 8px #00000008}
+#timeline {padding:18px max(18px,calc((100% - 760px)/2))}
+#timeline .message.user {border-radius:18px;background:var(--surface)}
+#timeline .message-actions {opacity:0;transition:opacity .12s}
+#timeline .message:hover .message-actions,#timeline .message:focus-within .message-actions {opacity:1}
+#timeline .message.user .message-actions {margin:0;height:0;transform:translateY(3px)}
+#timeline .message-actions button {font-size:12px}
+#timeline .local-link {padding:0;background:none;border:0;text-decoration:underline;text-underline-offset:3px;color:inherit;font:inherit;white-space:normal;overflow-wrap:anywhere;text-align:left}
+#timeline .message:not(.activity) {margin-bottom:16px}
+#timeline .message[data-answer] {margin-bottom:0}
+#timeline .message-actions {min-height:20px}
+#reply-actions {margin-top:0}

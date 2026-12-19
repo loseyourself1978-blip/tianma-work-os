@@ -339,6 +339,9 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
     let options = ["ChatGPT", "Codex", "Claude", "DeepSeek", "Website…"]
     let defaults = ["ChatGPT": "https://chatgpt.com/", "Claude": "https://claude.ai/", "DeepSeek": "https://chat.deepseek.com/"]
     var lastResultOrigin: URL?
+    // Held only for the current pair. Never restore a website's right to
+    // deliver new replies to a local conversation from a saved preference.
+    var webToCodex: (side: Int, source: URL, target: String, epoch: Int, nonce: String)?
     var routeRevision = UUID().uuidString
     var routeSignatures: [Int: String] = [:]
     var webTransfers: [WebHandoffReceipt] = []
@@ -687,7 +690,22 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
         if kinds[index] == "Codex" {
             if codex == nil, let resource = resources {
                 codex = NativeCodex(resources: resource, preferences: preferences, translate: translate)
-                codex?.statusMetadataChanged = { [weak self] in self?.refreshNyraStatus() }
+                codex?.statusMetadataChanged = { [weak self] in
+                    guard let self = self else { return }
+                    if let index = self.kinds.firstIndex(of: "Codex"),
+                       self.routeSignatures[1-index] != self.routeSignature(1-index) {
+                        self.refreshTargets()
+                    } else { self.refreshNyraStatus() }
+                }
+                codex?.pairedService = { [weak self] in
+                    guard let self = self, let position = self.kinds.firstIndex(of: "Codex") else { return nil }
+                    return self.kinds[1-position]
+                }
+                codex?.pairedURL = { [weak self] in
+                    guard let self = self, let position = self.kinds.firstIndex(of:"Codex"),
+                          let pane = self.webPanes[1-position] else { return nil }
+                    return NativeWorkbench.restorableURL(pane.web.url, service:pane.serviceHome)
+                }
                 codex?.forwardTarget = { [weak self] in self?.codexForwardTarget() }
                 codex?.forwardResult = { [weak self] item, binding in self?.sendCodexReply(item, binding: binding) }
                 codex?.returnResult = { [weak self] text, source in self?.bringBack(text, source: source) }
@@ -718,7 +736,33 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
                                      view.topAnchor.constraint(equalTo: host.topAnchor), view.bottomAnchor.constraint(equalTo: host.bottomAnchor)])
     }
     func configureHandoff(_ pane: NativeWorkbench, index: Int) {
-        pane.automaticReplyHandler = { [weak self] enabled,source in self?.setAutomaticReplies(enabled,from:index,source:source) }
+        pane.automaticReplyHandler = { [weak self, weak pane] enabled,source in
+            guard let self = self, self.webPanes[index] === pane else { return }
+            self.setAutomaticReplies(enabled,from:index,source:source)
+        }
+        pane.codexReplyHandler = { [weak self, weak pane] nonce, message, user, source in
+            guard let self = self, let pane = pane, self.webPanes[index] === pane,
+                  self.activeCodexRoute(index,source) == nonce else { return }
+            // Re-read the finished answer in the isolated WebKit world.
+            // Never use text supplied by a page message as an instruction.
+            pane.providerSnapshot(includeReply:true,latestOnly:true,seedOnly:true) { [weak self,weak pane] result in
+                guard let self = self, let pane = pane, self.webPanes[index] === pane,
+                      self.activeCodexRoute(index,source) == nonce, let client = self.codex else { return }
+                guard result["state"] as? String == "reply", result["message"] as? String == message,
+                      result["userAnchor"] as? String == user, let text = result["text"] as? String,
+                      !text.isEmpty, !client.isBusy, !client.submissionPending, client.handoffCandidate == nil,
+                      client.draftText.isEmpty, client.draftAttachments.isEmpty, client.historyReady,
+                      (self.webFileSelections[index] ?? []).isEmpty else {
+                    self.webToCodex = nil
+                    self.refreshAutomaticReplyState()
+                    pane.showNotice(self.translate("Back") == "Back" ? "Auto-send stopped. Check the latest answer and Codex input before sending manually." : "已停止自动发送。请核对最新回复和 Codex 输入框后手动发送。")
+                    return
+                }
+                client.stage(text, source:source, message:message, whileCurrent:{ [weak self] in
+                    self?.activeCodexRoute(index,source) == nonce
+                })
+            }
+        }
         pane.historyHandler = { [weak self] in self?.showWebHistory() }
         pane.diagnosticsHandler = { [weak self] in self?.connectNyra() }
         pane.chooseFiles = { [weak self] in self?.chooseWebFiles(index) }
@@ -780,7 +824,9 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
         }
         pane.sendWebReply = { [weak self] id, _ in self?.sendRecordedWebReply(id) }
         pane.stopExchangeHandler = { [weak self] in
+            self?.webToCodex = nil
             self?.stopDialogue()
+            self?.refreshAutomaticReplyState()
             self?.webPanes.values.forEach { $0.showNotice("Automatic exchange stopped. In-flight replies may finish; no next message will be sent.") }
         }
         pane.nativeStopHandler = { [weak self, weak pane] source in
@@ -790,7 +836,7 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
     }
     func returnDelivery(_ id: String, explicit: Bool) {
         guard let client = codex, let record = client.ledger.submissions.first(where: { $0.id == id }),
-              ["completed", "failed", "interrupted"].contains(record.state), record.returnState != "confirmed", record.returnState != "sending",
+              record.usesReplyControls != true, ["completed", "failed", "interrupted"].contains(record.state), record.returnState != "confirmed", record.returnState != "sending",
               let source = record.source.flatMap(URL.init(string:)),
               let pane = webPanes.values.first(where: { NativeWorkbench.restorableURL($0.web.url, service: $0.serviceHome) == source }) else { return }
         if !explicit && record.returnState != nil && !["pending", "unknown"].contains(record.returnState ?? "") { return }
@@ -824,6 +870,11 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
         return [routeRevision, String(destination), kinds[destination], location].joined(separator: "|")
     }
     func refreshTargets() {
+        if let route = webToCodex, activeCodexRoute(route.side,route.source) != route.nonce {
+            webToCodex = nil
+            refreshAutomaticReplyState()
+        }
+        codex?.publishForwarding()
         for (index, pane) in webPanes where kinds[index] != "Codex" {
             let signature = routeSignature(index)
             routeSignatures[index] = signature
@@ -1048,8 +1099,11 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
     }
     func currentCodexSource(_ record: WebHandoffReceipt) -> Bool {
         guard record.fromCodex, kinds[1-record.targetPane] == "Codex",
-              let client = codex, client.canControl, let thread = client.threadID,
+              let client = codex, let thread = client.threadID,
               record.source == "codex:" + thread else { return false }
+        if let reply = client.visibleReply, reply.thread == thread, record.message == "codex-reply-" + reply.id,
+           reply.body == record.text { return true }
+        guard client.canControl else { return false }
         return client.ledger.submissions.contains {
             $0.thread == thread && $0.state == "completed" && $0.source == nil &&
             "codex-reply-" + $0.id == record.message && $0.webResult == record.text
@@ -1288,9 +1342,10 @@ final class IntegratedWorkbench: NSWindowController, NSWindowDelegate, NSTextVie
         submitWebTransfer(record.id, target: target)
         return true
     }
-    func sendCodexReply(_ item: CodexSubmission, binding: String) {
+    func sendCodexReply(_ item: NativeCodex.Reply, binding: String) {
+        let body = item.body
         let zh = translate("Back") != "Back"
-        guard let index = kinds.firstIndex(of: "Codex"), let pane = webPanes[1-index], let body = item.webResult,
+        guard let index = kinds.firstIndex(of: "Codex"), let pane = webPanes[1-index], !body.isEmpty,
               let url = NativeWorkbench.restorableURL(pane.web.url, service: pane.serviceHome),
               codexForwardTarget()?.binding == binding, !webLedgerError, dialogue?.state != "running" else {
             codex?.notice(zh ? "请核对对侧会话、交接记录及自动交流状态。未发送。" : "Check the destination, handoff history and automatic exchange. Nothing was sent.")

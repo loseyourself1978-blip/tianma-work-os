@@ -102,6 +102,7 @@ final class NativeWorkbench: NSWindowController, WKNavigationDelegate, WKUIDeleg
     var stopExchangeButton: NSButton?
     var stopExchangeHandler: (() -> Void)?
     var automaticReplyHandler: ((Bool, URL) -> Void)?
+    var codexReplyHandler: ((String, String, String, URL) -> Void)?
     var historyHandler: (() -> Void)?
     var diagnosticsHandler: (() -> Void)?
     var moreButton: NSButton?
@@ -380,6 +381,12 @@ final class NativeWorkbench: NSWindowController, WKNavigationDelegate, WKUIDeleg
             // Revocation must always work; starting requires the exact live route.
             guard !enabled || (value["targetBinding"] as? String==targetBinding && !targetBinding.isEmpty) else {showNotice("The destination changed. Review the current destination and send again.");return}
             automaticReplyHandler?(enabled,source)
+        }
+        else if value["action"] as? String == "newCodexReply" {
+            guard targetProvider == "Codex", value["targetBinding"] as? String == targetBinding,
+                  let nonce = value["nonce"] as? String, let messageID = value["message"] as? String,
+                  let user = value["user"] as? String, !user.isEmpty, !messageID.isEmpty else { return }
+            codexReplyHandler?(nonce, messageID, user, source)
         }
         else if value["action"] as? String == "stopAutomaticReplies" {stopExchangeHandler?()}
         else if value["action"] as? String == "nativeStop" { nativeStopHandler?(source) }

@@ -120,7 +120,31 @@ struct PaneActivity {
 }
 
 extension IntegratedWorkbench {
+    func activeCodexRoute(_ side: Int, _ source: URL) -> String? {
+        guard let route = webToCodex, route.side == side, route.source == source,
+              kinds[side] == "ChatGPT", kinds[1-side] == "Codex",
+              let pane = webPanes[side], NativeWorkbench.restorableURL(pane.web.url, service:pane.serviceHome) == source,
+              let client = codex, client.connected, !client.uncertain, client.threadID != nil,
+              client.selectionGeneration == route.epoch, routeSignature(side) == route.target else { return nil }
+        return route.nonce
+    }
     func refreshAutomaticReplyState() {
+        if let index = kinds.firstIndex(of:"Codex") {
+            let side = 1-index
+            guard let pane = webPanes[side] else { return }
+            let url = NativeWorkbench.restorableURL(pane.web.url,service:pane.serviceHome)
+            let supported = kinds[side]=="ChatGPT" && url?.path.contains("/c/")==true &&
+                codex?.connected == true && codex?.historyReady == true && codex?.uncertain == false &&
+                codex?.threadID != nil && dialogue?.state != "running"
+            let token = url.flatMap { activeCodexRoute(side,$0) }
+            if token == nil { webToCodex = nil }
+            let zh = translate("Back") != "Back"
+            pane.setAutomaticReplyState(["enabled":token != nil,"supported":supported,"nonce":token ?? "",
+                "state":token == nil ? "off" : "running",
+                "reason":token == nil ? "" : (zh ? "仅发送你在此新提问的回复。首次交接请在 Codex 确认。" : "Only replies to your new questions. Confirm the first handoff in Codex.")])
+            return
+        }
+        webToCodex = nil
         let supported=kinds.allSatisfy{["ChatGPT","Claude","DeepSeek"].contains($0)} && kinds[0] != kinds[1]
         let rawReason=dialogue?.reason ?? ""
         let observationPrefix="Reply observation needs attention: "
@@ -134,6 +158,17 @@ extension IntegratedWorkbench {
     // A checkbox authorizes one shared session, not another dispatcher. Freeze
     // both conversations and the explicit file list before looking for a seed.
     func setAutomaticReplies(_ enabled:Bool,from side:Int,source:URL) {
+        if kinds[1-side] == "Codex" {
+            webToCodex = nil
+            defer { refreshAutomaticReplyState() }
+            guard enabled, kinds[side] == "ChatGPT", source.path.contains("/c/"),
+                  let client=codex, client.connected, client.historyReady, !client.uncertain,
+                  client.threadID != nil, !client.teamSession, dialogue?.state != "running",
+                  let pane=webPanes[side], pane.targetBinding == routeSignature(side),
+                  NativeWorkbench.restorableURL(pane.web.url,service:pane.serviceHome) == source else { return }
+            webToCodex = (side,source,routeSignature(side),client.selectionGeneration,UUID().uuidString)
+            return
+        }
         guard enabled else {stopDialogue();refreshAutomaticReplyState();return}
         guard !dialogueStartPending,dialogue?.state != "running" else {refreshAutomaticReplyState();return}
         guard !webLedgerError,(0...1).contains(side),kinds.allSatisfy({["ChatGPT","Claude","DeepSeek"].contains($0)}),kinds[0] != kinds[1],

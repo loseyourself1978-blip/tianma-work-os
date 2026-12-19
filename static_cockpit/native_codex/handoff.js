@@ -19,7 +19,7 @@
  const messageSelector='[data-message-author-role="assistant"],[data-markdown-text-style="assistant-message"]';
  const excludedReceipt='textarea,[contenteditable="true"],[data-twos-native-card]';
  const instructionText=reply=>api()?.text(reply)||'';
- const targetLabel=()=>target.provider==='Codex'?label('Send to Codex','交付 Codex 执行'):label('Send to ','发送到 ')+target.provider;
+ const targetLabel=()=>label('Send to ','发送到 ')+target.provider;
  // Route revision prevents stale dispatch; persisted destination identity prevents
  // an already delivered reply from regaining Send after refresh or App restart.
  const recordedTarget=record=>!record.binding||record.binding===target.binding||record.binding.split('|').slice(1).join('|')===target.binding.split('|').slice(1).join('|');
@@ -98,7 +98,7 @@
   flag(card.toggle,'checked',auto.enabled);flag(card.toggle,'disabled',auto.pending||(!auto.supported&&!auto.enabled));
   put(card.toggleText,label('Automatically send replies to ','自动发送回复到 ')+target.provider);
   if(card.toggle.getAttribute('aria-label')!==card.toggleText.textContent)card.toggle.setAttribute('aria-label',card.toggleText.textContent);
-  card.toggle.title=auto.supported?'':label('Auto-send shares website replies only. Codex execution retains separate permissions.','自动发送仅交流网页回复。Codex 执行保留独立权限。');
+  card.toggle.title=target.provider==='Codex'?(auto.supported?label('Only replies to your new ChatGPT questions go to the selected Codex project. Local permissions still apply.','只将你在 ChatGPT 新提问的回复交给当前 Codex 项目。本机权限仍需单独确认。'):label('Open a saved ChatGPT conversation and select a Codex chat.','请打开已有的 ChatGPT 对话并选择 Codex 会话。')):'';
   put(card.summary,label('Details','详情'));
   let note='';
   if(auto.state==='paused')note=label('Auto-send paused · ','自动发送已暂停 · ')+(auto.reason||'');
@@ -202,6 +202,51 @@
   // available. Never press Enter or guess a different website control.
   return 'pending';
  };
+ // A local execution handoff must originate in a real composer action.
+ // A generated return, history load or DOM mutation alone never arms a turn.
+ let promptIntent=null;
+ function rememberSubmit(event){
+  if(!event.isTrusted||!auto.enabled||!auto.nonce||target.provider!=='Codex')return;
+  const field=composer();if(!field)return;
+  if(event.type==='keydown'){
+   if(event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229||!field.contains(event.target))return;
+  }else{
+   const button=event.target.closest?.('button');
+   if(!button||button.disabled||!(button.matches('[data-testid="send-button"],#composer-submit-button')||/^(Send|Send prompt|Send message|发送|发送消息|发送提示)$/i.test(button.getAttribute('aria-label')||'')))return;
+  }
+  const text=(field instanceof HTMLTextAreaElement?field.value:field.innerText).trim();
+  if(!text||new TextEncoder().encode(text).length>200000)return;
+  const intent={nonce:auto.nonce,route:target.binding,src:location.href,old:api()?.latestUser(),text,started:performance.now()};
+  promptIntent=intent;
+  setTimeout(()=>observeNewReply(intent),600);
+ }
+ async function observeNewReply(intent){
+  const current=()=>promptIntent===intent&&auto.enabled&&auto.nonce===intent.nonce&&
+    target.provider==='Codex'&&target.binding===intent.route&&location.href===intent.src;
+  if(!current())return;
+  const wait=()=>setTimeout(()=>observeNewReply(intent),900);
+  if(performance.now()-intent.started>1800000){
+   promptIntent=null;post({action:'stopAutomaticReplies'});return;
+  }
+  const dom=api(),user=dom?.latestUser();
+  if(!user||user===intent.old){wait();return;}
+  const clean=s=>s.replace(/\s+/gu,' ').trim();
+  if(clean(dom.userText(user))!==clean(intent.text)){
+   if(performance.now()-intent.started<6000){wait();return;}
+   promptIntent=null;post({action:'stopAutomaticReplies'});return;
+  }
+  const result=await dom.seedSnapshot();
+  if(!current())return;
+  if(user!==dom.latestUser()||result.state!=='reply'||!result.userAnchor||!result.message){
+   intent.stable=null;wait();return;
+  }
+  const signature=JSON.stringify([result.userAnchor,result.message,result.text]);
+  if(intent.stable!==signature){intent.stable=signature;wait();return;}
+  promptIntent=null;
+  post({action:'newCodexReply',targetBinding:intent.route,nonce:intent.nonce,message:result.message,user:result.userAnchor});
+ }
+ document.addEventListener('keydown',rememberSubmit,true);
+ document.addEventListener('click',rememberSubmit,true);
  const schedule=()=>{if(!scheduled){scheduled=true;setTimeout(inspect,350);}};
  window.twosHandoffIdentityReady=schedule;
  const observer=new MutationObserver(schedule);observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','aria-hidden','disabled','data-is-streaming','contenteditable']});
