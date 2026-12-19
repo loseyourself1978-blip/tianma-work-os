@@ -69,3 +69,37 @@ The operator approved research and performed the Safari demonstrations. Each sit
 #### Strategy title sequence
 
 Each video opens with “TWOS. You own the strategy. AI handles the execution. Build your own AI team.” or “TWOS。你定策略，AI 负责执行。组建你自己的 AI 团队。” The illustrated poster is the title card at the start of each recording. It is separate from the live application footage. The science documentary score uses original synthesized instruments at 108, 98 and 114 BPM across the three topics. English and Mandarin use independent recordings. Private areas use labelled mosaics. The six earlier working cuts remained local.
+
+## Mandatory release SOP for the product and GitHub homepages
+
+Owner instruction, 2026-12-19. Apply to each public candidate, final release and
+change to the recommended download. Treat both homepages as one publication.
+
+1. Record the product version, candidate number, build, source commit, tag,
+   versioned GitHub Release and its DMG URL, asset ID, SHA-256 and actual
+   business acceptance status. Use the verified public installer. Keep the
+   existing installation, permission, testing and Owner approval gates.
+2. Offer one current installer on the product homepage. Show the build and
+   acceptance state in both languages. Provide a visible GitHub repository
+   link and links to the versioned release and matching source. Keep older
+   screenshots and recordings labelled with their original provenance.
+3. On GitHub, set About → Website to https://shangfuhongtai.top/tianma-work-os/.
+   Update the **default branch** README.md and README.zh-CN.md. At the top of
+   both, link the same installer, release, official homepage and tagged source.
+   Include the homepage and download in the current release notes. Use pinned
+   URLs because GitHub's Latest can resolve to an older non-prerelease. Keep
+   unaccepted candidates marked as such. Never promote one to change a badge.
+4. Confirm which branch actually publishes Pages and which branch GitHub renders
+   for repository visitors. Changes to a candidate branch alone do not update
+   either view. Preserve existing push and tag authorization requirements.
+5. After deployment, visit both sites signed out. Follow the product homepage
+   to the repository, versioned release, source and installer. Follow About and
+   the rendered English and Chinese READMEs back to the product page. From
+   each README and the release, open the advertised download. Check desktop
+   and mobile navigation, the file against the verified public artifact, and
+   the version, build, source and acceptance wording across the two sites.
+6. Record the time, deployed commits, public URLs, observed results and any
+   delays or mismatches in the existing release checkpoint. Revisit stale
+   responses after propagation. Leave publication open while a route is
+   missing, stale, or points at the wrong build. This publication check
+   cannot grant Owner acceptance.

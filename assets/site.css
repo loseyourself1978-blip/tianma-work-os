@@ -92,3 +92,7 @@ figure{margin:0}.workspace-shot{background:var(--paper);border:1px solid var(--l
   #rc-platform{font-size:13px}
 }
 @media(prefers-color-scheme:dark){.candidate .button{background:#634bc6}}
+
+.release-copy .build-links{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 9px;font-size:14px;margin-top:9px}
+.release-copy .build-links a{white-space:nowrap}
+@media(max-width:620px){header nav{gap:8px 16px}}
