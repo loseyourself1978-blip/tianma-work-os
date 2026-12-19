@@ -1,6 +1,17 @@
-# Tianma Work OS 1.0
+# TWOS 1.0.20 RC5 · 构建 101.72
 
-**TWOS 1.0.19 / 101.67 · 选择已有目录，在群聊中完成实跑与补证**
+**[下载 Mac 安装包](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.5/Tianma-Work-OS-1.0.20.dmg)** · [查看发行说明](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.5) · [产品官网](https://shangfuhongtai.top/tianma-work-os/) · [对应源码](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.5) · [English](README.md)
+
+你定策略，AI 负责执行。组建你自己的 AI 团队。
+
+这是最新公开候选版，业务验收尚未通过。适用于搭载 Apple 芯片且运行 macOS 13 或更高版本的 Mac。请使用上方链接，GitHub 的 Latest 标记可能仍指向较早的版本。
+
+## 从这里开始
+
+- **双栏协作**　选择原有本机 Codex 对话，直接续聊。在回复下方将内容发给 ChatGPT，也可把 ChatGPT 的回答交给 Codex。两侧分别勾选自动发送。首次交接请确认项目，按需授予本机权限。
+- **AI Team**　给每位成员只勾选「执行」与「审查」，不点名发送。成员各自提交结果后，再汇总和复核。成员暂停时，查看群标题中的提示。
+
+[安装与更新](https://shangfuhongtai.top/tianma-work-os/#downloads) · [中断与恢复指南](https://github.com/loseyourself1978-blip/tianma-work-os/blob/v1.0.20-rc.5/docs/release-1.0/AI_TEAM_RECOVERY.zh-CN.md) · [实操视频](https://shangfuhongtai.top/tianma-work-os/#workflow-films)
 
 在同一 TWOS 配置中，新群可以沿用双栏工作台里同一服务的网页登录。每个群的成员仍有自己的会话。首次使用某服务时，在官方页面登录，点「返回群聊并检查连接」，看到「继续排队的消息」后点一次即可。
 
@@ -10,13 +21,11 @@ Codex 制作成员可为单个回合申请联网。独立审核者能核对实�
 
 **双栏工作台与夜璃 1.0.8 / 108**
 
-在任意一侧选择 Codex，使用相同的项目／会话侧栏与最新公开消息读回。单击 Nyra 返回绑定工作台，用紧凑气泡编辑草稿、补充同一轮、排队或停止准确任务。最终候选中发现的迟到历史／派发竞态已修复。原私网网页导航与已接受业务保留。
+在任意一侧选择 Codex，使用相同的项目／会话侧栏与最新公开消息读回。单击 Nyra 返回绑定工作台，用紧凑气泡编辑草稿、补充同一轮、排队或停止准确任务。也可以在网页栏打开指定的私网仪表盘。
 
 本版包含五套站姿／侧卧服装、13 段离线小田中文动作短句，以及 13 段 tiny-voca F2 美式女声英文对应录音。声音默认静音；取消静音并开启动作语音后按实际动作播放，带冷却、不叠音。声音面板可通过关闭、Esc 或声音按钮收起。
 
-**TWOS 1.0.19 / build 101.67** · [下载与校验](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19) · [本次更新](docs/release-1.0/AI_TEAM_R2.zh-CN.md)
-
-[English](README.md) · [安装](docs/release-1.0/INSTALL.zh-CN.md) · [操作指南](docs/release-1.0/USER_GUIDE.zh-CN.md) · [当前发行状态](docs/CURRENT_DELIVERY.md) · [AI Team指南](docs/release-1.0/AI_TEAM_R2.zh-CN.md)
+## 工作台功能
 
 在一个 macOS 工作区中讨论目标、交接指令并执行。TWOS 将 ChatGPT、DeepSeek、Claude 官网与本机 Codex 客户端配对，把明确内容交给选定目标，再将结果带回原讨论。
 
@@ -28,7 +37,7 @@ Codex 制作成员可为单个回合申请联网。独立审核者能核对实�
 
 ## 下载与首次使用
 
-从上方链接下载 TWOS v1.0.19；打开 DMG 前核对 SHA256SUMS。匹配回执绑定源码、签名、公证和制品哈希。历史 v1.0.1 与 v1.0.0 保持不变。
+使用本页顶部的下载链接。打开 DMG 前，请核对 [SHA256SUMS](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.5/SHA256SUMS)。先保存工作并退出旧版，安装后在 Finder 的「显示简介」确认构建号为 **101.72**。已安装该构建的用户无需再次下载。
 
 打开对应 DMG，拖入应用程序并启动。登录所选供应商官网，连接已安装/登录的官方本机 Codex，再创建或接续一个绑定目录的任务。Nyra 在同一 App 内，无需第二个桌宠安装包或首次联网下载画稿；普通安装无需 Python、Node 或终端。
 
@@ -40,13 +49,15 @@ TWOS 使用官方 Codex App Server 协议实现客户端，不是嵌入官方 ma
 
 只交接选定内容；选择目录不等于读取全部文件。Nyra 只读状态通道接收最小状态、不透明标识及有长度上限的活动会话标题，不接收消息正文、代码、账号或凭据。明确编辑和发送仅通过独立认证控制通道传递用户选定的草稿或补充。执行结束、业务验证和 Owner 接受分别记录。
 
-[隐私权限](docs/release-1.0/PRIVACY_AND_PERMISSIONS.zh-CN.md) · [故障排查](docs/release-1.0/TROUBLESHOOTING.zh-CN.md) · [升级卸载](docs/release-1.0/UPGRADE_AND_UNINSTALL.zh-CN.md) · [更新说明](docs/release-1.0/RELEASE_NOTES.zh-CN.md) · [许可说明](LICENSE.zh-CN.md) · [资源与声音](ASSET_AND_VOICE_PROVENANCE.zh-CN.md)
+[隐私权限](docs/release-1.0/PRIVACY_AND_PERMISSIONS.zh-CN.md) · [故障排查](docs/release-1.0/TROUBLESHOOTING.zh-CN.md) · [升级卸载](docs/release-1.0/UPGRADE_AND_UNINSTALL.zh-CN.md) · [历史更新说明](docs/release-1.0/RELEASE_NOTES.zh-CN.md) · [许可说明](LICENSE.zh-CN.md) · [资源与声音](ASSET_AND_VOICE_PROVENANCE.zh-CN.md)
 
 独立桌宠见 [Nyra 仓库](https://github.com/loseyourself1978-blip/Nyra)。最终候选截图/录像可用性随媒体回执记录，不用历史截图证明新功能。
 
 <details><summary>高级与历史资料</summary>
 
 [详细操作指南](docs/OWNER_GUIDE.md) · [仓库地图](docs/REPOSITORY_MAP.md) · [原本机项目](docs/LEGACY_OWNER_GUIDE.md) · [高级源码安装](docs/ADVANCED_INSTALLATION.md)。旧设计和阶段记录不代表当前安装包或接受状态。
+
+[此前的操作指南](docs/release-1.0/USER_GUIDE.zh-CN.md) · [此前的 AI Team 说明](docs/release-1.0/AI_TEAM_R2.zh-CN.md) · [历史发行记录](docs/CURRENT_DELIVERY.md)
 
 </details>
 

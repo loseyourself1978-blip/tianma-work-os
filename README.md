@@ -1,6 +1,17 @@
-# Tianma Work OS 1.0
+# TWOS 1.0.20 RC5 · Build 101.72
 
-**TWOS 1.0.19 / 101.67 · Choose an existing folder and finish checks in the team chat**
+**[Download for Mac](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.5/Tianma-Work-OS-1.0.20.dmg)** · [Release notes](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.5) · [Product website](https://shangfuhongtai.top/tianma-work-os/) · [Source for this build](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.5) · [简体中文](README.zh-CN.md)
+
+You own the strategy. AI handles the execution. Build your own AI team.
+
+This is the newest public release candidate. Full workflow approval is pending. It runs on Apple silicon Macs with macOS 13 or later. Use the links above because GitHub’s Latest badge may point to an earlier release.
+
+## Start here
+
+- **Paired workspace** — Select an existing local Codex conversation and continue in place. Send a reply to ChatGPT or pass a ChatGPT answer to Codex. Each pane has its own auto-send control for new replies. Confirm the first project handoff and review local permission requests.
+- **AI Team** — Assign only Production and Review to every member. Send a group message without mentions to collect independent contributions before merging and review. The chat title flags paused members.
+
+[Install or update](https://shangfuhongtai.top/tianma-work-os/#downloads) · [Recovery guide](https://github.com/loseyourself1978-blip/tianma-work-os/blob/v1.0.20-rc.5/docs/release-1.0/AI_TEAM_RECOVERY.en.md) · [Watch the demos](https://shangfuhongtai.top/tianma-work-os/#workflow-films)
 
 New team chats reuse the website sign-in from the paired workspace in the same TWOS profile. Each member keeps an independent conversation for that chat. On first use, sign in on the official page, choose **Back to chat · Check connection**, then **Continue queued message** when offered.
 
@@ -10,13 +21,11 @@ Open **AI Team → New task** in the top toolbar. Type a goal or attach a brief.
 
 **Paired workspace and Nyra 1.0.8 / 108**
 
-Select Codex on either side for the same project/chat sidebar and current conversation readback. Click Nyra to return to the bound workbench; use its compact task bubble to edit a draft, steer an owned turn, queue a supplement or stop the exact task. The delayed-history dispatch race discovered during final-candidate testing is repaired. Existing private-network navigation and accepted business results remain preserved.
+Select Codex on either side for the same project/chat sidebar and current conversation readback. Click Nyra to return to the bound workbench; use its compact task bubble to edit a draft, steer an owned turn, queue a supplement or stop the exact task. You can also open a selected private-network dashboard in a website pane.
 
 This version includes five standing/reclining outfits, 13 bundled Chinese Tian action recordings and 13 matching offline tiny-voca F2 American English recordings. Sound starts muted; unmute and enable Action voice for eligible transitions, with cooldown and no overlap. Close the panel with Close, Escape or Sound.
 
-**TWOS 1.0.19 / build 101.67** · [Download and verify](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19) · [This update](docs/release-1.0/AI_TEAM_R2.en.md)
-
-[简体中文](README.zh-CN.md) · [Install](docs/release-1.0/INSTALL.en.md) · [User guide](docs/release-1.0/USER_GUIDE.en.md) · [Current release status](docs/CURRENT_DELIVERY.md) · [AI Team guide](docs/release-1.0/AI_TEAM_R2.en.md)
+## Workspace features
 
 Discuss a goal and execute it in one macOS workspace. TWOS pairs official ChatGPT, DeepSeek or Claude webpages with a local Codex client, binds handoffs to the selected destination, and brings results back to the discussion.
 
@@ -28,7 +37,7 @@ Discuss a goal and execute it in one macOS workspace. TWOS pairs official ChatGP
 
 ## Download and first use
 
-Download TWOS v1.0.19 using the link above. Verify SHA256SUMS before opening its DMG. The matching receipt binds source, signatures, notarization and artifact hashes. Historical v1.0.1 and v1.0.0 remain unchanged.
+Use the download at the top of this page. Check [SHA256SUMS](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.5/SHA256SUMS) before opening the DMG. Save your work and quit the previous app. After installation, use Get Info in Finder to confirm build **101.72**. If you already have this build, you are up to date.
 
 Open the matching DMG, drag TWOS into Applications and open it. Sign into the chosen official provider website, connect your already installed/logged-in local Codex, then create or resume one folder-bound task. Nyra is inside the same app; no separate pet installer or first-run artwork download is required. Ordinary installation needs no Python, Node or terminal.
 
@@ -40,13 +49,15 @@ TWOS implements a client using the official Codex App Server protocol; it does n
 
 Only explicitly selected handoff content goes to its bound destination. Directory selection is not blanket permission to read every file. The read-only status channel contains minimal state, opaque IDs and bounded active conversation titles, not prompt/response bodies, code, accounts or credentials. Explicit editing and submission carry only the user-selected draft or supplement through the separately authenticated control channel. Executor completion, business verification and Owner acceptance are separate facts.
 
-[Privacy and permissions](docs/release-1.0/PRIVACY_AND_PERMISSIONS.en.md) · [Troubleshooting](docs/release-1.0/TROUBLESHOOTING.en.md) · [Upgrade/uninstall](docs/release-1.0/UPGRADE_AND_UNINSTALL.en.md) · [Release notes](docs/release-1.0/RELEASE_NOTES.en.md) · [Licensing](LICENSE) · [Resources and voice](ASSET_AND_VOICE_PROVENANCE.md)
+[Privacy and permissions](docs/release-1.0/PRIVACY_AND_PERMISSIONS.en.md) · [Troubleshooting](docs/release-1.0/TROUBLESHOOTING.en.md) · [Upgrade/uninstall](docs/release-1.0/UPGRADE_AND_UNINSTALL.en.md) · [Earlier release notes](docs/release-1.0/RELEASE_NOTES.en.md) · [Licensing](LICENSE) · [Resources and voice](ASSET_AND_VOICE_PROVENANCE.md)
 
 The independent companion is maintained in [Nyra](https://github.com/loseyourself1978-blip/Nyra). Final-candidate screenshots and recording availability are tracked with the release media receipt; historical images are not used as evidence for new features.
 
 <details><summary>Advanced and historical documentation</summary>
 
 [Detailed Owner Guide](docs/OWNER_GUIDE_EN.md) · [Repository map](docs/REPOSITORY_MAP.md) · [Original local projects](docs/LEGACY_OWNER_GUIDE.md) · [Advanced source installation](docs/ADVANCED_INSTALLATION.md). Historical designs and stage records do not describe the current installer or establish current acceptance.
+
+[Previous user guide](docs/release-1.0/USER_GUIDE.en.md) · [Previous AI Team guide](docs/release-1.0/AI_TEAM_R2.en.md) · [Historical release record](docs/CURRENT_DELIVERY.md)
 
 </details>
 

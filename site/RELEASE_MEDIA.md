@@ -55,3 +55,37 @@ or unidentified directories as cache. This supersedes the previous requirement
 to keep one older local rollback DMG when its rebuild materials are verified.
 
 TWOS 1.0.19 / 101.67 was captured from the verified GitHub installation built from b302adf80144e00ce3c9b0bfbbbe31925b870049. Eight isolated interface images and five embedded Nyra outfits were verified. The two films retain their original 1.0.18 provenance.
+
+## Mandatory release SOP for the product and GitHub homepages
+
+Owner instruction, 2026-12-19. Apply to each public candidate, final release and
+change to the recommended download. Treat both homepages as one publication.
+
+1. Record the product version, candidate number, build, source commit, tag,
+   versioned GitHub Release and its DMG URL, asset ID, SHA-256 and actual
+   business acceptance status. Use the verified public installer. Keep the
+   existing installation, permission, testing and Owner approval gates.
+2. Offer one current installer on the product homepage. Show the build and
+   acceptance state in both languages. Provide a visible GitHub repository
+   link and links to the versioned release and matching source. Keep older
+   screenshots and recordings labelled with their original provenance.
+3. On GitHub, set About → Website to https://shangfuhongtai.top/tianma-work-os/.
+   Update the **default branch** README.md and README.zh-CN.md. At the top of
+   both, link the same installer, release, official homepage and tagged source.
+   Include the homepage and download in the current release notes. Use pinned
+   URLs because GitHub's Latest can resolve to an older non-prerelease. Keep
+   unaccepted candidates marked as such. Never promote one to change a badge.
+4. Confirm which branch actually publishes Pages and which branch GitHub renders
+   for repository visitors. Changes to a candidate branch alone do not update
+   either view. Preserve existing push and tag authorization requirements.
+5. After deployment, visit both sites signed out. Follow the product homepage
+   to the repository, versioned release, source and installer. Follow About and
+   the rendered English and Chinese READMEs back to the product page. From
+   each README and the release, open the advertised download. Check desktop
+   and mobile navigation, the file against the verified public artifact, and
+   the version, build, source and acceptance wording across the two sites.
+6. Record the time, deployed commits, public URLs, observed results and any
+   delays or mismatches in the existing release checkpoint. Revisit stale
+   responses after propagation. Leave publication open while a route is
+   missing, stale, or points at the wrong build. This publication check
+   cannot grant Owner acceptance.
