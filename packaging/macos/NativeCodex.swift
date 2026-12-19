@@ -299,6 +299,9 @@ struct CodexSubmission: Codable {
     // New paired ChatGPT inputs return only by explicit send or by the
     // in-memory opt-in. Historical execution receipts keep their old route.
     var usesReplyControls: Bool?
+    // Queued to the native client that already owns this conversation.
+    // Never recover one of these by starting a local turn.
+    var sentToOpenClient: Bool?
     // Optional for historical receipts. Created only after dispatch-time checks;
     // never used as a substitute for the native permission profile or lease.
     var dispatchContext: String?
@@ -493,6 +496,8 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     // Browsing never takes a writer lease or grants filesystem access.
     var historyReply: (thread: String, turn: String, text: String)?
     var releasingThreads = Set<String>()
+    private var openClientGrants = Set<String>()
+    private var submittingToOpenClient = false
     var afterWriterRelease = [String: () -> Void]()
     var autoForward: (thread: String, binding: String)?
     var autoForwardIDs = Set<String>()
@@ -706,6 +711,7 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     // History is preview-only. Automatic transfer is armed for this pair
     // in memory, and only for direct sends accepted AFTER opting in.
     func resetForwarding() {
+        openClientGrants.removeAll()
         forwardPreview = nil; autoForward = nil; autoForwardIDs.removeAll()
     }
     var visibleReply: Reply? {
@@ -979,7 +985,8 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
                 let replyMethod = requestMethods.removeValue(forKey: id) ?? ""; requestArguments.removeValue(forKey: id); lastRequestFailure = nil
                 if let error = value["error"] as? [String: Any] {
                     lastRequestFailure = error["message"] as? String
-                    if !replyMethod.hasPrefix("account/") { emit("notice", ["text": translate("The local Codex service rejected this request. Saved work is retained."), "code": error["code"] as? Int ?? -1, "detail": error["message"] as? String ?? ""]) }
+                    let writerConflict = replyMethod == "thread/resume" && !teamSession && lastRequestFailure == "thread " + (threadID ?? "") + " already has an active writer"
+                    if !replyMethod.hasPrefix("account/") && !writerConflict { emit("notice", ["text": translate("The local Codex service rejected this request. Saved work is retained."), "code": error["code"] as? Int ?? -1, "detail": error["message"] as? String ?? ""]) }
                     callback(nil)
                 } else { callback(value["result"] as? [String: Any] ?? [:]) }
                 return
@@ -1559,7 +1566,7 @@ extension NativeCodex {
     func publishQueue() {
         guard let id = threadID else { return }
         let rows = ledger.submissions.filter { $0.thread == id && (["queued", "preparing", "sending", "unknown", "rejected"].contains($0.state) || ($0.state == "accepted" && $0.turn == nil)) }.map { item -> [String: Any] in
-            ["id": item.id, "text": item.text, "state": item.state, "model": item.model, "effort": item.effort, "attachments": item.attachments.map { $0.name }, "error": item.error ?? "", "editable": item.state == "queued", "recoverable": item.queuedSubmission != nil && item.turn == nil && ["accepted", "unknown"].contains(item.state)]
+            ["id": item.id, "text": item.text, "state": item.state, "model": item.model, "effort": item.effort, "attachments": item.attachments.map { $0.name }, "error": item.error ?? "", "editable": item.state == "queued", "recoverable": item.sentToOpenClient != true && item.queuedSubmission != nil && item.turn == nil && ["accepted", "unknown"].contains(item.state)]
         }
         emit("queue", ["items": rows, "paused": ledger.paused.contains(id)])
     }
@@ -1676,7 +1683,73 @@ extension NativeCodex {
                 self.ledger.bindings[id] = binding
                 guard self.persistLedger() else { self.ledger.bindings[id] = nil; finish(false); return }
             }
-            self.ensureControl { ok in
+            self.ensureControl(onOpenClient: {
+                // A desktop window can keep its writer lease long after the turn
+                // finishes. Use the official inbox, without asserting ownership
+                // or changing that client's settings. Never redirect team work.
+                guard unchanged(), self.ownerDesktopRunning(), files.isEmpty,
+                      let window = self.web.window, self.validBinding(binding),
+                      !self.ledger.submissions.contains(where: { $0.thread == id &&
+                          !["completed","interrupted","failed","cancelled","rejected"].contains($0.state) }) else {
+                    finish(false)
+                    self.notice(zh ? "原对话正在其他客户端使用。请先查看原会话，未发送。" : "This chat is open in another client. Check that chat first. Nothing was sent.")
+                    return
+                }
+                let source = self.handoffCandidate?.source
+                let route = self.forwardTarget?()?.binding
+                let message = self.handoffCandidate?.message
+                let grant = id + "|" + (source?.absoluteString ?? "composer") + "|" + (route ?? "")
+                func current() -> Bool {
+                    unchanged() && self.ownerDesktopRunning() && self.validBinding(binding) &&
+                    self.ledger.bindings[id]?.directory == directory &&
+                    self.forwardTarget?()?.binding == route && self.handoffCandidate?.message == message &&
+                    self.handoffCandidate?.source == source &&
+                    (source == nil || (self.pairedService?() == "ChatGPT" && self.pairedURL?() == source))
+                }
+                func deliver() {
+                    guard current() else { finish(false); return }
+                    self.request("thread/read", ["threadId": id, "includeTurns": false]) { info in
+                        guard current(), let thread = info?["thread"] as? [String: Any],
+                              self.scopeMatches(thread, binding: binding),
+                              thread["attachedToThreadId"] as? String == nil, thread["ephemeral"] as? Bool != true,
+                              ["idle","notLoaded"].contains((thread["status"] as? [String: Any])?["type"] as? String ?? "") else {
+                            finish(false); return
+                        }
+                        self.request("thread/queue/list", ["threadId": id]) { queue in
+                            guard current(), let entries = queue?["data"] as? [[String: Any]], entries.isEmpty,
+                                  queue?["nextCursor"] as? String == nil else {
+                                finish(false)
+                                self.notice(zh ? "请等原会话处理完已有消息。未重复发送。" : "Wait for the original chat to finish its pending messages.")
+                                return
+                            }
+                            self.request("thread/turns/list", ["threadId": id, "limit": 1, "sortDirection": "desc", "itemsView": "summary"]) { result in
+                                guard current(), let rows = result?["data"] as? [[String: Any]],
+                                      rows.first?["id"] as? String == previous,
+                                      rows.first.map({ self.confirmedHistoryTerminal($0) != nil }) ?? true else {
+                                    finish(false); self.loadHistory(older: false, background: true)
+                                    self.notice(zh ? "原会话已更新。请阅读最新消息后再发送。" : "Review the latest message in the original chat before sending.")
+                                    return
+                                }
+                                self.selected = thread
+                                self.openClientGrants.insert(grant)
+                                self.submittingToOpenClient = true
+                                defer { self.submittingToOpenClient = false }
+                                finish(true)
+                            }
+                        }
+                    }
+                }
+                if self.openClientGrants.contains(grant) { deliver(); return }
+                let sheet = NSAlert()
+                sheet.messageText = zh ? "交给已打开的 Codex 原对话？" : "Send to the open Codex conversation?"
+                let origin = source == nil ? (zh ? "你输入的文字" : "Your text") : (zh ? "此 ChatGPT 对话交接的文字（含你开启的自动发送）" : "Text shared from this ChatGPT chat, including opt-in auto-send,")
+                sheet.informativeText = origin + (zh ? "将由持有原会话的 Codex 客户端处理。使用该客户端的模型和权限，可能高于 TWOS。本机操作请在原客户端审批。切换对话后失效。" : " will use that client's model and permissions, which may exceed TWOS permissions. Review operations there. Switching chats ends this permission.") + "\n\n" + path
+                sheet.addButton(withTitle: zh ? "在原对话继续" : "Continue in this chat")
+                sheet.addButton(withTitle: zh ? "取消" : "Cancel")
+                sheet.beginSheetModal(for: window) { answer in
+                    if answer == .alertFirstButtonReturn { deliver() } else { finish(false) }
+                }
+            }) { ok in
                 guard ok, unchanged() else { finish(false); self.releaseIdleWriter(id); return }
                 // The desktop could have appended a turn between selection and
                 // acquiring the lease. Never submit against an unseen update.
@@ -1919,10 +1992,10 @@ extension NativeCodex {
     }
     func confirmHandoff(model: String, effort: String, hash: String, whileCurrent: (() -> Bool)? = nil) {
         guard let candidate = handoffCandidate, candidate.hash == hash, let id = threadID else { return }
-        if !teamSession, !isBusy, !controlledThreads.contains(id) {
+        if !teamSession, !isBusy, !controlledThreads.contains(id), !submittingToOpenClient {
             withOriginalThread(id) { [weak self] in
                 guard let self = self, self.handoffCandidate?.source == candidate.source,
-                      self.handoffCandidate?.message == candidate.message, self.controlledThreads.contains(id) else { return }
+                      self.handoffCandidate?.message == candidate.message, self.controlledThreads.contains(id) || self.submittingToOpenClient else { return }
                 if let current = whileCurrent, !current() {
                     self.handoffCandidate = nil
                     self.emit("handoffReceipt", [:])
@@ -1948,6 +2021,12 @@ extension NativeCodex {
         var targets = previousTargets ?? [:]
         targets[candidate.source.absoluteString] = ledger.bindings[id]
         ledger.handoffTargets = targets
+        if submittingToOpenClient {
+            guard item.usesReplyControls == true, enqueueForOpenClient(item) else { ledger.handoffTargets = previousTargets; return }
+            handoffCandidate = nil
+            emit("handoffReceipt", ["id": item.id, "state": "sending"])
+            return
+        }
         guard acceptSubmission(item) else { ledger.handoffTargets = previousTargets; return }
         if item.usesReplyControls == true, let auto = autoForward,
            auto.thread == item.thread, auto.binding == forwardTarget?()?.binding {
@@ -1992,6 +2071,55 @@ extension NativeCodex {
         guard persistLedger() else { ledger.paused.insert(item.thread); return }
         handoffChanged?(item); emit("handoffReceipt", ["id": item.id, "state": item.state]); dispatchNext()
     }
+    // A writer can only be acquired by the original client here. Its inbox
+    // accepts a user message, not a request to transfer ownership or rights.
+    func enqueueForOpenClient(_ original: CodexSubmission) -> Bool {
+        guard submittingToOpenClient, !teamSession, connected, !isBusy, !uncertain,
+              !submissionPending, original.attachments.isEmpty,
+              original.source == nil || original.usesReplyControls == true,
+              let id = threadID, original.thread == id, !controlledThreads.contains(id),
+              let binding = ledger.bindings[id], validBinding(binding),
+              binding.directory == original.directory else { return false }
+        var item = original
+        item.state = "sending"
+        item.sentToOpenClient = true
+        item.dispatchContext = nil
+        guard acceptSubmission(item) else { return false }
+        if let auto = autoForward, auto.thread == id, auto.binding == forwardTarget?()?.binding {
+            autoForwardIDs.insert(item.id)
+        }
+        let generation = transportGeneration
+        let zh = translate("Back") != "Back"
+        submissionPending = true
+        controlState()
+        request("thread/queue/add", ["threadId":id, "clientUserMessageId":item.id, "input":item.input]) { [weak self] result in
+            guard let self = self, self.transportGeneration == generation else { return }
+            self.submissionPending = false
+            defer {
+                self.controlState()
+                self.publishQueue()
+                if self.threadID == id { self.loadHistory(older: false, background: true) }
+            }
+            guard let entry = result?["queuedSubmission"] as? [String:Any],
+                  entry["clientUserMessageId"] as? String == item.id,
+                  let qid = entry["id"] as? String, !qid.isEmpty else {
+                self.autoForwardIDs.remove(item.id)
+                self.changeSubmission(item.id) { if $0.state == "sending" { $0.state = "unknown" } }
+                self.notice(zh ? "未收到原会话的回执。请查看原会话，TWOS 不会自动重发。" : "No receipt from the original conversation. Check it before retrying.")
+                return
+            }
+            let saved = self.changeSubmission(item.id) {
+                $0.queuedSubmission = qid
+                if $0.state == "sending" { $0.state = "accepted" }
+            }
+            guard saved else { self.autoForwardIDs.remove(item.id); return }
+            if self.threadID == id && item.source == nil { self.acknowledge(item) }
+            if let entry = self.ledger.submissions.first(where: { $0.id == item.id }) {
+                self.handoffChanged?(entry)
+            }
+        }
+        return true
+    }
     func acceptSubmission(_ item: CodexSubmission) -> Bool {
         // A fresh explicit send may start after an earlier Stop when there is
         // no retained work left to resume. Never use that click to drain an
@@ -2021,6 +2149,7 @@ extension NativeCodex {
         let current = isBusy && mode == "steer" ? ledger.submissions.first(where: { $0.id == activeSubmission }) : nil
         guard let item = makeSubmission(text: value["text"] as? String ?? "", model: current?.model ?? value["model"] as? String ?? nextModel,
                                         effort: current?.effort ?? value["effort"] as? String ?? nextEffort, mode: mode) else { return }
+        if submittingToOpenClient { _ = enqueueForOpenClient(item); return }
         if isBusy && item.mode == "steer", turnID == nil || ledger.submissions.first(where: { $0.id == activeSubmission })?.turn != turnID {
             notice("Wait for Codex to confirm the current input before steering this turn. Your draft is retained."); return
         }
@@ -2089,7 +2218,7 @@ extension NativeCodex {
         // and app-server. They must never become a user message on shared chats.
         return ""
     }
-    func ensureControl(_ completion: @escaping (Bool) -> Void) {
+    func ensureControl(onOpenClient: (() -> Void)? = nil, _ completion: @escaping (Bool) -> Void) {
         guard let id = threadID, let binding = ledger.bindings[id], validBinding(binding) else { completion(false); return }
         if releasingThreads.contains(id) { completion(false); return }
         if controlledThreads.contains(id) { completion(true); return }
@@ -2105,6 +2234,11 @@ extension NativeCodex {
         self.request("thread/resume", ["threadId": id, "excludeTurns": true, "cwd": binding.directory.path, "permissions": binding.permission,
                                   "runtimeWorkspaceRoots": [binding.directory.path], "approvalPolicy": "on-request", "approvalsReviewer": "user"]) { [weak self] result in
             guard let self = self else { completion(false); return }
+            if result == nil, self.lastRequestFailure == "thread " + id + " already has an active writer",
+               !self.teamSession, self.threadID == id, let useOpenClient = onOpenClient {
+                useOpenClient()
+                return
+            }
             guard let result = result, let thread = result["thread"] as? [String: Any], thread["id"] as? String == id,
                   result["cwd"] as? String == binding.directory.path, result["runtimeWorkspaceRoots"] as? [String] == [binding.directory.path],
                   (result["activePermissionProfile"] as? [String: Any])?["id"] as? String == binding.permission,
@@ -2225,7 +2359,7 @@ extension NativeCodex {
     }
     func startAcceptedQueue(_ submissionID: String, recovering: Bool = false) {
         guard connected, !submissionPending, turnID == nil, !stoppedSubmissions.contains(submissionID),
-              let item = ledger.submissions.first(where: { $0.id == submissionID && $0.thread == threadID }),
+              let item = ledger.submissions.first(where: { $0.id == submissionID && $0.thread == threadID }), item.sentToOpenClient != true,
               item.turn == nil, !item.stopWasRequested, ["accepted", "unknown"].contains(item.state),
               let queueID = item.queuedSubmission,
               let binding = ledger.bindings[item.thread], binding.directory == item.directory,
@@ -2379,6 +2513,8 @@ extension NativeCodex {
     }
     func reconcileSavedInputs(_ turns: [[String: Any]]) {
         guard let id = threadID else { return }
+        var externalReply: String?
+        var changed: [CodexSubmission] = []
         for turn in turns {
             guard let tid = turn["id"] as? String else { continue }
             let terminal = confirmedHistoryTerminal(turn)
@@ -2390,15 +2526,33 @@ extension NativeCodex {
                 // invalidate the in-flight input nor assign control from history.
                 if terminal == nil, isCurrentDispatch(ledger.submissions[index]),
                    ledger.submissions[index].turn == nil { continue }
+                let prior = ledger.submissions[index]
+                let external = prior.sentToOpenClient == true
+                if external {
+                    guard prior.turn == nil || prior.turn == tid,
+                          ["sending","accepted","running","unknown"].contains(prior.state) else { continue }
+                    if let terminal = terminal, autoForwardIDs.remove(prior.id) != nil,
+                       terminal == "completed", tid == lastHistoryTurn, !prior.stopWasRequested {
+                        // Never forward a reply to a mixed or steered turn.
+                        let inputs = items.filter { $0["type"] as? String == "userMessage" }
+                        if inputs.count == 1, let parts = inputs[0]["content"] as? [[String:Any]],
+                           parts.count == 1, parts[0]["text"] as? String == prior.text {
+                            externalReply = prior.id
+                        }
+                    }
+                }
                 ledger.submissions[index].turn = tid
-                ledger.submissions[index].state = terminal ?? (tid == turnID && controlledThreads.contains(id) ? "accepted" : "unknown")
+                ledger.submissions[index].state = terminal ?? (external ? "running" : (tid == turnID && controlledThreads.contains(id) ? "accepted" : "unknown"))
                 if terminal == "completed" {
                     ledger.submissions[index].result = items.last(where: { $0["type"] as? String == "agentMessage" && $0["phase"] as? String != "commentary" })?["text"] as? String
                 }
-                handoffChanged?(ledger.submissions[index])
+                if external {
+                    if terminal != nil { changed.append(ledger.submissions[index]) }
+                } else { handoffChanged?(ledger.submissions[index]) }
             }
         }
         let unresolved = ledger.submissions.contains {
+            ($0.sentToOpenClient != true || $0.state == "unknown") &&
             $0.thread == id && ["preparing", "sending", "accepted", "running", "unknown"].contains($0.state) &&
             !isCurrentDispatch($0) &&
             !($0.turn == turnID && turnID != nil && controlledThreads.contains(id) && $0.state != "unknown")
@@ -2406,7 +2560,15 @@ extension NativeCodex {
         if unresolved { uncertain = true }
         let liveDispatch = ledger.submissions.contains { isCurrentDispatch($0) }
         if !unresolved, !liveDispatch, readMap("codex-pending.json")[id]?.hasPrefix("client:") == true { clearPending() }
-        persistLedger(); publishQueue(); controlState()
+        let persisted = persistLedger()
+        publishQueue(); controlState()
+        guard persisted else { return }
+        for item in changed { handoffChanged?(item) }
+        if let wanted = externalReply, !teamSession, !uncertain, !stopRequested,
+           let auto = autoForward, auto.thread == id, auto.binding == forwardTarget?()?.binding,
+           let reply = visibleReply, reply.id == wanted {
+            forwardResult?(reply, auto.binding)
+        }
     }
     func reconcileDelivery() {
         guard let id = threadID, connected else { return }
@@ -2415,7 +2577,7 @@ extension NativeCodex {
             guard let self = self, self.threadID == id else { return }
             for entry in result?["data"] as? [[String: Any]] ?? [] {
                 guard let client = entry["clientUserMessageId"] as? String else { continue }
-                self.changeSubmission(client) { $0.queuedSubmission = entry["id"] as? String; $0.state = "unknown"; $0.error = "Still present in the official queue; requires control verification before continuing." }
+                self.changeSubmission(client) { if $0.sentToOpenClient == true { return }; $0.queuedSubmission = entry["id"] as? String; $0.state = "unknown"; $0.error = "Still present in the official queue; requires control verification before continuing." }
             }
         }
     }

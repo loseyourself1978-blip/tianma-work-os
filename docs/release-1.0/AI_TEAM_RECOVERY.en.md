@@ -1,10 +1,12 @@
 # Resuming work and supplying evidence in AI Team
 
-This guide covers 1.0.20 RC6 (101.73). See the [release guide](AI_TEAM_R2.en.md) for the published version.
+This guide covers 1.0.20 RC7 (101.74). See the [release guide](AI_TEAM_R2.en.md) for the published version.
 
 ## Continue an existing Codex conversation
 
-Use 1.0.20 RC6 (101.73) or later to continue in place. RC4 opens a separate task for messages from external conversations.
+Use 1.0.20 RC7 (101.74) or later to continue in place. RC4 opens a separate task for messages from external conversations.
+
+When the desktop client holds the conversation open, you can confirm delivery of plain text to that same chat. Its model, permissions and approval prompts apply.
 
 1. Choose the original chat in the Codex pane. Press Enter or click Send to continue in that chat. Shift+Enter inserts a line break. Opening a conversation never submits a message.
 2. When TWOS first requests access to the existing project, check the folder before allowing access. If the folder is unavailable, another window is busy, or new messages have arrived, your text stays in the composer. Read the latest messages before sending. Check any uncertain delivery before trying again.
