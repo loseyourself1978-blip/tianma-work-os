@@ -1,6 +1,6 @@
-# TWOS 1.0.20 RC5 · 构建 101.72
+# TWOS 1.0.20 RC6 · 构建 101.73
 
-**[下载 Mac 安装包](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.5/Tianma-Work-OS-1.0.20.dmg)** · [查看发行说明](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.5) · [产品官网](https://shangfuhongtai.top/tianma-work-os/) · [对应源码](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.5) · [English](README.md)
+**[下载 Mac 安装包](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.6/Tianma-Work-OS-1.0.20.dmg)** · [查看发行说明](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.6) · [产品官网](https://shangfuhongtai.top/tianma-work-os/) · [对应源码](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.6) · [English](README.md)
 
 你定策略，AI 负责执行。组建你自己的 AI 团队。
 
@@ -8,10 +8,10 @@
 
 ## 从这里开始
 
-- **双栏协作**　选择原有本机 Codex 对话，直接续聊。在回复下方将内容发给 ChatGPT，也可把 ChatGPT 的回答交给 Codex。两侧分别勾选自动发送。首次交接请确认项目，按需授予本机权限。
+- **双栏协作**　选择原有本机 Codex 对话，直接续聊。在回复下方将内容发给 ChatGPT，也可把 ChatGPT 的回答交给 Codex。两侧分别勾选自动发送。首次交接请确认项目，按需授予本机权限。 交回 Codex 桌面端时使用内置只读权限，写文件时请在桌面端选择所需权限。双栏使用本机 Codex 服务，界面由 TWOS 渲染。
 - **AI Team**　给每位成员只勾选「执行」与「审查」，不点名发送。成员各自提交结果后，再汇总和复核。成员暂停时，查看群标题中的提示。
 
-[安装与更新](https://shangfuhongtai.top/tianma-work-os/#downloads) · [中断与恢复指南](https://github.com/loseyourself1978-blip/tianma-work-os/blob/v1.0.20-rc.5/docs/release-1.0/AI_TEAM_RECOVERY.zh-CN.md) · [实操视频](https://shangfuhongtai.top/tianma-work-os/#workflow-films)
+[安装与更新](https://shangfuhongtai.top/tianma-work-os/#downloads) · [中断与恢复指南](https://github.com/loseyourself1978-blip/tianma-work-os/blob/v1.0.20-rc.6/docs/release-1.0/AI_TEAM_RECOVERY.zh-CN.md) · [实操视频](https://shangfuhongtai.top/tianma-work-os/#workflow-films)
 
 在同一 TWOS 配置中，新群可以沿用双栏工作台里同一服务的网页登录。每个群的成员仍有自己的会话。首次使用某服务时，在官方页面登录，点「返回群聊并检查连接」，看到「继续排队的消息」后点一次即可。
 
@@ -37,7 +37,7 @@ Codex 制作成员可为单个回合申请联网。独立审核者能核对实�
 
 ## 下载与首次使用
 
-使用本页顶部的下载链接。打开 DMG 前，请核对 [SHA256SUMS](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.5/SHA256SUMS)。先保存工作并退出旧版，安装后在 Finder 的「显示简介」确认构建号为 **101.72**。已安装该构建的用户无需再次下载。
+使用本页顶部的下载链接。打开 DMG 前，请核对 [SHA256SUMS](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.6/SHA256SUMS)。先保存工作并退出旧版，安装后在 Finder 的「显示简介」确认构建号为 **101.73**。已安装该构建的用户无需再次下载。
 
 打开对应 DMG，拖入应用程序并启动。登录所选供应商官网，连接已安装/登录的官方本机 Codex，再创建或接续一个绑定目录的任务。Nyra 在同一 App 内，无需第二个桌宠安装包或首次联网下载画稿；普通安装无需 Python、Node 或终端。
 

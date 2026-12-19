@@ -159,8 +159,8 @@
  }
  function threadLabel(id){
   const row=threadRecords.get(id)||{};
-  const title=row.name||row.preview?.split(/[。！？\n]/,1)[0]?.slice(0,48)||String(row.cwd||'').split('/').filter(Boolean).pop()||t('Conversation','会话');
-  return title.replace(/\s+/g,' ').slice(0,100);
+  const title=row.name||row.preview?.trim()||String(row.cwd||'').split('/').filter(Boolean).pop()||t('Conversation','会话');
+  return title.replace(/\s+/g,' ');
  }
  function chooseChat(id){
   if(!id||id===selected||busy||submitting||connecting||creatingThread)return;
@@ -345,9 +345,7 @@
    node.className='message user';node.replaceChildren();
    for(const part of item.content||[]){
     if(part.type==='text'){
-     if(part.text?.startsWith('TWOS controller-verified execution context /')){
-      const details=document.createElement('details'),label=document.createElement('summary'),pre=document.createElement('pre');label.textContent=t('Verified task folder and scope','已核验的任务目录与范围');pre.textContent=part.text;details.append(label,pre);node.append(details);
-     }else if(/^(?:Local parsing coverage: [^\n]*\n)?Text attachment supplied inline: /.test(part.text||'')){
+     if(/^(?:Local parsing coverage: [^\n]*\n)?Text attachment supplied inline: /.test(part.text||'')){
       const details=document.createElement('details'),label=document.createElement('summary'),pre=document.createElement('pre');
       label.textContent=t('Attachment · ','附件 · ')+(part.text.match(/Text attachment supplied inline: ([^\n]+)/)?.[1]||'');
       pre.textContent=part.text;details.append(label,pre);node.append(details);
@@ -458,7 +456,7 @@
   else if(kind==='handoff'){
    handoffHash=p.hash;$('handoff-panel').hidden=false;$('handoff-preview').textContent=p.text;
    $('handoff-target').textContent=p.thread?[p.cwd,p.model,p.effort,...(p.attachments||[])].filter(Boolean).join(' · '):t('Choose a task folder and model below.','请在此选择任务目录和模型。');
-   $('handoff-scope').textContent=t('These instructions, selected attachments and the controller-verified task folder context will be sent. Folder permissions and tool approvals remain in force.','发送这份完整指令、你选择的附件和控制端核验后的任务目录上下文。目录边界和工具批准保持有效。');
+   $('handoff-scope').textContent=t('Only this message and the attachments you selected will be sent. Project and tool permissions still apply.','只发送这条消息和你选中的附件。项目目录和工具权限仍然有效。');
    if(!p.thread)$('task-panel').hidden=false;updateControls();
   }
   else if(kind==='handoffReceipt'){$('handoff-panel').hidden=true;updateControls();}

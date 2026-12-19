@@ -104,7 +104,7 @@
   if(auto.state==='paused')note=label('Auto-send paused · ','自动发送已暂停 · ')+(auto.reason||'');
   else if(auto.enabled)note=auto.reason||label('Auto-send on · ','自动发送中 · ')+(auto.count||0);
   else if(card.record){
-   const r=card.record;note=card.legacyIdentity?label('Matching older receipt found; message identity needs verification. Nothing is resent.','找到内容相同的旧回执，消息身份需核验，不会重复发送。'):['sent','reply','accepted'].includes(r.state)?label('Sent to ','已发送到 ')+(r.provider||'Codex'):
+   const r=card.record;note=card.legacyIdentity?label('Matching older receipt found; message identity needs verification. Nothing is resent.','找到内容相同的旧回执，消息身份需核验，不会重复发送。'):['sent','reply','accepted','completed'].includes(r.state)?label('Sent to ','已发送到 ')+(r.provider||'Codex'):
     ['sending','preparing','queued'].includes(r.state)?label('Sending…','发送中…'):r.state==='target_changed'?label('Open the original discussion in the other pane to check this handoff.','请在对侧打开原讨论串，核对这条交接。'):label('See details · ','详情：')+(r.state||'unknown');
   }else if(card.pending)note=label('Sending…','发送中…');
   else if(current?.state==='unknown'&&!['NO_COMPLETE_REPLY','EMPTY_REPLY','LATEST_USER_AWAITS_REPLY'].includes(current.reason))note=reasonText(current.reason);
@@ -129,12 +129,20 @@
   const becameAvailable=available&&!returnAvailable;returnAvailable=Boolean(available);
   let added=false;
   const message=reply?api().identity(reply):'';
-  if(!active||active.reply!==reply||active.message!==message||!active.box.isConnected||
+  const page=api()?.conversationURL(location.href)||location.href;
+  // A conversation can finish hydrating without a document navigation. Keep
+  // the handler and pending receipt when only the action area was detached.
+  if(active&&reply&&active.reply===reply&&active.message===message&&active.page===page&&
+     (active.box.previousElementSibling!==reply||!active.box.isConnected)){
+   document.querySelectorAll('[data-twos-native-card]').forEach(el=>{if(el!==active.box)el.remove();});
+   reply.insertAdjacentElement('afterend',active.box);
+  }
+  if(!active||active.page!==page||active.reply!==reply||active.message!==message||!active.box.isConnected||
      (!reply&&(active.composer!==input||!visible(active.box)))){
    // A provider remount may retain a copied DOM card without its callbacks.
    // Keep exactly one host-owned action area; never retain that stale hit target.
    document.querySelectorAll('[data-twos-native-card]').forEach(e=>e.remove());
-   active=makeArea();active.reply=reply;active.message=message;active.composer=input;added=true;
+   active=makeArea();active.page=page;active.reply=reply;active.message=message;active.composer=input;added=true;
    if(reply)reply.insertAdjacentElement('afterend',active.box);
    else if(input)input.closest('form')?.insertAdjacentElement('beforebegin',active.box)||input.insertAdjacentElement('beforebegin',active.box);
    else document.body.append(active.box);
@@ -250,5 +258,17 @@
  const schedule=()=>{if(!scheduled){scheduled=true;setTimeout(inspect,350);}};
  window.twosHandoffIdentityReady=schedule;
  const observer=new MutationObserver(schedule);observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','aria-hidden','disabled','data-is-streaming','contenteditable']});
- document.addEventListener('input',schedule,true);inspect();post({action:'ready'});
+ document.addEventListener('input',schedule,true);
+ for(const event of ['pageshow','popstate','focus'])window.addEventListener(event,schedule);
+ document.addEventListener('visibilitychange',schedule);
+ // pushState and streaming completion need not touch observed attributes.
+ // Only refresh visible controls. Never replay a prompt from this timer.
+ setInterval(()=>{
+  if(document.visibilityState!=='visible'||!api())return;
+  if(!active||!active.box.isConnected||active.box.hidden||
+     active.page!==(api().conversationURL(location.href)||location.href)||
+     !active.reply||!active.reply.isConnected||active.box.previousElementSibling!==active.reply||
+     (active.button.hidden&&!active.pending&&!active.record))schedule();
+ },2500);
+ inspect();post({action:'ready'});
 })();

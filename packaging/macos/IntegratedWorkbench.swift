@@ -1417,7 +1417,7 @@ struct WebHandoffReceipt: Codable {
     var updatedAt = Date().timeIntervalSince1970
     var statusLabel: String {
         switch state {
-        case "reply": return "Reply received. No local file was created."
+        case "reply": return "Reply received."
         case "sent": return "The website contains this exact instruction."
         case "generation_stopped": return "Instruction received; the website confirms that its reply was interrupted. No complete reply is forwarded."
         case "draft": return "Draft only. Review and send it in the website."

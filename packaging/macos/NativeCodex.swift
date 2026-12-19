@@ -1510,7 +1510,14 @@ final class NativeCodex: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     }
     func disconnect() {
         guard !isBusy else { notice("Stop is a separate action. Finish or explicitly stop this turn before disconnecting."); return }
-        endConnection("cancelled")
+        if let id = threadID { releaseIdleWriter(id) }
+        let generation = transportGeneration
+        func finishDisconnect() {
+            guard generation == self.transportGeneration, !self.isBusy, !self.submissionPending else { return }
+            if self.releasingThreads.isEmpty { self.endConnection("cancelled") }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { finishDisconnect() } }
+        }
+        finishDisconnect()
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if action.request.url?.standardizedFileURL == resources.appendingPathComponent("native_codex/index.html").standardizedFileURL { decisionHandler(.allow); return }
@@ -1730,13 +1737,27 @@ extension NativeCodex {
         controlledThreads.remove(id)
         if loadedThread == id { loadedThread = nil }
         let generation = transportGeneration
-        request("thread/unsubscribe", ["threadId": id]) { [weak self] _ in
-            guard let self = self, self.transportGeneration == generation else { return }
-            self.releasingThreads.remove(id)
-            let pending = self.afterWriterRelease.removeValue(forKey: id)
-            self.controlState()
-            pending?()
+        // A named sandbox supplied by this process does not exist in the
+        // desktop client. Save a portable, non-writing default for the next
+        // client before releasing this idle lease. Every TWOS send resumes
+        // and re-verifies the restricted project profile, never this default.
+        func relinquish(_ retry: Bool) {
+            self.request("thread/settings/update", ["threadId": id, "permissions": ":read-only"]) { [weak self] saved in
+                guard let self = self, self.transportGeneration == generation else { return }
+                if saved == nil && retry { relinquish(false); return }
+                if saved == nil {
+                    self.notice(self.translate("Back") == "Back" ? "Codex could not save the desktop permission setting. Select Read only in Codex before continuing." : "未能保存桌面端权限。请在 Codex 中选择只读权限后继续。")
+                }
+                self.request("thread/unsubscribe", ["threadId": id]) { [weak self] _ in
+                    guard let self = self, self.transportGeneration == generation else { return }
+                    self.releasingThreads.remove(id)
+                    let pending = self.afterWriterRelease.removeValue(forKey: id)
+                    self.controlState()
+                    pending?()
+                }
+            }
         }
+        relinquish(true)
     }
 
     func confirmDirectory(token: String, model: String, effort: String, reviewOnly: Bool = false, onCreated: ((CodexBinding) -> Void)? = nil) {
@@ -1809,6 +1830,7 @@ extension NativeCodex {
             self.request("thread/name/set", ["threadId": id, "name": URL(fileURLWithPath: directory.path).lastPathComponent]) { _ in self.listThreads() }
             onCreated?(binding)
             if self.handoffCandidate != nil { self.showHandoff() }
+            self.releaseIdleWriter(id)
         }
     }
     func validateModel(_ model: String, effort: String, attachments: [CodexAttachment]) -> Bool {
@@ -2055,8 +2077,6 @@ extension NativeCodex {
         return thread["environments"] == nil || thread["environments"] is NSNull
     }
     func dispatchContext(_ item: CodexSubmission, binding: CodexBinding) -> String {
-        // JSON quoting keeps even unusual folder names unambiguous. Only this
-        // delivery's scope is included; no account or unrelated project data.
         if teamSession {
             // Role input already carries the approved goal and frozen data. Do not
             // ask a reviewer to inspect the filesystem or write deliverables.
@@ -2065,21 +2085,9 @@ extension NativeCodex {
                 : "Review only the supplied material. Do not run commands."
             return "TWOS team operation " + item.id + ". Return your public task result as requested. The platform publishes the files. " + execution
         }
-        let scope: [String: Any] = ["delivery_id": item.id, "thread_id": item.thread,
-            "canonical_cwd": binding.directory.path, "allowed_write_root": binding.directory.path,
-            "permission_profile": binding.permission, "directory_device": binding.directory.device,
-            "directory_inode": binding.directory.inode, "confirmed_at": binding.createdAt,
-            "verified_at": Date().timeIntervalSince1970, "retry_of": item.retryOf ?? "",
-            "checks": ["saved_confirmation", "directory_identity_and_access", "thread_cwd", "effective_permission_profile_and_roots", "writer_lease", "empty_official_queue", "single_client_delivery_id"]]
-        let json = String(data: try! JSONSerialization.data(withJSONObject: scope, options: [.sortedKeys, .withoutEscapingSlashes]), encoding: .utf8)!
-        return """
-        TWOS controller-verified execution context / 控制端已核验的本次执行上下文
-        \(json)
-        This context was generated by TWOS after native directory, permission, session and duplicate-dispatch checks. It does not grant additional tool rights.
-        本次明确目标是 canonical_cwd。先用 pwd -P 核对实际 cwd 与它一致；不一致则停止。仅在 allowed_write_root 内按随后完整业务指令操作；不访问其他项目、认证资料，不扩大工具权限。敏感配置目录仍由沙盒排除，业务网络关闭。
-        目录确认、内部任务绑定及是否重复派发由 TWOS 控制端负责，已经完成本次核验。若业务文字要求“读取右侧已确认目录/内部绑定”或“检查同一交付是否已执行”，使用以上上下文即可；执行器不需要也不应寻找内部绑定查询工具或其他会话。保留其余业务限制，核对真实 cwd 后继续执行。
-        Report the actual business RESULT (PASS / PARTIAL / BLOCKED / FAIL), created files and tests actually run. A completed channel alone is not business success. Do not claim browser checks that were not performed.
-        """
+        // The workspace, sandbox and queue identity are enforced by this client
+        // and app-server. They must never become a user message on shared chats.
+        return ""
     }
     func ensureControl(_ completion: @escaping (Bool) -> Void) {
         guard let id = threadID, let binding = ledger.bindings[id], validBinding(binding) else { completion(false); return }
@@ -2166,7 +2174,7 @@ extension NativeCodex {
                             self.controlState(); return
                         }
                     var dispatched = item
-                    dispatched.dispatchContext = self.teamSession || item.source != nil ? self.dispatchContext(item, binding: binding) : ""
+                    dispatched.dispatchContext = self.dispatchContext(item, binding: binding)
                     guard self.changeSubmission(item.id, { $0.state = "sending"; $0.error = nil; $0.dispatchContext = dispatched.dispatchContext }) else {
                         self.submissionPending = false; self.startingTurn = false; self.activeSubmission = nil; self.ledger.paused.insert(id); self.controlState(); return
                     }

@@ -995,9 +995,9 @@
     "en-US": "Could not save the handoff intent. Nothing was sent.",
     "zh-CN": "无法保存交接意图，本次未发送。"
   },
-  "Reply received. No local file was created.": {
-    "en-US": "Reply received. No local file was created.",
-    "zh-CN": "已收到回复，尚未创建本机文件。"
+  "Reply received.": {
+    "en-US": "Reply received.",
+    "zh-CN": "已收到回复。"
   },
   "The website contains this exact instruction.": {
     "en-US": "The website contains this exact instruction.",

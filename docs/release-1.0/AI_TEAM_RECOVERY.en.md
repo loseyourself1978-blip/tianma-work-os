@@ -1,15 +1,17 @@
 # Resuming work and supplying evidence in AI Team
 
-This guide covers 1.0.20 RC5 (101.72). See the [release guide](AI_TEAM_R2.en.md) for the published version.
+This guide covers 1.0.20 RC6 (101.73). See the [release guide](AI_TEAM_R2.en.md) for the published version.
 
 ## Continue an existing Codex conversation
 
-Use 1.0.20 RC5 (101.72) or later to continue in place. RC4 opens a separate task for messages from external conversations.
+Use 1.0.20 RC6 (101.73) or later to continue in place. RC4 opens a separate task for messages from external conversations.
 
 1. Choose the original chat in the Codex pane. Press Enter or click Send to continue in that chat. Shift+Enter inserts a line break. Opening a conversation never submits a message.
 2. When TWOS first requests access to the existing project, check the folder before allowing access. If the folder is unavailable, another window is busy, or new messages have arrived, your text stays in the composer. Read the latest messages before sending. Check any uncertain delivery before trying again.
 3. Under the latest reply, choose **Send to ChatGPT**, review the text and target, then send. In the other direction, choose **Send to Codex** and confirm the first instruction and project. Enable automatic sending separately on each side. In a saved ChatGPT chat, replies to new questions you send yourself go to the selected Codex project and can run within its existing permissions. Codex forwards only final replies to new tasks after opt-in. Old messages and responses to automatic returns never start another exchange. Switching chats or reopening clears the selection.
 4. **More** contains folder, activity and usage information. The local Codex service must confirm the original thread accepts input, is idle and has the expected workspace permissions.
+
+When TWOS finishes a paired turn, it releases the original conversation using the built-in read-only setting. This lets Codex reopen it without a TWOS configuration. Select a permission level in Codex if you need to edit files there. For an older chat that reports an unavailable saved profile, choose Read only in Codex or complete the next message in TWOS. Previous messages remain unchanged.
 
 The pane reads conversations from the local Codex service. If the original folder is unavailable or the service cannot safely resume an older chat format, the input stays with that chat. TWOS never starts a replacement task. Wait for another window using the conversation to finish. TWOS refreshes saved messages periodically and allows only one writer at a time.
 

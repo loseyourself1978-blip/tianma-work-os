@@ -1291,7 +1291,8 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let deadline = Date().addingTimeInterval(4)
         func finishQuit() {
             for client in clients where client.transport != nil {
-                if (!client.isBusy && !client.submissionPending) || Date() >= deadline {
+                if !client.isBusy, !client.submissionPending, let id = client.threadID { client.releaseIdleWriter(id) }
+                if (!client.isBusy && !client.submissionPending && client.releasingThreads.isEmpty) || Date() >= deadline {
                     client.endConnection("cancelled")
                 }
             }
