@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-19T00:38:47.967735+08:00",
-  "public_download_version": "1.0.19",
-  "public_download_build": "101.67",
-  "public_download_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19",
-  "public_artifact_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a",
+  "updated_at": "2026-12-19T08:54:31.947768+08:00",
+  "public_download_version": "1.0.20",
+  "public_download_build": "101.71",
+  "public_download_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.4/Tianma-Work-OS-1.0.20.dmg",
+  "public_artifact_sha256": "c5f309706a54e36cc1d36e797bf0c9adbd6ef558a814869e3a560a9e6c4a2988",
   "interface": {
     "id": "chatgpt-codex",
     "left": "ChatGPT",
@@ -675,5 +675,9 @@
       "runtime-office_white": "a824beab71303827b8c45dc7f3804a6922b518c619b9407d7d9da29c87dd0556",
       "runtime-gala_red": "f4fab3c295c0716ed489ff9b12a0d66879e924d9db71e54c80df28d1eb088ca3"
     }
-  }
+  },
+  "public_download_tag": "v1.0.20-rc.4",
+  "public_download_status": "PUBLIC_PRERELEASE",
+  "public_source_commit": "a0802cccd2cf1d8d4915ea0205d83558d4de0c9b",
+  "workflow_acceptance": "NOT_APPROVED"
 }

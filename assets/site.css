@@ -61,34 +61,34 @@ figure{margin:0}.workspace-shot{background:var(--paper);border:1px solid var(--l
 .film-start:after{width:4.6%;aspect-ratio:.88;clip-path:polygon(10% 0,100% 50%,10% 100%);background:#092a31}
 .film-start:hover:before,.film-start:focus-visible:before{background:#b7f6df}
 
-/* Two public distribution channels, kept separate until stable promotion. */
+/* The homepage offers one downloadable build. */
 .hero:has(.downloads){max-width:none;padding:clamp(26px,3.2vw,44px) 0 30px}
 .hero .strategy{margin:10px 0 16px}
 .hero .lead{margin:0 0 22px;max-width:900px}
-.downloads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;scroll-margin-top:20px}
-.channel{border:1px solid var(--line);border-radius:16px;padding:20px 24px 18px;background:var(--paper);display:flex;flex-direction:column;align-items:flex-start}
-.channel.candidate{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--paper))}
-.channel h2{font-size:21px;letter-spacing:-.02em;margin:0 0 10px}
-.channel h2 span,.rc-guide summary span,.channel .button span{margin-inline-start:6px}
-.candidate h2{color:var(--accent)}
-.channel p{margin:0;font-size:16px;line-height:1.5}
-.channel p[lang]{margin:3px 0 17px}
-.channel .button{margin-top:auto;padding:11px 16px;line-height:1.4}
-.channel .button span{font-size:14px}
-.channel-meta,.install-meta{font-size:14px;line-height:1.5;color:var(--muted);margin-top:11px}
+.downloads{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:20px;padding:24px 28px;border-radius:18px;border:1px solid var(--line);background:var(--paper);background:color-mix(in srgb,var(--accent) 6%,var(--paper));scroll-margin-top:20px}
+.release-copy h2{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:24px;line-height:1.3;letter-spacing:-.025em;margin:0 0 9px}
+.release-copy h2 span{font-variant-numeric:tabular-nums;font-weight:550;font-size:14px;letter-spacing:0;color:var(--accent);border:1px solid var(--line);border-radius:6px;background:var(--paper);padding:3px 8px}
+.release-copy p{font-size:16px;line-height:1.5;margin:2px 0 0;color:var(--muted)}
+.release-action{text-align:center}
+.release-action .button{display:inline-flex;gap:9px;align-items:center;justify-content:center;min-height:48px;line-height:1.35;padding:13px 20px;font-size:17px;flex-wrap:wrap}
+.release-action .button span{font-size:15px}
+.release-action .button:hover{background:#4737ab}
+#rc-platform{font-size:14px;line-height:1.5;color:var(--muted);margin-top:9px}
 .rc-guide{margin-top:15px}
 .rc-guide summary{color:var(--accent);font-weight:650;cursor:pointer}
+.rc-guide summary span{margin-inline-start:6px}
 .rc-guide li span{display:block;color:var(--muted)}
 .rc-guide li{margin:12px 0}
 @media(max-width:760px){
-  .downloads{grid-template-columns:1fr;gap:12px}
-  .channel{padding:16px}
-  .channel h2{font-size:19px;margin-bottom:7px}
-  .channel p{font-size:15px}
-  .channel p[lang]{margin-bottom:13px}
-  .channel .button{font-size:16px}
-  .channel-meta{font-size:13px}
+  .downloads{grid-template-columns:minmax(0,1fr);gap:16px;padding:18px}
+  .release-copy h2{font-size:21px}
+  .release-copy p{font-size:15px}
+  .release-action .button{width:100%;font-size:16px;padding:12px 8px;gap:7px}
   .rc-guide summary{font-size:16px}
 }
-@media(max-width:360px){.channel .button span{display:block;margin:3px 0 0}}
+@media(max-width:360px){
+  .downloads{padding:14px}
+  .release-action .button{font-size:15px;gap:5px}
+  #rc-platform{font-size:13px}
+}
 @media(prefers-color-scheme:dark){.candidate .button{background:#634bc6}}
