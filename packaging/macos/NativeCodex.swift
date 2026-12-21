@@ -1596,7 +1596,7 @@ extension NativeCodex {
     func validBinding(_ binding: CodexBinding) -> Bool {
         guard let actual = try? Self.inspectDirectory(binding.directory.path, isolated: binding.directory.isolated), actual == binding.directory else {
             ledger.paused.insert(binding.thread); persistLedger(); publishQueue()
-            notice(zh ? "工作目录缺失、只读或已更换。草稿已保留。请恢复原目录或在原对话中直接发送文字，重新确认同一路径下的新目录。" : "The working folder is missing, read-only or replaced. Your draft is saved. Restore the original folder or send text in this chat to confirm its replacement at the same path."); return false
+            notice(translate("Back") != "Back" ? "工作目录缺失、只读或已更换。草稿已保留。请恢复原目录或在原对话中直接发送文字，重新确认同一路径下的新目录。" : "The working folder is missing, read-only or replaced. Your draft is saved. Restore the original folder or send text in this chat to confirm its replacement at the same path."); return false
         }
         return true
     }
