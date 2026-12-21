@@ -125,7 +125,7 @@
   scheduled=false;const phase=api()?.observe();
   if(phase?.state==='waiting_user'){if(active)flag(active.box,'hidden',true);return;}
   const list=replies(),reply=list.at(-1)||null,input=composer();
-  const available=phase?.state==='idle'&&input&&!(input instanceof HTMLTextAreaElement?input.value:input.innerText).trim();
+  const available=phase?.state==='idle'&&input&&!api().composerText(input).trim();
   const becameAvailable=available&&!returnAvailable;returnAvailable=Boolean(available);
   let added=false;
   const message=reply?api().identity(reply):'';
@@ -222,7 +222,7 @@
    const button=event.target.closest?.('button');
    if(!button||button.disabled||!(button.matches('[data-testid="send-button"],#composer-submit-button')||/^(Send|Send prompt|Send message|发送|发送消息|发送提示)$/i.test(button.getAttribute('aria-label')||'')))return;
   }
-  const text=(field instanceof HTMLTextAreaElement?field.value:field.innerText).trim();
+  const text=api().composerText(field).trim();
   if(!text||new TextEncoder().encode(text).length>200000)return;
   const intent={nonce:auto.nonce,route:target.binding,src:location.href,old:api()?.latestUser(),text,started:performance.now()};
   promptIntent=intent;

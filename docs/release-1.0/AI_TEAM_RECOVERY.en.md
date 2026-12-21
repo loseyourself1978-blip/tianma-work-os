@@ -1,10 +1,10 @@
 # Resuming work and supplying evidence in AI Team
 
-This guide covers 1.0.20 RC7 (101.74). See the [release guide](AI_TEAM_R2.en.md) for the published version.
+This guide covers 1.0.20 RC8 (101.75). See the [release guide](AI_TEAM_R2.en.md) for the published version.
 
 ## Continue an existing Codex conversation
 
-Use 1.0.20 RC7 (101.74) or later to continue in place. RC4 opens a separate task for messages from external conversations.
+Use 1.0.20 RC8 (101.75) or later to continue in place. RC4 opens a separate task for messages from external conversations.
 
 When the desktop client holds the conversation open, you can confirm delivery of plain text to that same chat. Its model, permissions and approval prompts apply.
 
@@ -53,3 +53,7 @@ Expand the request to see what is missing. For a local check, an eligible Codex 
 **Site with a local server** — Follow the delivery instructions to start the service. Open its local address in Safari, choose **Observe a running site in Safari…** and specify your own local site. Changes to page controls alone cannot confirm playback, map accuracy or persistence. Use the site, record the steps, results and any gaps in the composer, then click **Submit evidence text only**. Exclude private media, account details and unrelated window contents.
 
 **Content approved · model identity unverified** means that the reviewer approved the content but the web service did not confirm which model answered each request. You can leave the task as it is.
+
+### Replaced folder or a Tab suggestion
+
+If a restored project has a different folder at the same path, send text directly in the original chat and review the new folder before granting access. Confirm website transfers again. Earlier work stays in history. A gray Tab suggestion in ChatGPT can stay in place. An actual draft or attachment still blocks automatic sending.

@@ -110,6 +110,25 @@
   return {element:fields.length===1?fields[0]:null,count:roots.length,reason:fields.length===1?'COMPOSER_IDENTIFIED':roots.length?'AMBIGUOUS_COMPOSER':'INPUT_UNAVAILABLE'};
  }
  const input=()=>composerSelection().element;
+ // The ChatGPT Tab suggestion is an inert decoration inside an empty
+ // paragraph. innerText includes the whole suggestion and its keyboard hint.
+ // Ignore only that exact structure. Never remove a node from the live editor.
+ function composerText(field){
+  if(field instanceof HTMLTextAreaElement)return field.value;
+  const raw=field.innerText||'';
+  if(!raw||location.hostname!=='chatgpt.com'||!field.matches('.ProseMirror[contenteditable=true]')||
+     field.childNodes.length!==1)return raw;
+  const paragraph=field.firstElementChild;
+  if(!paragraph?.matches('p[data-empty-paragraph]'))return raw;
+  const widget=paragraph.querySelector(':scope > span.ProseMirror-widget[data-cumberbatch][inert][aria-hidden][contenteditable=false]');
+  if(!widget||widget.getAttribute('aria-hidden')==='false'||widget.querySelector('[contenteditable=true],input,textarea,button,a,[data-testid]'))return raw;
+  for(const child of paragraph.childNodes){
+   if(child===widget)continue;
+   if(child.nodeType!==Node.ELEMENT_NODE||!child.matches('br.ProseMirror-trailingBreak,img.ProseMirror-separator')||
+      child.hasAttribute('src')||child.childNodes.length)return raw;
+  }
+  return '';
+ }
  const semanticStop=e=>visible(e)&&!e.closest(exclusions(conversationScope())+','+history)&&!e.disabled&&(e.matches('[data-testid="stop-button"]')||/^(stop(?: generating| response)?|停止(?:生成|回复)?)$/i.test(e.getAttribute('aria-label')||e.getAttribute('title')||e.textContent.trim()));
  const isStop=e=>Boolean(e&&conversationScope()?.contains(e))&&(semanticStop(e)||e===deepSeekControl('stop',true));
  const stop=()=>all('button,[role=button]').some(semanticStop)||Boolean(deepSeekControl('stop',true));
@@ -309,7 +328,7 @@
  function navigationSafety(){
   const status=observe(),field=input();
   if(status.state!=='idle'||!field)return {state:status.state,hasDraft:true};
-  if((field instanceof HTMLTextAreaElement?field.value:field.innerText).trim())return {state:'idle',hasDraft:true};
+  if(composerText(field).trim())return {state:'idle',hasDraft:true};
   // Only inspect the current composer, not files in conversation history.
   let root=field.parentElement;
   for(let depth=0;root&&root!==document.body&&depth<8;root=root.parentElement,depth++){
@@ -372,7 +391,7 @@
    const warning=controls('[role=alert],[data-testid*=toast]').map(e=>e.innerText||'').join(' ');
    if(/at capacity|usage limit|rate limit|limit reached|too many requests|服务繁忙|容量不足|额度已用完|达到.{0,6}上限/i.test(warning))return {state:'webLimit'};
    if(stop())return {state:'webBusy'};
-   const draft=field instanceof HTMLTextAreaElement?field.value:field.innerText||'';
+   const draft=composerText(field);
    if(draft.trim()){
     const marker=/^\[TWOS handoff ([A-Fa-f0-9-]{36})\] /.exec(draft);
     return marker?{state:'webDraft',handoff:marker[1]}:{state:'webDraft'};
@@ -489,7 +508,7 @@
   else{const r=document.createRange();r.selectNodeContents(field);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);}
   return document.execCommand('delete',false) && !read().trim();
  }
- window.twosProviderDOM={latestUser,userText,accountNotice,savedHomeDraftMatches,conversationScope,conversationURL,discussionUserBodies,teamModel,teamConnection,activityIdentity,observe,latest,resolvedLatest,seedSnapshot,selectedOrLatest,replies,text,navigationSafety,composerSelection,replyState,identity,previousRenderedIdentity,isStop,deepSeekControl,interrupted,speaker,headings,stoppedAfter};
+ window.twosProviderDOM={composerText,latestUser,userText,accountNotice,savedHomeDraftMatches,conversationScope,conversationURL,discussionUserBodies,teamModel,teamConnection,activityIdentity,observe,latest,resolvedLatest,seedSnapshot,selectedOrLatest,replies,text,navigationSafety,composerSelection,replyState,identity,previousRenderedIdentity,isStop,deepSeekControl,interrupted,speaker,headings,stoppedAfter};
  // Only a genuine user activation of a recognized native Stop control signals
  // the host. Isolated-world handler + native frame/origin checks stay in force.
  if(!window.twosNativeStopListener){

@@ -1596,7 +1596,7 @@ extension NativeCodex {
     func validBinding(_ binding: CodexBinding) -> Bool {
         guard let actual = try? Self.inspectDirectory(binding.directory.path, isolated: binding.directory.isolated), actual == binding.directory else {
             ledger.paused.insert(binding.thread); persistLedger(); publishQueue()
-            notice("The working folder is missing, read-only, or has changed identity. Your draft is retained. Restore the original working folder before sending."); return false
+            notice(zh ? "工作目录缺失、只读或已更换。草稿已保留。请恢复原目录或在原对话中直接发送文字，重新确认同一路径下的新目录。" : "The working folder is missing, read-only or replaced. Your draft is saved. Restore the original folder or send text in this chat to confirm its replacement at the same path."); return false
         }
         return true
     }
@@ -1665,7 +1665,23 @@ extension NativeCodex {
             notice(zh ? "此旧版对话无法确认独占写入权限。请在原 Codex 窗口继续，输入已保留。" : "This older chat cannot confirm exclusive access. Your text is saved. Continue in the original Codex window.")
             return
         }
-        let binding = ledger.bindings[id] ?? CodexBinding(thread: id, directory: directory, permission: "twos-integrated", createdAt: Date().timeIntervalSince1970)
+        let saved = ledger.bindings[id]
+        // A restored project can have the same canonical path and a new file ID.
+        // Never carry an old grant, an attachment, a pending turn or a web route
+        // across that change. Only a new, direct text send may request consent.
+        let replacing = saved.map { $0.directory != directory } ?? false
+        if replacing {
+            guard saved?.thread == id, saved?.permission == "twos-integrated",
+                  saved?.directory.path == path, saved?.directory.isolated == false,
+                  incoming == nil, files.isEmpty, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !controlledThreads.contains(id), !releasingThreads.contains(id),
+                  !ledger.submissions.contains(where: { $0.thread == id &&
+                    !["completed","interrupted","failed","cancelled","rejected"].contains($0.state) }) else {
+                notice(zh ? "原目录已更换。请先在原对话中直接发送文字，重新确认目录。未交接当前内容。" : "The folder has changed. Send text directly in this chat to confirm the folder first. Nothing was transferred.")
+                return
+            }
+        }
+        let binding = (replacing ? nil : saved) ?? CodexBinding(thread: id, directory: directory, permission: "twos-integrated", createdAt: Date().timeIntervalSince1970)
         guard binding.thread == id, binding.permission == "twos-integrated", validBinding(binding), binding.directory.path == path else {
             notice(zh ? "原项目目录已变化，无法按原权限发送。输入已保留。" : "The original folder changed. Your input is saved. No message was sent.")
             return
@@ -1679,9 +1695,20 @@ extension NativeCodex {
         }
         func resume() {
             guard unchanged(), self.validBinding(binding) else { finish(false); return }
-            if self.ledger.bindings[id] == nil {
+            if self.ledger.bindings[id] == nil || replacing {
+                guard self.ledger.bindings[id]?.directory == saved?.directory else { finish(false); return }
+                let oldTargets = self.ledger.handoffTargets
+                if replacing {
+                    self.resetForwarding()
+                    self.ledger.handoffTargets = oldTargets?.filter { $0.value.thread != id }
+                }
                 self.ledger.bindings[id] = binding
-                guard self.persistLedger() else { self.ledger.bindings[id] = nil; finish(false); return }
+                guard self.persistLedger() else {
+                    self.ledger.bindings[id] = saved
+                    self.ledger.handoffTargets = oldTargets
+                    finish(false); return
+                }
+                if replacing { self.emit("directoryConfirmed") }
             }
             self.ensureControl(onOpenClient: {
                 // A desktop window can keep its writer lease long after the turn
@@ -1789,14 +1816,19 @@ extension NativeCodex {
             afterWriterRelease[id] = resumeWhenIdle
             return
         }
-        if ledger.bindings[id] != nil { resumeWhenIdle(); return }
+        if saved != nil && !replacing { resumeWhenIdle(); return }
         // The original app's folder access does not confer access on TWOS.
         guard let window = web.window else { finish(false); return }
         let sheet = NSAlert()
         sheet.messageText = zh ? "允许 Codex 在原项目中工作？" : "Allow Codex to work in the original project?"
         sheet.informativeText = path + (zh ? "\n仅限这个对话和目录。需要额外权限时会另行询问。" : "\nOnly for this chat and folder. Additional access requires permission.")
+        if replacing {
+            sheet.messageText = zh ? "允许 Codex 使用同一路径下的新目录？" : "Allow Codex to use the replacement folder?"
+            sheet.informativeText = path + (zh ? "\n此目录与上次授权的目录不同。允许后，当前消息将在新目录中处理。不会重发旧任务，网页交接需要重新确认。" : "\nThis folder has changed since you approved it. Your message will use the new folder. No old task will restart. Confirm website handoffs again.")
+        }
         sheet.addButton(withTitle: zh ? "允许" : "Allow")
         sheet.addButton(withTitle: zh ? "取消" : "Cancel").keyEquivalent = "\u{1b}"
+        if replacing { sheet.buttons[0].keyEquivalent = "" }
         sheet.beginSheetModal(for: window) { answer in
             if answer == .alertFirstButtonReturn { resumeWhenIdle() } else { finish(false) }
         }

@@ -77,7 +77,7 @@ return await (async () => {
   return {state:login?'login':'not_loaded',reason:window.twosProviderDOM?.composerSelection().reason||'OBSERVER_UNAVAILABLE'};
  }
  if(request.readinessOnly)return {state:'input_ready'};
- let input=fields[0];const value=()=>input instanceof HTMLTextAreaElement?input.value:input.innerText;
+ let input=fields[0];const value=()=>dom.composerText(input);
  // Claude's rich-text composer can expand paragraph breaks. Keep the full
  // Team instruction in a single JSON-encoded line; old receipts retain their wire format.
  const marker='[TWOS handoff '+request.id+']';
@@ -638,7 +638,10 @@ return await (async () => {
  // Keep the exact marked body as a recoverable draft while uploads settle.
  if(!request.resumeDraft || restoreRetryText){
   if(restoreRetryText && (!targetCurrent() || !retryWires.has(normalize(value()))))return {state:'draft_conflict'};
+  const emptyBeforeFocus=!value().trim();
   input.focus();
+  // A focus event may restore a saved draft or replace the editor.
+  if(emptyBeforeFocus&&(!input.isConnected||composerFields()[0]!==input||value().trim()))return {state:'draft_conflict'};
   if((request.replaceGeneratedMarker || replacingDocument) && (!input.isConnected || normalize(value())!==(replaceMarker?oldMarker:'') ||
      !targetCurrent() || attachmentChips().length || !same() || clean(location.href)!==original))
    return {state:'draft_conflict'};
