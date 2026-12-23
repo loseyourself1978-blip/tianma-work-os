@@ -6,6 +6,12 @@ You own the strategy. AI handles the execution. Build your own AI team.
 
 This is the newest public release candidate. Full workflow approval is pending. It runs on Apple silicon Macs with macOS 13 or later. Use the links above because GitHub’s Latest badge may point to an earlier release.
 
+Open a local Codex chat in either pane. Send a message and let the reply finish, then continue the same conversation in the Codex app. Confirm the folder again if it was replaced. ChatGPT’s gray Tab suggestion can stay in place. TWOS preserves your drafts and attachments.
+
+**RC8 field note** — On the public download, we continued one local Codex chat from both apps and exchanged replies with ChatGPT manually and automatically. In a separate team chat, Claude’s first review stayed in its draft. We used **Open member window and continue sending** once. The team reviewed the original file and a follow-up after restart.
+
+GitHub asset `915694914` · SHA-256 `efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c` · [`9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.8)
+
 ## Start here
 
 - **Paired workspace** — Select an existing local Codex conversation and continue in place. Send a reply to ChatGPT or pass a ChatGPT answer to Codex. Each pane has its own auto-send control for new replies. Confirm the first project handoff and review local permission requests. TWOS uses the local Codex service and renders its own pane. Chats return to the desktop with read-only permissions. Select a permission level in Codex to edit files there. When the desktop client holds the conversation open, you can confirm delivery of plain text to that same chat. Its model, permissions and approval prompts apply.

@@ -1,4 +1,12 @@
-# TWOS 1.0.19 AI Team 使用指南
+# TWOS 1.0.20 RC8 AI Team 使用指南
+
+最新公开候选版，业务验收尚未通过。
+
+[TWOS 1.0.20 RC8 · 101.75](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.8) · [下载](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.8/Tianma-Work-OS-1.0.20.dmg) · [官网](https://shangfuhongtai.top/tianma-work-os/) · [恢复与续聊](AI_TEAM_RECOVERY.zh-CN.md)
+
+在双栏中打开已有的本机 Codex 会话。发一条新消息，等回复完成后便可回到 Codex 桌面端继续。两边沿用同一条记录。若同一路径下换了目录，请核对并重新授权。ChatGPT 的灰色 Tab 建议可以留着，已有草稿和附件会保留。
+
+GitHub asset `915694914` · SHA-256 `efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c` · [`9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.8)
 
 如果审核者发现规划者新增的条件与原任务矛盾，可以把该条件交回规划者修正。你可以在群聊中打开上一份审核意见。修正计划后，成果会再次提交独立审核。若新计划仍包含同一个矛盾条件，群里会说明原因，请你决定调整哪项要求或做法。
 
@@ -66,4 +74,4 @@ Claude 项目同时打开讨论串时，双栏自动发送只使用已识别的�
 
 ## 安装与回退
 
-从 [GitHub v1.0.19](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19) 下载安装包，打开前核对 SHA256SUMS。升级前请先结束正在执行的任务并正常退出 TWOS。要回退，请正常退出 1.0.19，从 [v1.0.18](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.18) 获取上一版；保留原群聊配置和成果目录。
+升级前结束活动任务并退出 TWOS。请保留群聊和成果目录。打开 DMG 前，将下载文件的 SHA-256 与本候选版的 SHA256SUMS 对照。

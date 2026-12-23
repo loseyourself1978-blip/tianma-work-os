@@ -1,131 +1,136 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-02T07:12:11.470017+08:00",
-  "public_download_version": "1.0.19",
-  "public_download_build": "101.67",
-  "public_download_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.19",
-  "public_artifact_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a",
+  "updated_at": "2026-12-23T17:54:44+08:00",
+  "public_download_version": "1.0.20",
+  "public_download_build": "101.75",
+  "public_download_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.8/Tianma-Work-OS-1.0.20.dmg",
+  "public_artifact_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
   "interface": {
     "id": "chatgpt-codex",
     "left": "ChatGPT",
     "right": "Codex",
-    "path": "assets/product/chatgpt-codex-1.0.19-101.67.png",
-    "version": "1.0.19",
-    "build": "101.67",
-    "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
+    "path": "assets/product/chatgpt-codex-zh-1.0.20-101.75-rc8.png",
+    "version": "1.0.20",
+    "build": "101.75",
+    "source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
     "kind": "REAL_MACOS_WINDOW_CAPTURE",
     "width": 2880,
-    "height": 1782,
-    "bytes": 373532,
-    "sha256": "9a019b2681451d7ae90bf8294c31e1756d133476f88190b7cc679aaf23dac659",
-    "captured_date": "2026-12-02",
-    "captured_at": "2026-12-02T07:06:59.113818+08:00",
-    "state": "SIGNED_OUT_WEB_SERVICES_LOCAL_CODEX_UNAVAILABLE_IN_CAPTURE_PROFILE",
-    "privacy_review": "English TWOS window. Left: ChatGPT guest page. Right: empty local Codex pane with Retry connection.",
-    "locale": "English TWOS window; unaltered provider UI.",
-    "status": "RELEASE",
-    "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a"
+    "height": 1776,
+    "bytes": 573522,
+    "sha256": "be6b7403e9875a211480875e12bcb48f265a7cdc2941e3cb8ee80706901f2422",
+    "captured_date": "2026-12-23",
+    "captured_at": "2026-12-23T17:37:23.212996+08:00",
+    "state": "SYNTHETIC_EXHIBITION_AUTO_SEND",
+    "privacy_review": "Reviewed isolated window. No personal account, messages or paths.",
+    "locale": "zh-CN",
+    "status": "PUBLIC_PRERELEASE",
+    "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c"
   },
   "combinations": [
     {
       "id": "chatgpt-deepseek",
       "left": "ChatGPT",
       "right": "DeepSeek",
-      "path": "assets/product/chatgpt-deepseek-1.0.19-101.67.png",
-      "version": "1.0.19",
-      "build": "101.67",
-      "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
+      "path": "assets/product/chatgpt-deepseek-en-1.0.20-101.75-rc8.png",
+      "version": "1.0.20",
+      "build": "101.75",
+      "source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
       "kind": "REAL_MACOS_WINDOW_CAPTURE",
       "width": 2880,
-      "height": 1784,
-      "bytes": 385783,
-      "sha256": "f232288cb3b08988098571a63f8874734c9e479f69c49651ba950ad8d5edda1c",
-      "captured_date": "2026-12-02",
-      "captured_at": "2026-12-02T07:07:12.306660+08:00",
+      "height": 1782,
+      "bytes": 390947,
+      "sha256": "95a75805c11b2af4fcc40e344c830ceaff1023f930f79e0a2a5fce98e85ede86",
+      "captured_date": "2026-12-23",
+      "captured_at": "2026-12-23T17:27:12.975057+08:00",
       "state": "SIGNED_OUT_WEB_SERVICES",
-      "privacy_review": "English TWOS window. Left: ChatGPT guest page. Right: DeepSeek sign-in and cookie settings.",
-      "locale": "English TWOS window; unaltered provider UI.",
-      "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a"
+      "privacy_review": "Reviewed isolated window. No personal account, messages or paths.",
+      "locale": "en-US",
+      "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
+      "status": "PUBLIC_PRERELEASE"
     },
     {
       "id": "chatgpt-claude",
       "left": "ChatGPT",
       "right": "Claude",
-      "path": "assets/product/chatgpt-claude-1.0.19-101.67.png",
-      "version": "1.0.19",
-      "build": "101.67",
-      "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
+      "path": "assets/product/chatgpt-claude-en-1.0.20-101.75-rc8.png",
+      "version": "1.0.20",
+      "build": "101.75",
+      "source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
       "kind": "REAL_MACOS_WINDOW_CAPTURE",
       "width": 2880,
-      "height": 1784,
-      "bytes": 395077,
-      "sha256": "65e5c4ae4e53188be7eecc3902c1bdc6bc85c57f2e07ba4d2760b76c241b069d",
-      "captured_date": "2026-12-02",
-      "captured_at": "2026-12-02T07:07:25.529893+08:00",
+      "height": 1778,
+      "bytes": 399022,
+      "sha256": "067f85fa4573346d6939fecc8c3edccaff32f678d812c4510ebe37a080700749",
+      "captured_date": "2026-12-23",
+      "captured_at": "2026-12-23T17:33:11.009564+08:00",
       "state": "SIGNED_OUT_WEB_SERVICES",
-      "privacy_review": "English TWOS window. Left: ChatGPT guest page. Right: Claude sign-in page.",
-      "locale": "English TWOS window; unaltered provider UI.",
-      "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a"
+      "privacy_review": "Reviewed isolated window. No personal account, messages or paths.",
+      "locale": "en-US",
+      "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
+      "status": "PUBLIC_PRERELEASE"
     },
     {
       "id": "deepseek-codex",
       "left": "DeepSeek",
       "right": "Codex",
-      "path": "assets/product/deepseek-codex-1.0.19-101.67.png",
-      "version": "1.0.19",
-      "build": "101.67",
-      "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
+      "path": "assets/product/deepseek-codex-en-1.0.20-101.75-rc8.png",
+      "version": "1.0.20",
+      "build": "101.75",
+      "source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
       "kind": "REAL_MACOS_WINDOW_CAPTURE",
       "width": 2880,
-      "height": 1784,
-      "bytes": 422826,
-      "sha256": "c922c219272130bc37a51f3f37ee6b5125739e3685d488b36d8f73e0906fcb5e",
-      "captured_date": "2026-12-02",
-      "captured_at": "2026-12-02T07:07:38.686095+08:00",
+      "height": 1780,
+      "bytes": 380981,
+      "sha256": "b6f4496cf0857f581f410f982b628f546b91000aa907270fcc47f95dc553330c",
+      "captured_date": "2026-12-23",
+      "captured_at": "2026-12-23T17:39:37.039419+08:00",
       "state": "SIGNED_OUT_WEB_SERVICES_LOCAL_CODEX_UNAVAILABLE_IN_CAPTURE_PROFILE",
-      "privacy_review": "English TWOS window. Left: DeepSeek sign-in and cookie settings. Right: empty local Codex pane with Retry connection.",
-      "locale": "English TWOS window; unaltered provider UI.",
-      "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a"
+      "privacy_review": "Reviewed isolated window. No personal account, messages or paths.",
+      "locale": "en-US",
+      "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
+      "status": "PUBLIC_PRERELEASE"
     },
     {
       "id": "claude-codex",
       "left": "Claude",
       "right": "Codex",
-      "path": "assets/product/claude-codex-1.0.19-101.67.png",
-      "version": "1.0.19",
-      "build": "101.67",
-      "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
+      "path": "assets/product/claude-codex-en-1.0.20-101.75-rc8.png",
+      "version": "1.0.20",
+      "build": "101.75",
+      "source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
       "kind": "REAL_MACOS_WINDOW_CAPTURE",
       "width": 2880,
-      "height": 1784,
-      "bytes": 429969,
-      "sha256": "33b8c415eb134499317c0e372711a889a1a90d12fe083a991bc6e1720e79f0e1",
-      "captured_date": "2026-12-02",
-      "captured_at": "2026-12-02T07:07:51.752666+08:00",
+      "height": 1780,
+      "bytes": 389519,
+      "sha256": "eee0b58519a740b50419fbac948ae82e359ecce2d2ad88bf8bac77e4a230a051",
+      "captured_date": "2026-12-23",
+      "captured_at": "2026-12-23T17:34:11.670495+08:00",
       "state": "SIGNED_OUT_WEB_SERVICES_LOCAL_CODEX_UNAVAILABLE_IN_CAPTURE_PROFILE",
-      "privacy_review": "English TWOS window. Left: Claude sign-in page. Right: empty local Codex pane with Retry connection.",
-      "locale": "English TWOS window; unaltered provider UI.",
-      "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a"
+      "privacy_review": "Reviewed isolated window. No personal account, messages or paths.",
+      "locale": "en-US",
+      "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
+      "status": "PUBLIC_PRERELEASE"
     },
     {
       "id": "claude-deepseek",
       "left": "Claude",
       "right": "DeepSeek",
-      "path": "assets/product/claude-deepseek-1.0.19-101.67.png",
-      "version": "1.0.19",
-      "build": "101.67",
-      "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
+      "path": "assets/product/claude-deepseek-en-1.0.20-101.75-rc8.png",
+      "version": "1.0.20",
+      "build": "101.75",
+      "source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
       "kind": "REAL_MACOS_WINDOW_CAPTURE",
       "width": 2880,
-      "height": 1784,
-      "bytes": 439981,
-      "sha256": "6a490135fdebf8b734f8dfd40d5409ab16c90f4a5a483aea9a129fc29e54b5a2",
-      "captured_date": "2026-12-02",
-      "captured_at": "2026-12-02T07:08:04.820941+08:00",
+      "height": 1780,
+      "bytes": 444415,
+      "sha256": "8de91c5882b28787723591113849330b4350c99dc662dc83b48f3b959bb6cf64",
+      "captured_date": "2026-12-23",
+      "captured_at": "2026-12-23T17:34:31.849411+08:00",
       "state": "SIGNED_OUT_WEB_SERVICES",
-      "privacy_review": "English TWOS window. Left: Claude sign-in page. Right: DeepSeek sign-in and cookie settings.",
-      "locale": "English TWOS window; unaltered provider UI.",
-      "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a"
+      "privacy_review": "Reviewed isolated window. No personal account, messages or paths.",
+      "locale": "en-US",
+      "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
+      "status": "PUBLIC_PRERELEASE"
     }
   ],
   "nyra": {
@@ -186,142 +191,506 @@
         "kind": "ACTUAL_RUNTIME_ASSET"
       }
     ],
-    "reuse_verified_at": "2026-12-02T07:12:11.470017+08:00",
-    "verified_embedded_in_twos": "1.0.19 / 101.67",
-    "reuse_evidence": "outfit-reuse-1.0.19.json"
+    "reuse_verified_at": "2026-12-23T17:54:44+08:00",
+    "verified_embedded_in_twos": "1.0.20 RC8 / 101.75",
+    "reuse_evidence": "outfit-reuse-1.0.20-rc8.json"
   },
   "ai_team": [
     {
       "id": "team-setup",
-      "path": "assets/product/team-1.0.19-101.67.png",
-      "version": "1.0.19",
-      "build": "101.67",
-      "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
+      "path": "assets/product/team-setup-zh-1.0.20-101.75-rc8.png",
+      "version": "1.0.20",
+      "build": "101.75",
+      "source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
       "width": 2880,
       "height": 1782,
-      "bytes": 515278,
-      "sha256": "3892f910dddd9f673755bbc2c7777191f13f4a5742d6ef1418d30f7f1093208d",
-      "captured_at": "2026-12-02T07:11:36.432649+08:00",
-      "captured_date": "2026-12-02",
-      "locale": "English TWOS window; unaltered provider UI.",
+      "bytes": 416844,
+      "sha256": "7fb2fd1c8bd0a2d9fe1197333de1ab6b7573a1391cf8d61e8df60e46df4d88fb",
+      "captured_at": "2026-12-23T17:28:12.928322+08:00",
+      "captured_date": "2026-12-23",
+      "locale": "zh-CN",
       "kind": "REAL_MACOS_WINDOW_CAPTURE",
-      "privacy_review": "English new-group screen with three initial members, an empty composer and isolated engineering history.",
+      "privacy_review": "Reviewed isolated window. No personal account, messages or paths.",
       "state": "NEW_TASK_FORM",
-      "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a"
+      "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
+      "status": "PUBLIC_PRERELEASE"
     },
     {
       "id": "team-group",
-      "path": "assets/product/group-chat-detail-1.0.19-101.67.png",
-      "version": "1.0.19",
-      "build": "101.67",
-      "source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
-      "width": 2880,
-      "height": 1782,
-      "bytes": 713018,
-      "sha256": "132357058dc1879d463fb6bcb1d668d2374120bb7ba291f86a21283bd7f1d4cf",
-      "captured_at": "2026-12-02T07:11:34.214772+08:00",
-      "captured_date": "2026-12-02",
-      "locale": "English TWOS window; unaltered provider UI.",
+      "path": "assets/product/team-group-zh-1.0.20-101.75-rc8.png",
+      "version": "1.0.20",
+      "build": "101.75",
+      "source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
+      "width": 2352,
+      "height": 1370,
+      "bytes": 527055,
+      "sha256": "743ccece7b6776c97e6058dfe7e32e402d1f7a4465b87708798dbe3a43bfb178",
+      "captured_at": "2026-12-23T17:53:39.256343+08:00",
+      "captured_date": "2026-12-23",
+      "locale": "zh-CN",
       "kind": "REAL_MACOS_WINDOW_DETAIL",
-      "privacy_review": "English saved engineering group, its real queued revision and member list. The group is paused for the reviewer to sign in.",
+      "privacy_review": "Reviewed isolated window. No personal account, messages or paths.",
       "state": "READONLY_SYNTHETIC_HISTORY",
       "crop_pixels": [
-        525,
+        524,
         154,
-        2181,
-        1744
+        2876,
+        1524
       ],
       "source_window_dimensions": [
         2880,
-        1774
+        1776
       ],
-      "source_window_sha256": "02e80dcded57d55cfdb9f8517661304171a49c549b48e0826484ed94ac1103ec",
-      "installer_sha256": "5ed09dde671550fb7bb40ea41aec11635aa92d86ecf26fed708b9a3df4b10d9a"
+      "source_window_sha256": "4d4c97f885c5d592fdd0083d6cff240e8d35507c4a8e97e7852aa04bf2072fc5",
+      "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
+      "status": "PUBLIC_PRERELEASE"
     }
   ],
   "demo": {
-    "kind": "LOCALIZED_CASE_FILMS",
-    "version": "1.0.18",
-    "build": "101.66",
-    "source_commit": "dc6b9ad1f7311d80dd28da1c46996d3ee3395cf9",
-    "installer_sha256": "c7f110993d092f1d6e8189081c7f2ddc9adc653742acff57c2a898647a4eb85b",
-    "poster": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN.jpg",
-    "poster_sha256": "5c22e4d8a287ee6f8f0952df0b69125f55560da78a3543096bf02643c9a70a99",
-    "audio": true,
+    "kind": "ENGINEERING_CASE_SERIES",
+    "status": "ENGINEERING_PREVIEW",
+    "base_version": "1.0.19",
+    "base_build": "101.67",
+    "base_source_commit": "b302adf80144e00ce3c9b0bfbbbe31925b870049",
+    "poster": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN.jpg",
+    "poster_sha256": "958c38c6808a366c9223b10ca29f47410a7ed1ec2dd7ee2441033f2115b37757",
+    "audio": "Synthetic Mandarin and US English narration with original music",
     "versions": [
       {
+        "id": "report-en",
+        "case": "report",
         "narration": "en-US",
         "interface_language": "en-US",
         "case_input_and_output_language": "en-US",
-        "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN.mp4",
-        "sha256": "67335ae612aa61f15af47aeb02be4eee558f22581a75a1b79513bf8296e46dc3",
-        "bytes": 2932884,
-        "url_suffix": "?film=67335ae612aa",
-        "poster": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN.jpg",
-        "poster_sha256": "5c22e4d8a287ee6f8f0952df0b69125f55560da78a3543096bf02643c9a70a99",
+        "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN.mp4",
+        "sha256": "3c263061f28044b25ca81b61fbc4c1a71047b198522c5b0c83bbecdf15fe3269",
+        "bytes": 9410381,
+        "url_suffix": "?film=3c263061f280",
+        "poster": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN.jpg",
+        "poster_sha256": "958c38c6808a366c9223b10ca29f47410a7ed1ec2dd7ee2441033f2115b37757",
+        "poster_seconds": 0,
         "captions": [
           "en",
           "zh-CN"
         ],
+        "default_caption": "en",
         "caption_files": [
           {
             "language": "en",
-            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN-en.vtt",
-            "sha256": "9a9a5fc15d39cd359e5a1fb50bd6efb10416431149d4a7124955198cdc791cbe"
+            "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN-en.vtt",
+            "sha256": "09f549f42f7c63d66ac26d93a1aaa6c7169bd96493e66935b6ed262363815058"
           },
           {
             "language": "zh-CN",
-            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-EN-zh-CN.vtt",
-            "sha256": "260fd88892c8ea26f5ffb2cec55efed55aa925b52028062ea0742dc37a635029"
+            "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN-zh-CN.vtt",
+            "sha256": "360d54e0c7e4f096daeab7dfcbedc79c46b0fbce80edb26a199a25b4f7e6f65f"
           }
         ],
-        "download_as": "TWOS-1.0.18-Workflow-EN.mp4",
+        "download_as": "TWOS-AI-2026-2027-EN.mp4",
         "chapters": [
-          "Product and model choice",
-          "AI Team",
-          "Paired workspace"
+          {
+            "at": 7,
+            "title": "Brief"
+          },
+          {
+            "at": 58,
+            "title": "Calculator"
+          },
+          {
+            "at": 70,
+            "title": "Revision"
+          },
+          {
+            "at": 90,
+            "title": "Sources"
+          }
         ],
-        "provenance": "Recorded from the English GitHub installation. The inventory group, file preview and paired exchange show actual engineering sessions. Edits shorten waits. The separate web-to-Codex check is a labeled receipt summary."
+        "seconds": 115.0,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
+        "translation_srt": {
+          "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-EN-zh-CN.srt",
+          "sha256": "235bdaf2fded5287a6d4d84a32833967b1903bb0f47fc3c5ad98d8cf13b84082"
+        }
       },
       {
+        "id": "report-zh",
+        "case": "report",
         "narration": "zh-CN",
         "interface_language": "zh-CN",
         "case_input_and_output_language": "zh-CN",
-        "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH.mp4",
-        "sha256": "8fa6db7ef637807071a5b18d23995de04c7926f3f1af915586c10d3c14844523",
-        "bytes": 3432212,
-        "url_suffix": "?film=8fa6db7ef637",
-        "poster": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH.jpg",
-        "poster_sha256": "a53ace77eee4774fd9461856e71fe0ab8faf13f397da2644b10ad18e888ffb87",
+        "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-ZH.mp4",
+        "sha256": "82a457b55e17eaa2e5210d7f56519c270744772b70fa09fe31eada2b348b723e",
+        "bytes": 6487611,
+        "url_suffix": "?film=82a457b55e17",
+        "poster": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-ZH.jpg",
+        "poster_sha256": "49073cc3dca5866a7b113aa17e63d22c35db9d7d203aecd6e2c172135dffabbe",
+        "poster_seconds": 0,
         "captions": [
           "en",
           "zh-CN"
         ],
+        "default_caption": "zh-CN",
         "caption_files": [
           {
             "language": "en",
-            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH-en.vtt",
-            "sha256": "5ac6da5b61df9dd8cce0d116c19c71e64384a5e31574b86e31a2e9d922a49f57"
+            "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-ZH-en.vtt",
+            "sha256": "4f96aef2d4e12e9bc3258d7961b395124b053b17e12f58505fa519c68cd0a281"
           },
           {
             "language": "zh-CN",
-            "path": "assets/product/workflows-10166/TWOS-1.0.18-Workflow-ZH-zh-CN.vtt",
-            "sha256": "6087dc83d8a0c3e88f9e3b86ba39410ff85473b07885d7b83359aa87a433184a"
+            "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-ZH-zh-CN.vtt",
+            "sha256": "198cbcdfe7098444738274580377507f16bc661ecd2488e63a2a156fa24e0361"
           }
         ],
-        "download_as": "TWOS-1.0.18-Workflow-ZH.mp4",
+        "download_as": "TWOS-AI-2026-2027-ZH.mp4",
         "chapters": [
-          "Product and model choice",
-          "AI Team",
-          "Paired workspace"
+          {
+            "at": 7,
+            "title": "发题"
+          },
+          {
+            "at": 48,
+            "title": "读报告"
+          },
+          {
+            "at": 64,
+            "title": "改假设"
+          },
+          {
+            "at": 75,
+            "title": "看审核"
+          }
         ],
-        "provenance": "Recorded by reopening original Chinese engineering group histories and paired handoff receipts in the installed product. The first-login and web-to-Codex checks appear as labeled receipt summaries."
+        "seconds": 88.0,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
+        "translation_srt": {
+          "path": "assets/product/field-notes-20261214/TWOS-AI-2026-2027-ZH-en.srt",
+          "sha256": "3e51526c5c0fcd7e2b43617d516b9df76583f3eaae3b9418723af4640b1a1b9a"
+        }
+      },
+      {
+        "id": "website-en",
+        "case": "website",
+        "narration": "en-US",
+        "interface_language": "en-US",
+        "case_input_and_output_language": "en-US",
+        "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-EN.mp4",
+        "sha256": "6bc8fe8fc03c34bddf2f43323789cb89583d265cfda59185f86120badcf64856",
+        "bytes": 12448759,
+        "url_suffix": "?film=6bc8fe8fc03c",
+        "poster": "assets/product/field-notes-20261214/TWOS-Photo-Trails-EN.jpg",
+        "poster_sha256": "a49c618ef1113b408bdfac3238caefff4734443254e979cdf7dc0f8fcd837b81",
+        "poster_seconds": 0,
+        "captions": [
+          "en",
+          "zh-CN"
+        ],
+        "default_caption": "en",
+        "caption_files": [
+          {
+            "language": "en",
+            "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-EN-en.vtt",
+            "sha256": "34fb4f643531b7831a717a5b20f859a8770b13fe0c65b95a65d02f748b08a090"
+          },
+          {
+            "language": "zh-CN",
+            "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-EN-zh-CN.vtt",
+            "sha256": "6c9677db855c3474dc84979f2c20291972a1fc32fd122b3fb19dfda3cd1aaf67"
+          }
+        ],
+        "download_as": "TWOS-Photo-Trails-EN.mp4",
+        "chapters": [
+          {
+            "at": 7,
+            "title": "Brief"
+          },
+          {
+            "at": 42,
+            "title": "Launch"
+          },
+          {
+            "at": 54,
+            "title": "Globe"
+          },
+          {
+            "at": 90,
+            "title": "Reopen"
+          }
+        ],
+        "seconds": 118.125,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
+        "translation_srt": {
+          "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-EN-zh-CN.srt",
+          "sha256": "beed69737fb1009bc5fbe5b22fade7ada721c7ae58a9227c044f77713bb2269c"
+        }
+      },
+      {
+        "id": "website-zh",
+        "case": "website",
+        "narration": "zh-CN",
+        "interface_language": "zh-CN",
+        "case_input_and_output_language": "zh-CN",
+        "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-ZH.mp4",
+        "sha256": "7e889afabdde197c7bee5cf2cdbc8249f6464354135528af9204e24fcee8d310",
+        "bytes": 9111460,
+        "url_suffix": "?film=7e889afabdde",
+        "poster": "assets/product/field-notes-20261214/TWOS-Photo-Trails-ZH.jpg",
+        "poster_sha256": "0fc1bbd40d3dfdabd41e190bf9376df6f7033362fa8457b91ab356e1d4efe0dc",
+        "poster_seconds": 0,
+        "captions": [
+          "en",
+          "zh-CN"
+        ],
+        "default_caption": "zh-CN",
+        "caption_files": [
+          {
+            "language": "en",
+            "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-ZH-en.vtt",
+            "sha256": "233670d6ac04f8f50d1f0ba83f2e2f1e9c946ad64aec7444c3d22f573be627c0"
+          },
+          {
+            "language": "zh-CN",
+            "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-ZH-zh-CN.vtt",
+            "sha256": "5be04d4d38271366cb898cf9fff0137cddc96d2ef6c5a072d5acc628998c0f82"
+          }
+        ],
+        "download_as": "TWOS-Photo-Trails-ZH.mp4",
+        "chapters": [
+          {
+            "at": 7,
+            "title": "发题"
+          },
+          {
+            "at": 45,
+            "title": "启动"
+          },
+          {
+            "at": 60,
+            "title": "地球"
+          },
+          {
+            "at": 79,
+            "title": "重开"
+          }
+        ],
+        "seconds": 94.5,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
+        "translation_srt": {
+          "path": "assets/product/field-notes-20261214/TWOS-Photo-Trails-ZH-en.srt",
+          "sha256": "b3ea5479149b590df44fa02823cf39c685aa9795dac13bc13b4b2787d5a72e41"
+        }
+      },
+      {
+        "id": "debate-en",
+        "case": "debate",
+        "narration": "en-US",
+        "interface_language": "en-US",
+        "case_input_and_output_language": "en-US",
+        "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-EN.mp4",
+        "sha256": "a6dc07764143889edcc727d54b40d0b4e87a083315ae007697f0907345741f17",
+        "bytes": 4260820,
+        "url_suffix": "?film=a6dc07764143",
+        "poster": "assets/product/field-notes-20261214/TWOS-Library-Debate-EN.jpg",
+        "poster_sha256": "881d1673340528d3231c86d7762c2b761d065e57f095a7b4bfddbbcb537f99c3",
+        "poster_seconds": 0,
+        "captions": [
+          "en",
+          "zh-CN"
+        ],
+        "default_caption": "en",
+        "caption_files": [
+          {
+            "language": "en",
+            "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-EN-en.vtt",
+            "sha256": "7b9046b673eab28fd1b1a82cb4c6d80cf4bcacf366919108e5af0f171f830ee0"
+          },
+          {
+            "language": "zh-CN",
+            "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-EN-zh-CN.vtt",
+            "sha256": "9e70e6952f14f436fe74596cbd6dae66ea603b2c4a87a8356591e2670db860a2"
+          }
+        ],
+        "download_as": "TWOS-Library-Debate-EN.mp4",
+        "chapters": [
+          {
+            "at": 9,
+            "title": "Question"
+          },
+          {
+            "at": 24,
+            "title": "Handoff"
+          },
+          {
+            "at": 35,
+            "title": "Challenge"
+          },
+          {
+            "at": 55,
+            "title": "Trial"
+          }
+        ],
+        "seconds": 66.5,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
+        "translation_srt": {
+          "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-EN-zh-CN.srt",
+          "sha256": "6002b7e085d2d6b33498ae92cc52a869f36e426e67d0ac005c2941a80499187c"
+        }
+      },
+      {
+        "id": "debate-zh",
+        "case": "debate",
+        "narration": "zh-CN",
+        "interface_language": "zh-CN",
+        "case_input_and_output_language": "zh-CN",
+        "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-ZH.mp4",
+        "sha256": "11dcd32b66e4ac1dae48e20729bccd2fc074eafc941c2b60f2ec0d851f061707",
+        "bytes": 3933604,
+        "url_suffix": "?film=11dcd32b66e4",
+        "poster": "assets/product/field-notes-20261214/TWOS-Library-Debate-ZH.jpg",
+        "poster_sha256": "c35eec56d33f0580f3de04574af7c5dbdb178c2bf8a5818ee51614f5354594ce",
+        "poster_seconds": 0,
+        "captions": [
+          "en",
+          "zh-CN"
+        ],
+        "default_caption": "zh-CN",
+        "caption_files": [
+          {
+            "language": "en",
+            "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-ZH-en.vtt",
+            "sha256": "d8254bd092bd2e6a79f89151b3ef03883af4bae15f3711f8bec1d03900c35255"
+          },
+          {
+            "language": "zh-CN",
+            "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-ZH-zh-CN.vtt",
+            "sha256": "1ad017da03ec77dd96e3a4380b65c79b64aef7edd4d56b6af311a2693108e1c7"
+          }
+        ],
+        "download_as": "TWOS-Library-Debate-ZH.mp4",
+        "chapters": [
+          {
+            "at": 9,
+            "title": "辩题"
+          },
+          {
+            "at": 26,
+            "title": "交接"
+          },
+          {
+            "at": 37,
+            "title": "反驳"
+          },
+          {
+            "at": 56,
+            "title": "试点"
+          }
+        ],
+        "seconds": 67.5,
+        "provenance": "Isolated TWOS engineering recording. Full source hashes and timing in evidence.json.",
+        "caption_presentation": "Matching open captions and two optional MP4 tracks off by default",
+        "translation_srt": {
+          "path": "assets/product/field-notes-20261214/TWOS-Library-Debate-ZH-en.srt",
+          "sha256": "8c771f1d208701771baf2bfc2d4ab7f5202079a2371d6b6c87e77ad7ad58e040"
+        }
       }
     ],
-    "model_comparison": {
-      "source": "https://docs.x.ai/grok-bot/faq",
-      "checked": "2026-11-29"
+    "evidence": "assets/product/field-notes-20261214/evidence.json",
+    "evidence_sha256": "8d572ad6a05fa117cc3f5071956e65be2c3b4baabee3e54513bd8912d2dc97a4",
+    "production": "Real recorded demonstrations with accelerated waits, operator actions, matching captions and redactions. Not the public installer.",
+    "review_stills": [
+      {
+        "path": "assets/product/field-notes-20261214/review-website-en.jpg",
+        "sha256": "945d428d62759fce6ef37c3e49df84e7e2e55e59adb2dbd2c68a142af2d5e2ff",
+        "width": 1100,
+        "height": 714,
+        "kind": "REAL_ENGINEERING_RECORDING_FRAME",
+        "film_id": "website-en",
+        "original_capture_seconds": 2662,
+        "privacy_review": "Isolated sample team and its synthetic demonstration history. No personal account, home folder or unrelated page."
+      },
+      {
+        "path": "assets/product/field-notes-20261214/review-report-zh.jpg",
+        "sha256": "a27369feb86eb77a13b1248b06ddf45422352876a09811b38d27935a3d19e26b",
+        "width": 1100,
+        "height": 714,
+        "kind": "REAL_ENGINEERING_RECORDING_FRAME",
+        "film_id": "report-zh",
+        "original_capture_seconds": 1693,
+        "privacy_review": "Isolated sample team and its synthetic demonstration history. No personal account, home folder or unrelated page."
+      }
+    ]
+  },
+  "release_candidate": {
+    "version": "1.0.20",
+    "build": "101.75",
+    "source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
+    "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
+    "status": "PUBLIC_PRERELEASE",
+    "tag": "v1.0.20-rc.8",
+    "release_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.8",
+    "download_url": "https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.8/Tianma-Work-OS-1.0.20.dmg",
+    "guides": {
+      "en": "https://github.com/loseyourself1978-blip/tianma-work-os/blob/v1.0.20-rc.8/docs/release-1.0/AI_TEAM_RECOVERY.en.md",
+      "zh-CN": "https://github.com/loseyourself1978-blip/tianma-work-os/blob/v1.0.20-rc.8/docs/release-1.0/AI_TEAM_RECOVERY.zh-CN.md"
     },
-    "recording_release": "docs/release-1.0/history/TWOS-1.0.18-release.json"
-  }
+    "published_at": "2026-12-23T09:11:56Z",
+    "screenshots": [
+      {
+        "path": "assets/product/team-setup-en-1.0.20-101.75-rc8.png",
+        "id": "team-setup",
+        "version": "1.0.20",
+        "build": "101.75",
+        "locale": "en-US",
+        "source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
+        "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
+        "sha256": "90a763d413980ac28f837b572f17d7b948ca9ee013965c5922625848b24e1c66",
+        "width": 2880,
+        "height": 1782,
+        "bytes": 422713,
+        "captured_at": "2026-12-23T17:27:58.679618+08:00",
+        "kind": "REAL_MACOS_WINDOW_CAPTURE",
+        "state": "BLANK_TEAM_BEFORE_FIRST_MESSAGE",
+        "privacy_review": "Reviewed isolated window. No personal account, messages or paths.",
+        "status": "PUBLIC_PRERELEASE",
+        "captured_date": "2026-12-23"
+      },
+      {
+        "path": "assets/product/team-files-zh-1.0.20-101.75-rc8.png",
+        "id": "team-files",
+        "version": "1.0.20",
+        "build": "101.75",
+        "locale": "zh-CN",
+        "source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
+        "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
+        "sha256": "642390d2b67a06ed6d7b36d751f5dbc27f0fc43bf6336d71b37aa72efb18730d",
+        "width": 2880,
+        "height": 1782,
+        "bytes": 397099,
+        "captured_at": "2026-12-23T17:28:14.515370+08:00",
+        "kind": "REAL_MACOS_WINDOW_CAPTURE",
+        "state": "BLANK_TEAM_BEFORE_FIRST_MESSAGE",
+        "privacy_review": "Reviewed isolated window. No personal account, messages or paths.",
+        "status": "PUBLIC_PRERELEASE",
+        "captured_date": "2026-12-23"
+      }
+    ],
+    "nyra_outfits": {
+      "runtime-default": "7780d8d9319a6578ba492e37dd122d7bfe2f559adfac5d053c62d73fa26ecd69",
+      "runtime-office": "e12414521cba25dc01077aeea97ed935d79035d80d6b23e4e0a516740b6d94d4",
+      "runtime-gala": "e390c578f481cd42caae6af08835c4c2a44e28afc4125aaa1ecb588fa749fce4",
+      "runtime-office_white": "a824beab71303827b8c45dc7f3804a6922b518c619b9407d7d9da29c87dd0556",
+      "runtime-gala_red": "f4fab3c295c0716ed489ff9b12a0d66879e924d9db71e54c80df28d1eb088ca3"
+    },
+    "asset_id": 915694914
+  },
+  "public_download_tag": "v1.0.20-rc.8",
+  "public_download_status": "PUBLIC_PRERELEASE",
+  "public_source_commit": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
+  "workflow_acceptance": "NOT_APPROVED",
+  "public_asset_id": 915694914
 }

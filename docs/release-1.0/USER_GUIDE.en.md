@@ -1,4 +1,12 @@
-# Use TWOS 1.0.19
+# Use TWOS 1.0.20 RC8
+
+Public release candidate. Full workflow approval is pending.
+
+[TWOS 1.0.20 RC8 · 101.75](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.8) · [Download](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.8/Tianma-Work-OS-1.0.20.dmg) · [Website](https://shangfuhongtai.top/tianma-work-os/) · [Continue an existing chat](AI_TEAM_RECOVERY.en.md)
+
+Open a local Codex chat in either pane. Send a message and let the reply finish, then continue the same conversation in the Codex app. Confirm the folder again if it was replaced. ChatGPT’s gray Tab suggestion can stay in place. TWOS preserves your drafts and attachments.
+
+GitHub asset `915694914` · SHA-256 `efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c` · [`9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.8)
 
 New team chats reuse the website sign-in from the paired workspace in the same TWOS profile. Each member keeps an independent conversation for that chat. On first use, sign in on the official page, choose **Back to chat · Check connection**, then **Continue queued message** when offered.
 
@@ -27,22 +35,22 @@ If the first message pauses, the chat identifies the member who needs attention.
 > **Current control-enabled version:** [Focus, compact task controls and shared Codex navigation](MINIMAL_STATUS_AND_FOCUS.en.md). The status channel remains read-only; a separate authenticated channel carries only user-selected drafts/actions. Existing standalone status grants do not gain control permission automatically. Historical read-only-only descriptions do not describe this new control channel.
 
 
-TWOS 1.0.19 / 101.67 · [This update](AI_TEAM_R2.en.md)
+TWOS 1.0.20 RC8 / 101.75 · [This update](AI_TEAM_R2.en.md)
 
 
 Choose the path matching your situation; they are not one mandatory sequence.
 
-**Upgrade checks:** use the current incremental route above; retain accepted work, Claude login, outfits and transparent artwork. Do not follow the first-task route after completing the upgrade route.
+**After upgrading**, check for build 101.75 and open an existing local Codex conversation. Read the latest messages and confirm the project before continuing.
 
 **First task:** follow [Install](INSTALL.en.md), select a folder and explicitly send the intended instruction once.
 
-**Continue a task:** select the named existing conversation, confirm its displayed directory, and continue. A busy conversation accepts **Steer** for the current turn or an editable **Queue** for later. Stop is independent. Changing model/reasoning while running applies to the next turn; it must not silently restart work. Enter sends; Shift+Enter adds a line; IME composition does not submit.
+**Continue the original chat** with Enter. Shift+Enter inserts a line. If the desktop app still holds the chat, confirm the text handoff and handle permissions there. Wait for the current turn to finish before switching clients.
 
 ## Discussion, handoff and outcomes
 
 The service selectors bind the actual destination. Select only the intended text/attachments. A ready supported web target can submit with one click. Draft-only, login, challenge and uncertain delivery are explicit states; uncertain delivery must be reconciled rather than blindly resent. Web providers can return code but do not thereby create local files. A later Codex file-writing request is a separate handoff. TWOS uses native WKWebView and an App Server client, not an embedded official Codex macOS GUI.
 
-Expand actual tool activity, commands, output, diffs and approvals in whichever pane hosts Codex. Usage separates account windows from locally observed task tokens. Elapsed time is observed run time, not billed compute time. ETA is a labelled local estimate or an explanation that evidence is insufficient. Completion of transport, business result, verification and Owner acceptance remain distinct.
+Expand a command to inspect its output. Handle approvals in the client running that turn. Review the resulting file before sharing it.
 
 A file card may offer **Open webpage** (trusted host opens the exact authorized file), **View file** (read), **Save as…** (choose a copy destination), or **Show in Finder** (locate the original). A one-file task correctly has one artifact. Untrusted HTML runs outside the authenticated product page/native bridge.
 
@@ -78,4 +86,4 @@ Click the character once to restore the bound TWOS workbench. The bubble default
 
 [English action voice: tiny-voca F2](ENGLISH_VOICE.en.md)
 
-[AI Team guide for 1.0.19](AI_TEAM_R2.en.md)
+[AI Team guide for 1.0.20 RC8](AI_TEAM_R2.en.md)
