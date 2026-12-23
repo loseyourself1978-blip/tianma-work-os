@@ -104,7 +104,12 @@ def main():
                 assert (int(tag['width']), int(tag['height'])) == (still['width'], still['height'])
 
             assert not demo.get('recording_release') and 'installer_sha256' not in demo
-            assert all(demo['base_' + k] == interface[k] for k in ('version', 'build', 'source_commit'))
+            if m.get('public_download_status') == 'PUBLIC_PRERELEASE':
+                assert (demo['base_version'], demo['base_build'], demo['base_source_commit']) == (
+                    '1.0.19', '101.67', 'b302adf80144e00ce3c9b0bfbbbe31925b870049')
+                assert '1.0.19 · 101.67' in html and '历史工程版实录' in html
+            else:
+                assert all(demo['base_' + k] == interface[k] for k in ('version', 'build', 'source_commit'))
             evidence_path = (root / demo['evidence']).resolve()
             assert evidence_path.is_relative_to(root)
             evidence_bytes = evidence_path.read_bytes()
@@ -157,7 +162,37 @@ def main():
             assert file.is_relative_to(root) and file.stat().st_size == version['bytes']
             assert hashlib.sha256(file.read_bytes()).hexdigest() == version['sha256']
             assert any(link['href'] == source['src'] and link.get('download') == version['download_as'] for link in document.links)
-    if interface['status'] == 'CANDIDATE_PREVIEW':
+    if m.get('public_download_status') == 'PUBLIC_PRERELEASE':
+        rc = m['release_candidate']
+        repo = 'https://github.com/loseyourself1978-blip/tianma-work-os'
+        tag = m['public_download_tag']
+        assert rc['tag'] == tag and tag.startswith('v' + interface['version'] + '-rc.')
+        assert m['workflow_acceptance'] == 'NOT_APPROVED' and '业务验收尚未通过' in html
+        assert m['public_download_version'] == rc['version'] == interface['version']
+        assert m['public_download_build'] == rc['build'] == interface['build']
+        assert m['public_source_commit'] == rc['source_commit'] == interface['source_commit']
+        assert m['public_artifact_sha256'] == rc['installer_sha256'] == interface['installer_sha256']
+        assert m['public_asset_id'] == rc['asset_id'] and m['public_asset_id'] > 0
+        assert rc['release_url'] == repo + '/releases/tag/' + tag
+        assert rc['download_url'] == repo + '/releases/download/' + tag + '/Tianma-Work-OS-' + rc['version'] + '.dmg'
+        assert m['public_download_url'] == rc['download_url']
+        links = [x['href'] for x in document.links]
+        assert all(k in links for k in (repo, repo + '/tree/' + tag, rc['release_url']))
+        downloads = [a for a in document.links if a['href'].endswith('.dmg')]
+        assert len(downloads) == 1 and downloads[0]['href'] == rc['download_url']
+        assert rc['version'] + ' RC' + tag.split('.')[-1] in downloads[0]['text']
+        assert all(str(rc[k]) in html for k in ('installer_sha256', 'asset_id', 'source_commit'))
+        assert len(rc['screenshots']) == 2
+        for item in [interface, *team, *combinations, *rc['screenshots']]:
+            assert item['installer_sha256'] == rc['installer_sha256']
+            assert item['privacy_review'] and all(item[k] == rc[k] for k in ('version', 'build', 'source_commit'))
+            image = images[item['path']]
+            path = (root / item['path']).resolve()
+            assert path.is_relative_to(root) and image.get('alt')
+            data = path.read_bytes()
+            assert hashlib.sha256(data).hexdigest() == item['sha256']
+            assert struct.unpack('>II', data[16:24]) == (int(image['width']), int(image['height']))
+    elif interface['status'] == 'CANDIDATE_PREVIEW':
         assert 'candidate preview' in html.lower() and 'not yet a public release' in html
     else:
         release = json.loads((root.parent / 'docs/release-1.0/release.json').read_text())

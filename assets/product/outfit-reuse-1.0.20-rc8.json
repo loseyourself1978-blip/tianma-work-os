@@ -1,0 +1,15 @@
+{
+  "source": "9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa",
+  "build": "101.75",
+  "tag": "v1.0.20-rc.8",
+  "installer_sha256": "efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c",
+  "nyra_source": "bb60b2000b8d5a25c7234c7e1741b111d66d346c",
+  "outfits": {
+    "runtime-default": "7780d8d9319a6578ba492e37dd122d7bfe2f559adfac5d053c62d73fa26ecd69",
+    "runtime-office": "e12414521cba25dc01077aeea97ed935d79035d80d6b23e4e0a516740b6d94d4",
+    "runtime-gala": "e390c578f481cd42caae6af08835c4c2a44e28afc4125aaa1ecb588fa749fce4",
+    "runtime-office_white": "a824beab71303827b8c45dc7f3804a6922b518c619b9407d7d9da29c87dd0556",
+    "runtime-gala_red": "f4fab3c295c0716ed489ff9b12a0d66879e924d9db71e54c80df28d1eb088ca3"
+  },
+  "verified_at": "2026-12-23T17:54:44+08:00"
+}
