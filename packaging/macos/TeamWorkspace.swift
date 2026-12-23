@@ -668,7 +668,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
           guard let provider = TeamMember.providers[service], let model = args[role.lowercased()],
             args[role + "Service"] == service, !model.isEmpty,
             service == "Codex"
-              ? codex.modelIDs.contains(model)
+              ? codex.connected && !codex.connecting && codex.modelIDs.contains(model)
               : TeamMember.selectionLabels(model, service: service).contains((models[channelKey(role, service)] ?? "").lowercased())
           else { throw TeamError.unavailable }
           let name = args[role + "Name"]?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -685,7 +685,7 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
           p.members.allSatisfy({ m in
             m.service == memberService(m.role)
               && (m.service == "Codex"
-                ? codex.connected && codex.modelIDs.contains(m.model)
+                ? codex.connected && !codex.connecting && codex.modelIDs.contains(m.model)
                 : m.acceptsSelection(models[channelKey(m.role, m.service)]))
           })
         else { throw TeamError.unavailable }
@@ -2889,7 +2889,7 @@ extension TeamWorkspace {
       guard self.recoveryProbe == token, let current = self.recoveryTarget,
             current.step.id == step, current.member == member else { finish("webUnavailable"); return }
       if member.service == "Codex" {
-        if self.codex.connected {
+        if self.codex.connected && !self.codex.connecting {
           let model = member.model.isEmpty
             ? (self.codex.modelCatalog.first(where: { $0["isDefault"] as? Bool == true }) ?? self.codex.modelCatalog.first)?["model"] as? String
             : member.model
@@ -3337,10 +3337,12 @@ extension TeamWorkspace {
       }
     } catch {fail((error as? TeamError)?.rawValue ?? "storage");return false}
     if member.service=="Codex" {
+      // Account authentication precedes model/list. Until finishConnection,
+      // the catalog is either empty or from the preceding transport. Leave
+      // this assignment queued for the room timer and the connection timeout.
+      if codex.connecting || codex.connectAfterClosing { return false }
       if !codex.connected {
-        if !codex.connecting {
-          if codex.connectionError.isEmpty {codex.connectSelectedPane()} else {fail("codexUnavailable")}
-        }
+        if codex.connectionError.isEmpty {codex.connectSelectedPane()} else {fail("codexUnavailable")}
         return false
       }
       if member.model.isEmpty {
