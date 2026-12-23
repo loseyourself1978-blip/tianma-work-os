@@ -452,10 +452,13 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       && ["accepted", "changes", "blocked", "stopped"].contains(run.state)
   }
   func publish() {
-    if receiptWindow != nil, run?.state != "running" || run?.pending?.id != receiptWindowAttempt ||
-       run?.pending?.state != "unknown" || run?.stopRequested == true || isForegroundRoom?() != true ||
-       receiptWindow?.isKeyWindow == true {
-      finishReceiptPaint()
+    if receiptWindow != nil {
+      let active = run?.pending.map { $0.state == "unknown" && $0.id == receiptWindowAttempt }
+        ?? (awaitingSelection?.member == receiptWindowAttempt)
+      if !active || run?.state != "running" || run?.stopRequested == true ||
+         isForegroundRoom?() != true || receiptWindow?.isKeyWindow == true {
+        finishReceiptPaint()
+      }
     }
     if managed {roomChanged?();return}
     guard loaded else { return }
@@ -1642,11 +1645,28 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     guard let url = NativeWorkbench.restorableURL(page.web.url, service: page.serviceHome),
       url.absoluteString == w.targetURL, Self.conversation(url, service: w.provider),
       let window = page.window, !window.isVisible, !window.isMiniaturized else { return }
+    paintClaudePage(window, for: a.id)
+  }
+  // A hidden page can report webComposer for the entire loading grace
+  // period. Allow one visible layout before the intent exists. Keep the
+  // same URL, draft, login, member selection and normal readiness checks.
+  private func paintWaitingClaudeEditor(_ member: TeamMember, key: String) {
+    guard managed, member.service == "Claude", receiptWindowAttempt != key,
+      let waiting = awaitingSelection, waiting.member == key,
+      Date().timeIntervalSince(waiting.since) >= 3,
+      run?.pending == nil, run?.state == "running", run?.stopRequested != true,
+      !NSApp.isHidden, isForegroundRoom?() == true else { return }
+    let pane = channel(member.role, member.service)
+    guard isRoomWebTarget(pane.web.url, member: member, home: pane.serviceHome),
+          let window = pane.window, !window.isVisible, !window.isMiniaturized else { return }
+    paintClaudePage(window, for: key)
+  }
+  private func paintClaudePage(_ window: NSWindow, for id: String) {
     finishReceiptPaint()
-    receiptWindowAttempt = a.id
+    receiptWindowAttempt = id
     receiptWindow = window
     window.orderFront(nil)
-    DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self, id = a.id] in
+    DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
       if self?.receiptWindowAttempt == id { self?.finishReceiptPaint() }
     }
   }
@@ -3352,6 +3372,9 @@ extension TeamWorkspace {
       if let wait = awaitingSelection, Date().timeIntervalSince(wait.since) >= Self.memberLoadGrace {
         recoveryProbe = nil; awaitingSelection = nil; fail(lastWebsiteWait ?? "webUnavailable"); return false
       }
+      if lastWebsiteWait == "webComposer" || lastWebsiteWait == "webLoading" || lastWebsiteWait == "webSelection" {
+        paintWaitingClaudeEditor(member, key: key)
+      }
       if recoveryProbe != nil { return false }
       let token = UUID()
       recoveryProbe = token
@@ -3366,6 +3389,7 @@ extension TeamWorkspace {
         if let wait = self.awaitingSelection, wait.member == key,
            self.waitingForWebsiteControls(status, since: wait.since) { return }
         self.awaitingSelection = nil
+        if self.receiptWindowAttempt == key { self.finishReceiptPaint() }
         guard status == "webReady" else {
           self.checkedMember = member; self.recoveryStep = step.id
           self.checkedSelection = selection; self.recoveryState = status
