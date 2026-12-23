@@ -417,10 +417,11 @@ return await (async () => {
   }
   if(!same())return {state:'target_changed'};
  }
- // A restored ChatGPT conversation can mount an empty composer first,
+ // A restored conversation can mount an empty composer first,
  // followed by its saved value. Only observe; do not focus it or edit it.
  if(request.inspectOnly && request.waitForSavedEditor && request.inspectRetainedDraft &&
-    provider==='ChatGPT' && request.allowTeamMode && same() && clean(location.href)===original){
+    (provider==='ChatGPT' || (provider==='Claude' && request.waitForClaudeSendControl===true && request.checkSendControl===true)) &&
+    request.allowTeamMode && same() && clean(location.href)===original){
   const end=performance.now()+3500;
   let steady=0,previous=null;
   do{
@@ -513,7 +514,23 @@ return await (async () => {
   if(normalize(value())!==normalize(prompt))return {state:'retained_changed'};
   if(request.checkSendControl===true){
    if(!targetCurrent())return {state:'target_changed'};
-   const control=sendControl(composerAncestors());
+   let control=sendControl(composerAncestors());
+   // Drawing a previously hidden Claude editor can take several frames.
+   // This is observation only. Never click or reconstruct a lost draft here.
+   if(request.waitForClaudeSendControl===true && request.allowTeamMode && provider==='Claude'){
+    const end=performance.now()+2500;
+    while(!control.button && performance.now()<end){
+     await new Promise(r=>setTimeout(r,100));
+     if(!targetCurrent())return {state:'target_changed'};
+     if(busy())return {state:'busy'};
+     const current=composerFields();
+     if(current.length!==1 || !current[0].isConnected)return {state:'unknown'};
+     input=current[0];
+     if(normalize(value())!==normalize(prompt))return {state:'retained_changed'};
+     if(pastedClaudeDraft())return {state:'retained_attachment'};
+     control=sendControl(composerAncestors());
+    }
+   }
    if(!control.button)return {state:'retained_send_unavailable',sendControlStatus:control.status,documentHidden:document.hidden};
   }
   return {state:'retained_exact'};

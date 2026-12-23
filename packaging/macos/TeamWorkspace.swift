@@ -1667,6 +1667,9 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       // A document composer can enable Send only after attachment. The final
       // dispatch still requires an exact uploaded file and an enabled button.
       req["checkSendControl"] = w.mayHaveSent == false && w.state == "draft" && w.instructionFile == nil
+      req["waitForClaudeSendControl"] = managed && inspect && w.provider == "Claude" &&
+        w.binding == run?.id && w.teamWireVersion == 1 && w.sendDocumentHidden == true &&
+        w.sendControlStatus == "hidden" && (w.files ?? []).isEmpty && w.resolvedURL == nil
     }
     if managed, ["ACCOUNT_SWITCH_REJECTED","RESUBMIT_REJECTED_DRAFT"].contains(w.dispatchReason ?? "") {
       req["repairRejectedDraft"] = true
@@ -1752,19 +1755,29 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     let hiddenSend = w.provider == "ChatGPT" && (preparing || restoreDraft || w.resumeDraft == true || checkDraft) &&
       w.resolvedURL == nil && run?.id == w.binding && run?.stopRequested != true &&
       NativeWorkbench.restorableURL(reviewer.web.url, service: reviewer.serviceHome)?.absoluteString == w.targetURL
+    // Claude also mounts the Send button lazily for plain text. Give this
+    // room's original editor a drawing surface before checking the button.
+    let claudeText = w.provider == "Claude" && w.instructionFile == nil && w.teamWireVersion == 1 &&
+      (!inspect || checkDraft) && w.resolvedURL == nil &&
+      run?.id == w.binding && run?.stopRequested != true && (run?.state == "running" || repairingDraft == id) &&
+      NativeWorkbench.restorableURL(reviewer.web.url, service: reviewer.serviceHome)?.absoluteString == w.targetURL
     let originalDocument = w.provider == "Claude" && w.instructionFile != nil &&
       (w.resumeDraft != true || continueOriginalUpload || w.dispatchReason == "REATTACH_VERIFIED_INSTRUCTION" ||
         w.inspection == "LOCAL_ASSET_REVIEW_REPLACES_MARKER") && w.resolvedURL == nil &&
       run?.id == w.binding && (run?.state == "running" || continueOriginalUpload) && run?.stopRequested != true &&
       NativeWorkbench.restorableURL(reviewer.web.url, service: reviewer.serviceHome)?.absoluteString == w.targetURL
-    if managed, (!inspect || repairingDraft == id || continueOriginalUpload), hiddenSend || originalDocument,
+    if managed, (!inspect || repairingDraft == id || continueOriginalUpload), hiddenSend || originalDocument || claudeText,
        (w.files ?? []).isEmpty, !NSApp.isHidden,
        let window = reviewer.window, !window.isVisible, !window.isMiniaturized {
       renderWindow = window
       // An occluded page can finish the upload but defer the tray until
       // presented. On the one follow-up, let the original member page paint
       // without activating TWOS, stealing keyboard focus or switching rooms.
-      if originalDocument, continueOriginalUpload, isForegroundRoom?() == true {
+      // A fully occluded Claude page can keep a hidden submitter for the
+      // entire lifetime of a fresh draft. Present only for the selected
+      // foreground room, without taking keyboard focus.
+      let revealText = claudeText && (!inspect || w.sendDocumentHidden == true && w.sendControlStatus == "hidden")
+      if (originalDocument && continueOriginalUpload || revealText), isForegroundRoom?() == true {
         window.orderFront(nil)
       } else {
         window.orderBack(nil)
@@ -2086,7 +2099,9 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
           self.invokeWeb(id, original, inspect: true, checkDraft: true, continueOriginalUpload: true)
           return
         }
-        if response["reason"] as? String == "EXACT_SEND_CONTROL_NOT_READY_NO_MESSAGE_SENT",
+        // WebKit appends a control description. Compare the normalized reason
+        // already saved on this receipt, never a prefix of an arbitrary error.
+        if self.run?.attempts[i].web?.dispatchReason == "EXACT_SEND_CONTROL_NOT_READY_NO_MESSAGE_SENT",
            w.instructionFile == nil, ["disabled", "hidden", "missing"].contains(response["sendControlStatus"] as? String ?? "") {
           self.inspectUnsentDraftOnce(id)
         }
@@ -2349,7 +2364,11 @@ extension TeamWorkspace {
   private func autoRepairable(_ id: String) -> WebHandoffReceipt? {
     guard managed, storageOK, !checking, recoveryProbe == nil, run?.reason == "reviewerDraft",
           run?.conversation?.stoppedByUser == false, let attempt = retainedAttempt, attempt.id == id,
-          let w = attempt.web, w.provider == "ChatGPT", w.mayHaveSent == false, w.resolvedURL == nil,
+          let w = attempt.web, w.mayHaveSent == false, w.resolvedURL == nil,
+          w.provider == "ChatGPT" || (w.provider == "Claude" && w.binding == run?.id &&
+            w.teamWireVersion == 1 && w.state == "draft" && w.sendDocumentHidden == true &&
+            w.sendControlStatus == "hidden" && w.dispatchReason == "EXACT_SEND_CONTROL_NOT_READY_NO_MESSAGE_SENT" &&
+            attempt.memberSnapshot?.service == w.provider && run?.stopRequested != true && !NSApp.isHidden),
           w.result == nil, attempt.resultHash == nil, (w.files ?? []).isEmpty, w.instructionFile == nil,
           let pane = channels[channelKey(attempt.role, w.provider)], !pane.web.isLoading,
           pane.window?.isKeyWindow == false,
