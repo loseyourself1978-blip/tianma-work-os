@@ -452,6 +452,11 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
       && ["accepted", "changes", "blocked", "stopped"].contains(run.state)
   }
   func publish() {
+    if receiptWindow != nil, run?.state != "running" || run?.pending?.id != receiptWindowAttempt ||
+       run?.pending?.state != "unknown" || run?.stopRequested == true || isForegroundRoom?() != true ||
+       receiptWindow?.isKeyWindow == true {
+      finishReceiptPaint()
+    }
     if managed {roomChanged?();return}
     guard loaded else { return }
     var data: [String: Any] = [
@@ -1615,12 +1620,46 @@ final class TeamWorkspace: NSObject, WKScriptMessageHandler, WKNavigationDelegat
   }
   private static let webConversationGrace: TimeInterval = 90
 
+  // Claude may leave a submitted turn unmounted when the send callback
+  // hides an existing chat. Paint that exact chat once for the normal
+  // read-only poller. A missing echo never authorizes another click.
+  private weak var receiptWindow: NSWindow?
+  private var receiptWindowAttempt: String?
+  private func finishReceiptPaint() {
+    guard let window = receiptWindow else { return }
+    receiptWindow = nil
+    if !window.isKeyWindow && !window.isMiniaturized { window.orderOut(nil) }
+  }
+  private func paintPendingClaudeReceipt(_ a: TeamAttempt, _ w: WebHandoffReceipt) {
+    guard managed, a.state == "unknown", w.state == "unknown", w.mayHaveSent == true,
+      w.provider == "Claude", w.dispatchReason == "AWAITING_CLICK_RECEIPT",
+      w.teamWireVersion == 1, w.instructionFile == nil, (w.files ?? []).isEmpty,
+      w.resolvedURL == nil, receiptWindowAttempt != a.id,
+      run?.id == w.binding, run?.pending?.id == a.id, run?.state == "running",
+      run?.stopRequested != true, !NSApp.isHidden, isForegroundRoom?() == true,
+      let deadline = observationDeadline, Date() < deadline else { return }
+    let page = channel(a.role, w.provider)
+    guard let url = NativeWorkbench.restorableURL(page.web.url, service: page.serviceHome),
+      url.absoluteString == w.targetURL, Self.conversation(url, service: w.provider),
+      let window = page.window, !window.isVisible, !window.isMiniaturized else { return }
+    finishReceiptPaint()
+    receiptWindowAttempt = a.id
+    receiptWindow = window
+    window.orderFront(nil)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self, id = a.id] in
+      if self?.receiptWindowAttempt == id { self?.finishReceiptPaint() }
+    }
+  }
+
   private func pollReviewer(_ a: TeamAttempt) {
     guard let w = a.web else {
       fail("unconfirmed")
       return
     }
-    if !checking { invokeWeb(a.id, w, inspect: true) }
+    if !checking {
+      paintPendingClaudeReceipt(a, w)
+      invokeWeb(a.id, w, inspect: true)
+    }
   }
   private func invokeWeb(_ id: String, _ w: WebHandoffReceipt, inspect: Bool, checkDraft: Bool = false, restoreDraft: Bool = false, continueOriginalUpload: Bool = false, continueOnReturn: Bool = false) {
     guard !checking else { return }
