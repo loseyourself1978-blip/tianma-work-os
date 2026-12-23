@@ -1,6 +1,6 @@
-# TWOS 1.0.20 RC8 · Build 101.75
+# TWOS 1.0.20 RC9 · Build 101.76
 
-**[Download for Mac](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.8/Tianma-Work-OS-1.0.20.dmg)** · [Release notes](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.8) · [Product website](https://shangfuhongtai.top/tianma-work-os/) · [Source for this build](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.8) · [简体中文](README.zh-CN.md)
+**[Download for Mac](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg)** · [Release notes](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [Product website](https://shangfuhongtai.top/tianma-work-os/) · [Source for this build](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9) · [简体中文](README.zh-CN.md)
 
 You own the strategy. AI handles the execution. Build your own AI team.
 
@@ -8,16 +8,18 @@ This is the newest public release candidate. Full workflow approval is pending. 
 
 Open a local Codex chat in either pane. Send a message and let the reply finish, then continue the same conversation in the Codex app. Confirm the folder again if it was replaced. ChatGPT’s gray Tab suggestion can stay in place. TWOS preserves your drafts and attachments.
 
-**RC8 field note** — On the public download, we continued one local Codex chat from both apps and exchanged replies with ChatGPT manually and automatically. In a separate team chat, Claude’s first review stayed in its draft. We used **Open member window and continue sending** once. The team reviewed the original file and a follow-up after restart.
+**RC9 installation test** — Ren received the first text review automatically. After a restart the team kept the original exhibit card and added a second file with the next stop. Ren reviewed it automatically. We also continued a local Codex chat and exchanged replies with ChatGPT manually and automatically in both directions.
 
-GitHub asset `915694914` · SHA-256 `efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c` · [`9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.8)
+The Codex service can briefly retain the conversation after a reply appears in TWOS. If the desktop app says it is open in another app, wait about a minute after the turn finishes and select Retry. We did this once during the draft installation test and continued the original chat without branching.
+
+GitHub asset `929093770` · SHA-256 `dee71df203bc7774a3f7d4aacd47888dc71fc2b83e6fcb9f99a40b4c8b33c9b9` · [`7618989718748feee7e95783cc6563397cc68021`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9)
 
 ## Start here
 
 - **Paired workspace** — Select an existing local Codex conversation and continue in place. Send a reply to ChatGPT or pass a ChatGPT answer to Codex. Each pane has its own auto-send control for new replies. Confirm the first project handoff and review local permission requests. TWOS uses the local Codex service and renders its own pane. Chats return to the desktop with read-only permissions. Select a permission level in Codex to edit files there. When the desktop client holds the conversation open, you can confirm delivery of plain text to that same chat. Its model, permissions and approval prompts apply.
 - **AI Team** — Assign only Production and Review to every member. Send a group message without mentions to collect independent contributions before merging and review. The chat title flags paused members.
 
-[Install or update](https://shangfuhongtai.top/tianma-work-os/#downloads) · [Recovery guide](https://github.com/loseyourself1978-blip/tianma-work-os/blob/v1.0.20-rc.8/docs/release-1.0/AI_TEAM_RECOVERY.en.md) · [Watch the demos](https://shangfuhongtai.top/tianma-work-os/#workflow-films)
+[Install or update](https://shangfuhongtai.top/tianma-work-os/#downloads) · [Recovery guide](https://github.com/loseyourself1978-blip/tianma-work-os/blob/main/docs/release-1.0/AI_TEAM_RECOVERY.en.md) · [Watch the demos](https://shangfuhongtai.top/tianma-work-os/#workflow-films)
 
 New team chats reuse the website sign-in from the paired workspace in the same TWOS profile. Each member keeps an independent conversation for that chat. On first use, sign in on the official page, choose **Back to chat · Check connection**, then **Continue queued message** when offered.
 
@@ -43,7 +45,7 @@ Discuss a goal and execute it in one macOS workspace. TWOS pairs official ChatGP
 
 ## Download and first use
 
-Use the download at the top of this page. Check [SHA256SUMS](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.8/SHA256SUMS) before opening the DMG. Save your work and quit the previous app. After installation, use Get Info in Finder to confirm build **101.75**. If you already have this build, you are up to date.
+Use the download at the top of this page. Check [SHA256SUMS](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/SHA256SUMS) before opening the DMG. Save your work and quit the previous app. After installation, use Get Info in Finder to confirm build **101.76**. If you already have this build, you are up to date.
 
 Open the matching DMG, drag TWOS into Applications and open it. Sign into the chosen official provider website, connect your already installed/logged-in local Codex, then create or resume one folder-bound task. Nyra is inside the same app; no separate pet installer or first-run artwork download is required. Ordinary installation needs no Python, Node or terminal.
 

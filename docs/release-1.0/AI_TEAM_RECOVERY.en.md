@@ -1,6 +1,12 @@
 # Resuming work and supplying evidence in AI Team
 
-This guide covers 1.0.20 RC8 (101.75). See the [release guide](AI_TEAM_R2.en.md) for the published version.
+This guide covers 1.0.20 RC9 (101.76). See the [release guide](AI_TEAM_R2.en.md) for the published version.
+
+## First text review in Claude
+
+The Claude window may appear briefly while you are in the active chat. TWOS waits for the Send button. It can resume a draft only if it confirms the request was never submitted and the original conversation and text still match. If the text changed or delivery is uncertain, check that conversation before taking further action.
+
+Stay in the foreground group while the editor loads. If the receipt is late after a click, TWOS looks for the full request in that same conversation. This check only reads the page and never clicks Send again.
 
 ## Continue an existing Codex conversation
 

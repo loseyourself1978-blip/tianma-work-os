@@ -1,6 +1,6 @@
-# TWOS 1.0.20 RC8 · 构建 101.75
+# TWOS 1.0.20 RC9 · 构建 101.76
 
-**[下载 Mac 安装包](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.8/Tianma-Work-OS-1.0.20.dmg)** · [查看发行说明](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.8) · [产品官网](https://shangfuhongtai.top/tianma-work-os/) · [对应源码](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.8) · [English](README.md)
+**[下载 Mac 安装包](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg)** · [查看发行说明](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [产品官网](https://shangfuhongtai.top/tianma-work-os/) · [对应源码](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9) · [English](README.md)
 
 你定策略，AI 负责执行。组建你自己的 AI 团队。
 
@@ -8,16 +8,18 @@
 
 在双栏中打开已有的本机 Codex 会话。发一条新消息，等回复完成后便可回到 Codex 桌面端继续。两边沿用同一条记录。若同一路径下换了目录，请核对并重新授权。ChatGPT 的灰色 Tab 建议可以留着，已有草稿和附件会保留。
 
-**RC8 回装实测**　同一条本机 Codex 对话可从两端续聊，与 ChatGPT 的双向手动发送和自动往返均已走通。另测 AI Team 时，Claude 首次审核停在草稿，点了一次「打开成员窗口并继续发送」。首轮文件和重开后新增的文件均经独立审核。
+**RC9 回装实测**　首次审核时，Ren 自动收到了 Kai 的展览卡片。重开原群后，团队保留卡片，另交付一份包含下一站的文件，Ren 自动完成第二轮审核。双栏实测覆盖了原 Codex 对话续聊、与 ChatGPT 双向手动转交和自动回复。
 
-GitHub asset `915694914` · SHA-256 `efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c` · [`9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.8)
+在 TWOS 收到回复后，Codex 服务可能还会短暂占用原对话。若桌面端显示「已在另一个应用中打开」，等这一轮结束约一分钟后点「重试」。草稿回装时遇到过一次，原对话随后可继续，无需创建分支。
+
+GitHub asset `929093770` · SHA-256 `dee71df203bc7774a3f7d4aacd47888dc71fc2b83e6fcb9f99a40b4c8b33c9b9` · [`7618989718748feee7e95783cc6563397cc68021`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9)
 
 ## 从这里开始
 
 - **双栏协作**　选择原有本机 Codex 对话，直接续聊。在回复下方将内容发给 ChatGPT，也可把 ChatGPT 的回答交给 Codex。两侧分别勾选自动发送。首次交接请确认项目，按需授予本机权限。 交回 Codex 桌面端时使用内置只读权限，写文件时请在桌面端选择所需权限。双栏使用本机 Codex 服务，界面由 TWOS 渲染。 如果原对话仍由桌面端占用，确认后可将纯文本直接交给原会话，沿用该客户端的模型和权限。请在该客户端处理操作审批。
 - **AI Team**　给每位成员只勾选「执行」与「审查」，不点名发送。成员各自提交结果后，再汇总和复核。成员暂停时，查看群标题中的提示。
 
-[安装与更新](https://shangfuhongtai.top/tianma-work-os/#downloads) · [中断与恢复指南](https://github.com/loseyourself1978-blip/tianma-work-os/blob/v1.0.20-rc.8/docs/release-1.0/AI_TEAM_RECOVERY.zh-CN.md) · [实操视频](https://shangfuhongtai.top/tianma-work-os/#workflow-films)
+[安装与更新](https://shangfuhongtai.top/tianma-work-os/#downloads) · [中断与恢复指南](https://github.com/loseyourself1978-blip/tianma-work-os/blob/main/docs/release-1.0/AI_TEAM_RECOVERY.zh-CN.md) · [实操视频](https://shangfuhongtai.top/tianma-work-os/#workflow-films)
 
 在同一 TWOS 配置中，新群可以沿用双栏工作台里同一服务的网页登录。每个群的成员仍有自己的会话。首次使用某服务时，在官方页面登录，点「返回群聊并检查连接」，看到「继续排队的消息」后点一次即可。
 
@@ -43,7 +45,7 @@ Codex 制作成员可为单个回合申请联网。独立审核者能核对实�
 
 ## 下载与首次使用
 
-使用本页顶部的下载链接。打开 DMG 前，请核对 [SHA256SUMS](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.8/SHA256SUMS)。先保存工作并退出旧版，安装后在 Finder 的「显示简介」确认构建号为 **101.75**。已安装该构建的用户无需再次下载。
+使用本页顶部的下载链接。打开 DMG 前，请核对 [SHA256SUMS](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/SHA256SUMS)。先保存工作并退出旧版，安装后在 Finder 的「显示简介」确认构建号为 **101.76**。已安装该构建的用户无需再次下载。
 
 打开对应 DMG，拖入应用程序并启动。登录所选供应商官网，连接已安装/登录的官方本机 Codex，再创建或接续一个绑定目录的任务。Nyra 在同一 App 内，无需第二个桌宠安装包或首次联网下载画稿；普通安装无需 Python、Node 或终端。
 

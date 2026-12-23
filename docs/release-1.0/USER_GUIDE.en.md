@@ -1,12 +1,12 @@
-# Use TWOS 1.0.20 RC8
+# Use TWOS 1.0.20 RC9
 
 Public release candidate. Full workflow approval is pending.
 
-[TWOS 1.0.20 RC8 · 101.75](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.8) · [Download](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.8/Tianma-Work-OS-1.0.20.dmg) · [Website](https://shangfuhongtai.top/tianma-work-os/) · [Continue an existing chat](AI_TEAM_RECOVERY.en.md)
+[TWOS 1.0.20 RC9 · 101.76](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [Download](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg) · [Website](https://shangfuhongtai.top/tianma-work-os/) · [Continue an existing chat](AI_TEAM_RECOVERY.en.md)
 
 Open a local Codex chat in either pane. Send a message and let the reply finish, then continue the same conversation in the Codex app. Confirm the folder again if it was replaced. ChatGPT’s gray Tab suggestion can stay in place. TWOS preserves your drafts and attachments.
 
-GitHub asset `915694914` · SHA-256 `efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c` · [`9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.8)
+GitHub asset `929093770` · SHA-256 `dee71df203bc7774a3f7d4aacd47888dc71fc2b83e6fcb9f99a40b4c8b33c9b9` · [`7618989718748feee7e95783cc6563397cc68021`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9)
 
 New team chats reuse the website sign-in from the paired workspace in the same TWOS profile. Each member keeps an independent conversation for that chat. On first use, sign in on the official page, choose **Back to chat · Check connection**, then **Continue queued message** when offered.
 
@@ -35,12 +35,12 @@ If the first message pauses, the chat identifies the member who needs attention.
 > **Current control-enabled version:** [Focus, compact task controls and shared Codex navigation](MINIMAL_STATUS_AND_FOCUS.en.md). The status channel remains read-only; a separate authenticated channel carries only user-selected drafts/actions. Existing standalone status grants do not gain control permission automatically. Historical read-only-only descriptions do not describe this new control channel.
 
 
-TWOS 1.0.20 RC8 / 101.75 · [This update](AI_TEAM_R2.en.md)
+TWOS 1.0.20 RC9 / 101.76 · [This update](AI_TEAM_R2.en.md)
 
 
 Choose the path matching your situation; they are not one mandatory sequence.
 
-**After upgrading**, check for build 101.75 and open an existing local Codex conversation. Read the latest messages and confirm the project before continuing.
+**After upgrading**, check for build 101.76 and open an existing local Codex conversation. Read the latest messages and confirm the project before continuing.
 
 **First task:** follow [Install](INSTALL.en.md), select a folder and explicitly send the intended instruction once.
 
@@ -86,4 +86,4 @@ Click the character once to restore the bound TWOS workbench. The bubble default
 
 [English action voice: tiny-voca F2](ENGLISH_VOICE.en.md)
 
-[AI Team guide for 1.0.20 RC8](AI_TEAM_R2.en.md)
+[AI Team guide for 1.0.20 RC9](AI_TEAM_R2.en.md)

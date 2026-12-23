@@ -1,12 +1,12 @@
-# 使用 TWOS 1.0.20 RC8
+# 使用 TWOS 1.0.20 RC9
 
 最新公开候选版，业务验收尚未通过。
 
-[TWOS 1.0.20 RC8 · 101.75](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.8) · [下载](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.8/Tianma-Work-OS-1.0.20.dmg) · [官网](https://shangfuhongtai.top/tianma-work-os/) · [恢复与续聊](AI_TEAM_RECOVERY.zh-CN.md)
+[TWOS 1.0.20 RC9 · 101.76](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [下载](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg) · [官网](https://shangfuhongtai.top/tianma-work-os/) · [恢复与续聊](AI_TEAM_RECOVERY.zh-CN.md)
 
 在双栏中打开已有的本机 Codex 会话。发一条新消息，等回复完成后便可回到 Codex 桌面端继续。两边沿用同一条记录。若同一路径下换了目录，请核对并重新授权。ChatGPT 的灰色 Tab 建议可以留着，已有草稿和附件会保留。
 
-GitHub asset `915694914` · SHA-256 `efe036b5d518e5764e17d70813f8180fb4f8005bf8f6852996d655fae597a02c` · [`9ef60e707fac43bc5657ebe7cfcbf5e68c62f9aa`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.8)
+GitHub asset `929093770` · SHA-256 `dee71df203bc7774a3f7d4aacd47888dc71fc2b83e6fcb9f99a40b4c8b33c9b9` · [`7618989718748feee7e95783cc6563397cc68021`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9)
 
 在同一 TWOS 配置中，新群可以沿用双栏工作台里同一服务的网页登录。每个群的成员仍有自己的会话。首次使用某服务时，在官方页面登录，点「返回群聊并检查连接」，看到「继续排队的消息」后点一次即可。
 
@@ -35,12 +35,12 @@ Ada 可以接着第一轮继续对话。使用网页当前选择的成员会跟�
 > **当前控制版：** [单击返回、紧凑任务控制及左右共用 Codex 导航](MINIMAL_STATUS_AND_FOCUS.zh-CN.md)。状态通道保持只读；独立认证控制通道只传递用户主动选定的草稿或动作。旧独立版只读授权不会自动获得控制权。历史版本中仅只读的描述不适用于这个新增控制通道。
 
 
-TWOS 1.0.20 RC8 / 101.75 · [本次增量](AI_TEAM_R2.zh-CN.md)
+TWOS 1.0.20 RC9 / 101.76 · [本次增量](AI_TEAM_R2.zh-CN.md)
 
 
 按当前场景选择一条路径，不把三种场景串成必做流程。
 
-**升级后**　确认应用构建号为 101.75。打开已有的本机 Codex 对话，查看最新消息和项目，确认无误后再继续。
+**升级后**　确认应用构建号为 101.76。打开已有的本机 Codex 对话，查看最新消息和项目，确认无误后再继续。
 
 **首次任务：** 按[安装指南](INSTALL.zh-CN.md)确认目录，再明确发送一次完整指令。
 
@@ -86,4 +86,4 @@ Nyra 只读最小状态。空闲、运行、排队/等待、partial/失败/取�
 
 [英文动作语音：tiny-voca F2](ENGLISH_VOICE.zh-CN.md)
 
-[1.0.20 RC8 AI Team 使用指南](AI_TEAM_R2.zh-CN.md)
+[1.0.20 RC9 AI Team 使用指南](AI_TEAM_R2.zh-CN.md)
