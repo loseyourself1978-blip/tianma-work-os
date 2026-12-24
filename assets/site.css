@@ -73,25 +73,25 @@ figure{margin:0}.workspace-shot{background:var(--paper);border:1px solid var(--l
 .release-action .button{display:inline-flex;gap:9px;align-items:center;justify-content:center;min-height:48px;line-height:1.35;padding:13px 20px;font-size:17px;flex-wrap:wrap}
 .release-action .button span{font-size:15px}
 .release-action .button:hover{background:#4737ab}
-#rc-platform{font-size:14px;line-height:1.5;color:var(--muted);margin-top:9px}
-.rc-guide{margin-top:15px}
-.rc-guide summary{color:var(--accent);font-weight:650;cursor:pointer}
-.rc-guide summary span{margin-inline-start:6px}
-.rc-guide li span{display:block;color:var(--muted)}
-.rc-guide li{margin:12px 0}
+#download-platform{font-size:14px;line-height:1.5;color:var(--muted);margin-top:9px}
+.install-guide{margin-top:15px}
+.install-guide summary{color:var(--accent);font-weight:650;cursor:pointer}
+.install-guide summary span{margin-inline-start:6px}
+.install-guide li span{display:block;color:var(--muted)}
+.install-guide li{margin:12px 0}
 @media(max-width:760px){
   .downloads{grid-template-columns:minmax(0,1fr);gap:16px;padding:18px}
   .release-copy h2{font-size:21px}
   .release-copy p{font-size:15px}
   .release-action .button{width:100%;font-size:16px;padding:12px 8px;gap:7px}
-  .rc-guide summary{font-size:16px}
+  .install-guide summary{font-size:16px}
 }
 @media(max-width:360px){
   .downloads{padding:14px}
   .release-action .button{font-size:15px;gap:5px}
-  #rc-platform{font-size:13px}
+  #download-platform{font-size:13px}
 }
-@media(prefers-color-scheme:dark){.candidate .button{background:#634bc6}}
+@media(prefers-color-scheme:dark){.downloads .button{background:#634bc6}}
 
 .release-copy .build-links{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 9px;font-size:14px;margin-top:9px}
 .release-copy .build-links a{white-space:nowrap}
