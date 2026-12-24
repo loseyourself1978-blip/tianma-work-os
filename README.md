@@ -1,14 +1,14 @@
-# TWOS 1.0.20 RC9 · Build 101.76
+# TWOS 1.0.20 · Build 101.76
 
 **[Download for Mac](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg)** · [Release notes](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [Product website](https://shangfuhongtai.top/tianma-work-os/) · [Source for this build](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9) · [简体中文](README.zh-CN.md)
 
 You own the strategy. AI handles the execution. Build your own AI team.
 
-This is the newest public release candidate. Full workflow approval is pending. It runs on Apple silicon Macs with macOS 13 or later. Use the links above because GitHub’s Latest badge may point to an earlier release.
+For Apple silicon Macs running macOS 13 or later. Use **Download for Mac** above to get build **101.76**.
 
 Open a local Codex chat in either pane. Send a message and let the reply finish, then continue the same conversation in the Codex app. Confirm the folder again if it was replaced. ChatGPT’s gray Tab suggestion can stay in place. TWOS preserves your drafts and attachments.
 
-**RC9 installation test** — Ren received the first text review automatically. After a restart the team kept the original exhibit card and added a second file with the next stop. Ren reviewed it automatically. We also continued a local Codex chat and exchanged replies with ChatGPT manually and automatically in both directions.
+**In our installation test**, Ren received the first text review automatically. After a restart the team kept the original exhibit card and added a second file with the next stop. Ren reviewed it automatically. We also continued a local Codex chat and exchanged replies with ChatGPT manually and automatically in both directions.
 
 The Codex service can briefly retain the conversation after a reply appears in TWOS. If the desktop app says it is open in another app, wait about a minute after the turn finishes and select Retry. We did this once during the draft installation test and continued the original chat without branching.
 
@@ -27,7 +27,7 @@ The Codex builder can request internet access for a single turn. The independent
 
 Open **AI Team → New task** in the top toolbar. Type a goal or attach a brief. Send a message to the group or mention one or more members by name. Start with three members and add up to three more. Other chats can work in parallel. For file work, choose an existing folder in **Files** and open the finished files there. [Media correction](https://shangfuhongtai.top/tianma-work-os/#ada-kai-demo).
 
-**Paired workspace and Nyra 1.0.8 / 108**
+**Paired workspace and Nyra**
 
 Select Codex on either side for the same project/chat sidebar and current conversation readback. Click Nyra to return to the bound workbench; use its compact task bubble to edit a draft, steer an owned turn, queue a supplement or stop the exact task. You can also open a selected private-network dashboard in a website pane.
 
@@ -59,7 +59,7 @@ Only explicitly selected handoff content goes to its bound destination. Director
 
 [Privacy and permissions](docs/release-1.0/PRIVACY_AND_PERMISSIONS.en.md) · [Troubleshooting](docs/release-1.0/TROUBLESHOOTING.en.md) · [Upgrade/uninstall](docs/release-1.0/UPGRADE_AND_UNINSTALL.en.md) · [Earlier release notes](docs/release-1.0/RELEASE_NOTES.en.md) · [Licensing](LICENSE) · [Resources and voice](ASSET_AND_VOICE_PROVENANCE.md)
 
-The independent companion is maintained in [Nyra](https://github.com/loseyourself1978-blip/Nyra). Final-candidate screenshots and recording availability are tracked with the release media receipt; historical images are not used as evidence for new features.
+The independent companion is maintained in [Nyra](https://github.com/loseyourself1978-blip/Nyra).
 
 <details><summary>Advanced and historical documentation</summary>
 

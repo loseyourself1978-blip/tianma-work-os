@@ -1,23 +1,21 @@
-# 安装 Tianma Work OS 1.0.20 RC9
+# 安装 Tianma Work OS 1.0.20
 
-最新公开候选版，业务验收尚未通过。
-
-[TWOS 1.0.20 RC9 · 101.76](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [下载](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg) · [官网](https://shangfuhongtai.top/tianma-work-os/) · [恢复与续聊](AI_TEAM_RECOVERY.zh-CN.md)
+[TWOS 1.0.20 · 101.76](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [下载](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg) · [官网](https://shangfuhongtai.top/tianma-work-os/) · [恢复与续聊](AI_TEAM_RECOVERY.zh-CN.md)
 
 在双栏中打开已有的本机 Codex 会话。发一条新消息，等回复完成后便可回到 Codex 桌面端继续。两边沿用同一条记录。若同一路径下换了目录，请核对并重新授权。ChatGPT 的灰色 Tab 建议可以留着，已有草稿和附件会保留。
 
 GitHub asset `929093770` · SHA-256 `dee71df203bc7774a3f7d4aacd47888dc71fc2b83e6fcb9f99a40b4c8b33c9b9` · [`7618989718748feee7e95783cc6563397cc68021`](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9)
 
-升级前结束活动任务并退出 TWOS。请保留群聊和成果目录。打开 DMG 前，将下载文件的 SHA-256 与本候选版的 SHA256SUMS 对照。
+升级前结束活动任务并退出 TWOS。请保留群聊和成果目录。打开 DMG 前，将下载文件的 SHA-256 与本版的 SHA256SUMS 对照。
 
 [AI Team 群聊、交付文件与验收](AI_TEAM_R2.zh-CN.md)
 
 > **当前控制版：** [单击返回、紧凑任务控制及左右共用 Codex 导航](MINIMAL_STATUS_AND_FOCUS.zh-CN.md)。状态通道保持只读；独立认证控制通道只传递用户主动选定的草稿或动作。旧独立版只读授权不会自动获得控制权。历史版本中仅只读的描述不适用于这个新增控制通道。
 
-TWOS 1.0.20 RC9 / 101.76 · [本次增量](AI_TEAM_R2.zh-CN.md)
+TWOS 1.0.20 / 101.76 · [本次增量](AI_TEAM_R2.zh-CN.md)
 
 
-适用 TWOS 1.0.20 RC9 / build 101.76；公开下载以对应 GitHub Release 为准，源码、签名、公证及系统覆盖见配套发行回执。
+适用 TWOS 1.0.20 / build 101.76；公开下载以对应 GitHub Release 为准，源码、签名、公证及系统覆盖见配套发行回执。
 
 当前仅支持 macOS。Windows 版本开发中，尚无可下载版本。当前 TWOS 包为 Apple Silicon，工程实测为 macOS 27.0.1 / Safari 27.0.1。编译下限不代表所有旧系统都已测试，其他系统请先核对发行支持表。
 

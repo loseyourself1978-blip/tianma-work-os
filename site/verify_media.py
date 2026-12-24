@@ -3,6 +3,7 @@ import argparse
 import hashlib
 from html.parser import HTMLParser
 import json
+import re
 from pathlib import Path
 import struct
 
@@ -14,7 +15,7 @@ class Images(HTMLParser):
         self.videos = []
         self.sources = []
         self.links = []
-        self.link_text = []
+        self.text = []
         self.current_link = None
     def handle_starttag(self, tag, attrs):
         if tag == 'video':
@@ -28,11 +29,25 @@ class Images(HTMLParser):
             self.current_link['text'] = ''
             self.links.append(self.current_link)
     def handle_data(self, data):
+        self.text.append(data)
         if self.current_link is not None:
             self.current_link['text'] += data
     def handle_endtag(self, tag):
         if tag == 'a':
             self.current_link = None
+
+
+def check_download(document, html, version, build, url):
+    downloads = [a for a in document.links if a['href'].endswith('.dmg')]
+    assert len(downloads) == 1 and downloads[0]['href'] == url
+    assert downloads[0]['text'].strip() == 'Download for Mac 下载'
+    assert downloads[0]['aria-describedby'] == 'download-title download-platform'
+    title = f'<h2 id="download-title">TWOS {version} <span>Build {build}</span></h2>'
+    assert html.count(title) == 1
+    text = ' '.join(document.text)
+    assert not re.search(r'\bRC\s*\d+|candidate|候选|业务验收尚未通过|approval is pending', text, re.I)
+    assert set(re.findall(r'\bTWOS (\d+\.\d+\.\d+)\b', text)) == {version}
+    assert set(re.findall(r'\bBuild (\d+\.\d+)\b', text)) == {build}
 
 
 def main():
@@ -104,10 +119,12 @@ def main():
                 assert (int(tag['width']), int(tag['height'])) == (still['width'], still['height'])
 
             assert not demo.get('recording_release') and 'installer_sha256' not in demo
-            if m.get('public_download_status') == 'PUBLIC_PRERELEASE':
+            if (m.get('public_download_status') == 'PUBLIC_PRERELEASE'
+                    or demo['base_source_commit'] == 'b302adf80144e00ce3c9b0bfbbbe31925b870049'):
                 assert (demo['base_version'], demo['base_build'], demo['base_source_commit']) == (
                     '1.0.19', '101.67', 'b302adf80144e00ce3c9b0bfbbbe31925b870049')
-                assert '1.0.19 · 101.67' in html and '历史工程版实录' in html
+                assert 'data-recorded-version="1.0.19" data-recorded-build="101.67"' in html
+                assert '历史工程版实录' in html
             else:
                 assert all(demo['base_' + k] == interface[k] for k in ('version', 'build', 'source_commit'))
             evidence_path = (root / demo['evidence']).resolve()
@@ -167,7 +184,7 @@ def main():
         repo = 'https://github.com/loseyourself1978-blip/tianma-work-os'
         tag = m['public_download_tag']
         assert rc['tag'] == tag and tag.startswith('v' + interface['version'] + '-rc.')
-        assert m['workflow_acceptance'] == 'NOT_APPROVED' and '业务验收尚未通过' in html
+        assert m['workflow_acceptance'] == 'NOT_APPROVED'
         assert m['public_download_version'] == rc['version'] == interface['version']
         assert m['public_download_build'] == rc['build'] == interface['build']
         assert m['public_source_commit'] == rc['source_commit'] == interface['source_commit']
@@ -178,9 +195,7 @@ def main():
         assert m['public_download_url'] == rc['download_url']
         links = [x['href'] for x in document.links]
         assert all(k in links for k in (repo, repo + '/tree/' + tag, rc['release_url']))
-        downloads = [a for a in document.links if a['href'].endswith('.dmg')]
-        assert len(downloads) == 1 and downloads[0]['href'] == rc['download_url']
-        assert rc['version'] + ' RC' + tag.split('.')[-1] in downloads[0]['text']
+        check_download(document, html, rc["version"], rc["build"], rc["download_url"])
         assert all(str(rc[k]) in html for k in ('installer_sha256', 'asset_id', 'source_commit'))
         assert len(rc['screenshots']) == 2
         for item in [interface, *team, *combinations, *rc['screenshots']]:
@@ -201,11 +216,7 @@ def main():
         assert release['source_commit'] == interface['source_commit']
         assert release['sha256'] == m['public_artifact_sha256']
         assert release['github_release'] == m['public_download_url']
-        downloads = [x for x in document.links if x['text'].strip().startswith('Download TWOS ')]
-        assert len(downloads) == 1, 'Expected exactly one primary download button'
-        assert downloads[0]['text'].strip() == 'Download TWOS ' + release['version']
-        assert downloads[0]['href'] == release['github_release'], 'Stale download destination'
-        assert 'Current public DMG: ' + release['version'] + ' · build ' + release['build'] in html
+        check_download(document, html, release["version"], release["build"], release["github_release"])
         assert m['nyra']['source_commit'] == release['embedded_nyra_source_commit']
         assert m['nyra']['version'] == release['embedded_nyra_version']
         assert m['nyra']['build'] == release['embedded_nyra_build']

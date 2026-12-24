@@ -1,6 +1,6 @@
 # Resuming work and supplying evidence in AI Team
 
-This guide covers 1.0.20 RC9 (101.76). See the [release guide](AI_TEAM_R2.en.md) for the published version.
+For TWOS 1.0.20 (101.76). See the [AI Team guide](AI_TEAM_R2.en.md).
 
 ## First text review in Claude
 
@@ -10,7 +10,7 @@ Stay in the foreground group while the editor loads. If the receipt is late afte
 
 ## Continue an existing Codex conversation
 
-Use 1.0.20 RC8 (101.75) or later to continue in place. RC4 opens a separate task for messages from external conversations.
+Select the existing local conversation in the Codex pane to continue in the same thread.
 
 When the desktop client holds the conversation open, you can confirm delivery of plain text to that same chat. Its model, permissions and approval prompts apply.
 
@@ -23,11 +23,11 @@ When TWOS finishes a paired turn, it releases the original conversation using th
 
 The pane reads conversations from the local Codex service. If the original folder is unavailable or the service cannot safely resume an older chat format, the input stays with that chat. TWOS never starts a replacement task. Wait for another window using the conversation to finish. TWOS refreshes saved messages periodically and allows only one writer at a time.
 
-## Earlier AI Team updates
+## Resuming a team task
 
-**Resuming after reopening in RC3 (101.70)**  A signed-in ChatGPT page can show the composer before the selected model. TWOS briefly waits for the selector. High and 高 on the same supported model keep the queued task on that setting. A change of model or effort still requires a decision. Use the unfinished member’s controls to continue without asking everyone else to repeat their work.
+**Resuming after reopening**  A signed-in ChatGPT page can show the composer before the selected model. TWOS briefly waits for the selector. High and 高 on the same supported model keep the queued task on that setting. A change of model or effort still requires a decision. Use the unfinished member’s controls to continue without asking everyone else to repeat their work.
 
-**RC4 (101.71) long instructions**  The chat title and list flag a paused member while others can continue. If Claude replaces its upload control before receiving a generated instruction file, TWOS checks the original chat and draft. It can try once more only for an exact, unsent draft without user attachments. If a draft remains, check the original conversation and use the action offered there. Avoid resending the group task.
+**Long instructions**  The chat title and list flag a paused member while others can continue. If Claude replaces its upload control before receiving a generated instruction file, TWOS checks the original chat and draft. It can try once more only for an exact, unsent draft without user attachments. If a draft remains, check the original conversation and use the action offered there. Avoid resending the group task.
 
 ## Give every member the same assignment
 

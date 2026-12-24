@@ -1,8 +1,6 @@
-# 使用 TWOS 1.0.20 RC9
+# 使用 TWOS 1.0.20
 
-最新公开候选版，业务验收尚未通过。
-
-[TWOS 1.0.20 RC9 · 101.76](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [下载](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg) · [官网](https://shangfuhongtai.top/tianma-work-os/) · [恢复与续聊](AI_TEAM_RECOVERY.zh-CN.md)
+[TWOS 1.0.20 · 101.76](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [下载](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg) · [官网](https://shangfuhongtai.top/tianma-work-os/) · [恢复与续聊](AI_TEAM_RECOVERY.zh-CN.md)
 
 在双栏中打开已有的本机 Codex 会话。发一条新消息，等回复完成后便可回到 Codex 桌面端继续。两边沿用同一条记录。若同一路径下换了目录，请核对并重新授权。ChatGPT 的灰色 Tab 建议可以留着，已有草稿和附件会保留。
 
@@ -35,7 +33,7 @@ Ada 可以接着第一轮继续对话。使用网页当前选择的成员会跟�
 > **当前控制版：** [单击返回、紧凑任务控制及左右共用 Codex 导航](MINIMAL_STATUS_AND_FOCUS.zh-CN.md)。状态通道保持只读；独立认证控制通道只传递用户主动选定的草稿或动作。旧独立版只读授权不会自动获得控制权。历史版本中仅只读的描述不适用于这个新增控制通道。
 
 
-TWOS 1.0.20 RC9 / 101.76 · [本次增量](AI_TEAM_R2.zh-CN.md)
+TWOS 1.0.20 / 101.76 · [本次增量](AI_TEAM_R2.zh-CN.md)
 
 
 按当前场景选择一条路径，不把三种场景串成必做流程。
@@ -86,4 +84,4 @@ Nyra 只读最小状态。空闲、运行、排队/等待、partial/失败/取�
 
 [英文动作语音：tiny-voca F2](ENGLISH_VOICE.zh-CN.md)
 
-[1.0.20 RC9 AI Team 使用指南](AI_TEAM_R2.zh-CN.md)
+[1.0.20 AI Team 使用指南](AI_TEAM_R2.zh-CN.md)

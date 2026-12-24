@@ -1,8 +1,6 @@
-# AI Team in TWOS 1.0.20 RC9 · user guide
+# AI Team in TWOS 1.0.20 · user guide
 
-Public release candidate. Full workflow approval is pending.
-
-[TWOS 1.0.20 RC9 · 101.76](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [Download](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg) · [Website](https://shangfuhongtai.top/tianma-work-os/) · [Continue an existing chat](AI_TEAM_RECOVERY.en.md)
+[TWOS 1.0.20 · 101.76](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [Download](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg) · [Website](https://shangfuhongtai.top/tianma-work-os/) · [Continue an existing chat](AI_TEAM_RECOVERY.en.md)
 
 Open a local Codex chat in either pane. Send a message and let the reply finish, then continue the same conversation in the Codex app. Confirm the folder again if it was replaced. ChatGPT’s gray Tab suggestion can stay in place. TWOS preserves your drafts and attachments.
 

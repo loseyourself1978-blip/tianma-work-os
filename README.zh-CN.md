@@ -1,14 +1,14 @@
-# TWOS 1.0.20 RC9 · 构建 101.76
+# TWOS 1.0.20 · 构建 101.76
 
 **[下载 Mac 安装包](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg)** · [查看发行说明](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [产品官网](https://shangfuhongtai.top/tianma-work-os/) · [对应源码](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9) · [English](README.md)
 
 你定策略，AI 负责执行。组建你自己的 AI 团队。
 
-这是最新公开候选版，业务验收尚未通过。适用于搭载 Apple 芯片且运行 macOS 13 或更高版本的 Mac。请使用上方链接，GitHub 的 Latest 标记可能仍指向较早的版本。
+适用于搭载 Apple 芯片且运行 macOS 13 或更高版本的 Mac。点击上方「下载 Mac 安装包」即可获取构建 **101.76**。
 
 在双栏中打开已有的本机 Codex 会话。发一条新消息，等回复完成后便可回到 Codex 桌面端继续。两边沿用同一条记录。若同一路径下换了目录，请核对并重新授权。ChatGPT 的灰色 Tab 建议可以留着，已有草稿和附件会保留。
 
-**RC9 回装实测**　首次审核时，Ren 自动收到了 Kai 的展览卡片。重开原群后，团队保留卡片，另交付一份包含下一站的文件，Ren 自动完成第二轮审核。双栏实测覆盖了原 Codex 对话续聊、与 ChatGPT 双向手动转交和自动回复。
+**安装实测**　首次审核时，Ren 自动收到了 Kai 的展览卡片。重开原群后，团队保留卡片，另交付一份包含下一站的文件，Ren 自动完成第二轮审核。双栏实测覆盖了原 Codex 对话续聊、与 ChatGPT 双向手动转交和自动回复。
 
 在 TWOS 收到回复后，Codex 服务可能还会短暂占用原对话。若桌面端显示「已在另一个应用中打开」，等这一轮结束约一分钟后点「重试」。草稿回装时遇到过一次，原对话随后可继续，无需创建分支。
 
@@ -27,7 +27,7 @@ Codex 制作成员可为单个回合申请联网。独立审核者能核对实�
 
 在工作台顶部进入 **AI Team → 新建任务**，输入目标或附加说明。一个输入框可发送普通消息，也可用 @ 选中一名或多名成员。默认三名成员，最多六名。不同群聊可并行工作。在 **成果文件** 选择现有文件夹，完成的文件直接出现在该目录。 [视频更正说明](https://shangfuhongtai.top/tianma-work-os/#ada-kai-demo)
 
-**双栏工作台与夜璃 1.0.8 / 108**
+**双栏工作台与夜璃**
 
 在任意一侧选择 Codex，使用相同的项目／会话侧栏与最新公开消息读回。单击 Nyra 返回绑定工作台，用紧凑气泡编辑草稿、补充同一轮、排队或停止准确任务。也可以在网页栏打开指定的私网仪表盘。
 
@@ -59,7 +59,7 @@ TWOS 使用官方 Codex App Server 协议实现客户端，不是嵌入官方 ma
 
 [隐私权限](docs/release-1.0/PRIVACY_AND_PERMISSIONS.zh-CN.md) · [故障排查](docs/release-1.0/TROUBLESHOOTING.zh-CN.md) · [升级卸载](docs/release-1.0/UPGRADE_AND_UNINSTALL.zh-CN.md) · [历史更新说明](docs/release-1.0/RELEASE_NOTES.zh-CN.md) · [许可说明](LICENSE.zh-CN.md) · [资源与声音](ASSET_AND_VOICE_PROVENANCE.zh-CN.md)
 
-独立桌宠见 [Nyra 仓库](https://github.com/loseyourself1978-blip/Nyra)。最终候选截图/录像可用性随媒体回执记录，不用历史截图证明新功能。
+独立桌宠见 [Nyra 仓库](https://github.com/loseyourself1978-blip/Nyra)。
 
 <details><summary>高级与历史资料</summary>
 

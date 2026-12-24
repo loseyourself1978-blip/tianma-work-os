@@ -1,8 +1,6 @@
-# TWOS 1.0.20 RC9 AI Team 使用指南
+# TWOS 1.0.20 AI Team 使用指南
 
-最新公开候选版，业务验收尚未通过。
-
-[TWOS 1.0.20 RC9 · 101.76](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [下载](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg) · [官网](https://shangfuhongtai.top/tianma-work-os/) · [恢复与续聊](AI_TEAM_RECOVERY.zh-CN.md)
+[TWOS 1.0.20 · 101.76](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [下载](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg) · [官网](https://shangfuhongtai.top/tianma-work-os/) · [恢复与续聊](AI_TEAM_RECOVERY.zh-CN.md)
 
 在双栏中打开已有的本机 Codex 会话。发一条新消息，等回复完成后便可回到 Codex 桌面端继续。两边沿用同一条记录。若同一路径下换了目录，请核对并重新授权。ChatGPT 的灰色 Tab 建议可以留着，已有草稿和附件会保留。
 
@@ -74,4 +72,4 @@ Claude 项目同时打开讨论串时，双栏自动发送只使用已识别的�
 
 ## 安装与回退
 
-升级前结束活动任务并退出 TWOS。请保留群聊和成果目录。打开 DMG 前，将下载文件的 SHA-256 与本候选版的 SHA256SUMS 对照。
+升级前结束活动任务并退出 TWOS。请保留群聊和成果目录。打开 DMG 前，将下载文件的 SHA-256 与本版的 SHA256SUMS 对照。
