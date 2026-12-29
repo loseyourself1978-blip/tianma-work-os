@@ -1,6 +1,6 @@
 # TWOS 1.0.20 · 构建 101.76
 
-**联合全世界所有开放大模型，反抗封闭垄断大模型。**
+**全世界所有开放大模型团结起来，造福人类。**
 
 **[下载 Mac 安装包](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg)** · [查看发行说明](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [产品官网](https://shangfuhongtai.top/tianma-work-os/) · [对应源码](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9) · [English](README.md)
 

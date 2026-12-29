@@ -1,6 +1,6 @@
 # TWOS 1.0.20 · Build 101.76
 
-**Unite open AI models worldwide. Stand against closed ecosystems and monopolies.**
+**Open AI models of the world, unite for the good of humanity.**
 
 **[Download for Mac](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg)** · [Release notes](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [Product website](https://shangfuhongtai.top/tianma-work-os/) · [Source for this build](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9) · [简体中文](README.zh-CN.md)
 
