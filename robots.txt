@@ -1,2 +1,8 @@
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+Disallow: /tianma-work-os/
+Disallow: /tianma-work-os$
+
 User-agent: *
 Allow: /
