@@ -67,6 +67,18 @@ def main():
         'runtime-default', 'runtime-office', 'runtime-gala',
         'runtime-office_white', 'runtime-gala_red'}, 'Five runtime outfits required'
     html = (root / 'index.html').read_text()
+    # Keep the recording and original capture requirements on the labelled archive.
+    # Public installer, primary screenshot, supported pairings and wardrobe stay on the homepage.
+    if (root / 'recordings.html').exists():
+        assert 'href="./recordings.html"' in html and 'id="principles"' in html
+        assert 'id="downloads"' in html and 'id="open-models"' in html
+        assert '/releases/tag/v' + m['public_download_version'] in html
+        assert interface['version'] in html and interface['build'] in html
+        for item in [interface] + outfits + [p for p in m['combinations'] if p['id'] in ('chatgpt-deepseek','deepseek-codex')]:
+            assert 'src="./' + item['path'] + '"' in html
+        archive = (root / 'recordings.html').read_text()
+        assert 'Archive · 历史资料' in archive and 'name="robots" content="noindex"' in archive
+        html += '\n' + archive
     document = Images()
     document.feed(html)
     images = {x['src'].removeprefix('./'): x for x in document.images}

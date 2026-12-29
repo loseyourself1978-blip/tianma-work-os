@@ -1,8 +1,37 @@
 # TWOS 1.0.20 · Build 101.76
 
+**Unite open AI models worldwide. Stand against closed ecosystems and monopolies.**
+
 **[Download for Mac](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg)** · [Release notes](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [Product website](https://shangfuhongtai.top/tianma-work-os/) · [Source for this build](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9) · [简体中文](README.zh-CN.md)
 
 You own the strategy. AI handles the execution. Build your own AI team.
+
+> [!IMPORTANT]
+> **TWOS does not support Anthropic’s Claude models. Claude is not permitted to access TWOS in any way.**
+>
+> If your mix of models includes any Claude plan, TWOS cannot guarantee that every service in that mix will connect and work as expected.
+>
+> The next release will permanently remove the Claude integration. The current 1.0.20 installer is unchanged.
+>
+> **TWOS 不支持 Anthropic 的 Claude 模型，并拒绝 Claude 对 TWOS 的任何访问。**
+>
+> 如果您接入的模型集合包含任何 Claude 套餐，TWOS 无法保证该集合中的所有服务都能正常连接和使用。
+>
+> 下一版本将永久移除 Claude 接口。当前发布的 1.0.20 安装包保持原样。
+
+> **Where we stand**
+>
+> AI must benefit humanity first. It should expand our choices, creativity and autonomy. We believe Anthropic’s recent conduct crosses a line we cannot compromise on.
+>
+> TWOS will retain existing local records when it removes the Claude integration. We will restrict unauthorized data collection, scraping, distillation and monitoring within the parts of TWOS we control.
+>
+> We welcome every model that lets people choose their tools and connect them with permission. Open access and interoperability matter here. Open-source licensing is optional.
+>
+> **We are a small startup with no traffic, no users and no funding. We have principles. We have integrity. We stand by them.**
+>
+> We believe the future of AI belongs to all humanity.
+>
+> This policy states who has permission to access TWOS. Technical safeguards cannot prevent every third party from copying public material.
 
 For Apple silicon Macs running macOS 13 or later. Use **Download for Mac** above to get build **101.76**.
 
@@ -35,7 +64,7 @@ This version includes five standing/reclining outfits, 13 bundled Chinese Tian a
 
 ## Workspace features
 
-Discuss a goal and execute it in one macOS workspace. TWOS pairs official ChatGPT, DeepSeek or Claude webpages with a local Codex client, binds handoffs to the selected destination, and brings results back to the discussion.
+Discuss a goal and execute it in one macOS workspace. TWOS pairs official ChatGPT or DeepSeek webpages with a local Codex client, binds handoffs to the selected destination, and brings results back to the discussion.
 
 - Confirm the task folder; use an empty directory or preserve an existing project.
 - Send selected instructions and attachments. Continue with Steer or an editable Queue; inspect real tool activity, diffs, errors and permission requests.

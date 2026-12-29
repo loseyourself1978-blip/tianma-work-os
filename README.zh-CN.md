@@ -1,8 +1,37 @@
 # TWOS 1.0.20 · 构建 101.76
 
+**联合全世界所有开放大模型，反抗封闭垄断大模型。**
+
 **[下载 Mac 安装包](https://github.com/loseyourself1978-blip/tianma-work-os/releases/download/v1.0.20-rc.9/Tianma-Work-OS-1.0.20.dmg)** · [查看发行说明](https://github.com/loseyourself1978-blip/tianma-work-os/releases/tag/v1.0.20-rc.9) · [产品官网](https://shangfuhongtai.top/tianma-work-os/) · [对应源码](https://github.com/loseyourself1978-blip/tianma-work-os/tree/v1.0.20-rc.9) · [English](README.md)
 
 你定策略，AI 负责执行。组建你自己的 AI 团队。
+
+> [!IMPORTANT]
+> **TWOS 不支持 Anthropic 的 Claude 模型，并拒绝 Claude 对 TWOS 的任何访问。**
+>
+> 如果您接入的模型集合包含任何 Claude 套餐，TWOS 无法保证该集合中的所有服务都能正常连接和使用。
+>
+> 下一版本将永久移除 Claude 接口。当前发布的 1.0.20 安装包保持原样。
+>
+> **TWOS does not support Anthropic’s Claude models. Claude is not permitted to access TWOS in any way.**
+>
+> If your mix of models includes any Claude plan, TWOS cannot guarantee that every service in that mix will connect and work as expected.
+>
+> The next release will permanently remove the Claude integration. The current 1.0.20 installer is unchanged.
+
+> **我们的立场**
+>
+> 人工智能首先应当造福人类。它应当扩大人的选择权、创造力和自主权。我们认为，Anthropic 近期的行为触碰了 TWOS 坚守的底线。
+>
+> 永久移除 Claude 接口后，TWOS 将保留已有的本地记录。我们会在 TWOS 可控范围内限制未经授权的数据采集、抓取、蒸馏和监控。
+>
+> 我们致力于兼容和支持全世界所有开放大模型。开放意味着用户有选择权，服务允许经授权的互联与协作。模型无需开源。
+>
+> **我们很小。我们是一家初创团队，没有流量，没有用户，没有资金。但我们有底线，有操守，有坚持。**
+>
+> 我们相信，人工智能的未来应当属于全人类。
+>
+> 这项政策明确了访问权限。技术措施无法完全阻止第三方复制公开资料。
 
 适用于搭载 Apple 芯片且运行 macOS 13 或更高版本的 Mac。点击上方「下载 Mac 安装包」即可获取构建 **101.76**。
 
@@ -35,7 +64,7 @@ Codex 制作成员可为单个回合申请联网。独立审核者能核对实�
 
 ## 工作台功能
 
-在一个 macOS 工作区中讨论目标、交接指令并执行。TWOS 将 ChatGPT、DeepSeek、Claude 官网与本机 Codex 客户端配对，把明确内容交给选定目标，再将结果带回原讨论。
+在一个 macOS 工作区中讨论目标、交接指令并执行。TWOS 将 ChatGPT、DeepSeek 官网与本机 Codex 客户端配对，把明确内容交给选定目标，再将结果带回原讨论。
 
 - 确认任务目录，使用空文件夹或保留已有项目内容。
 - 交接选定正文/附件，用 Steer 补充或可编辑 Queue 排队，查看真实工具、diff、错误和权限请求。
